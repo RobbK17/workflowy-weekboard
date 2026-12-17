@@ -544,7 +544,7 @@ function applySecurityHeaders(res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Security-Policy",
     `default-src 'self'; script-src 'nonce-${res.nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; ` +
-    "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    "connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
   if (REMOTE) res.setHeader("Strict-Transport-Security", "max-age=31536000");
 }
 

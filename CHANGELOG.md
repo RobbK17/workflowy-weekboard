@@ -24,6 +24,8 @@
 | `index.html` | Version 1.6.0. Settings > Calendar; day banners; timeline overlay; overlap warning; free-time row |
 | `mobile.html` | Version 1.6.0. Calendar agenda card, settings for it, refresh button also refreshes the calendar |
 | `addons/assistant/backend.js`, `manifest.json`, `ASSISTANT.md` | Assistant 0.6.0. `get_calendar` (read-only) |
+| `m-sw.js` | Restored: the phone's offline file (from 1.5.9.3) was missing, so the home screen couldn't open the phone page with no connection |
+| `server.js` | The page's security policy lets the phone register `m-sw.js` (`worker-src 'self'`); before, the browser refused it |
 | `README.md`, `CHANGELOG.md` | Updated |
 
 ## 1.5.9.3 (2026-11-22)

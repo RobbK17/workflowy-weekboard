@@ -302,7 +302,7 @@ Replace `server.js`, `index.html` and `mobile.html`, then **restart the server**
 |------|--------------|
 | `server.js` | A tiny Node server. It holds your API key, forwards requests to WorkFlowy, and serves the page. Your key never reaches the browser. |
 | `index.html` | The board itself (a single page, no build step, no dependencies). |
-| `mobile.html`, `icon-180.png`, `icon-192.png`, `icon-512.png` | The phone page (served at `/m`) and the app icons. Optional: without them the board still works and `/m` says it isn't installed. |
+| `mobile.html`, `m-sw.js`, `icon-180.png`, `icon-192.png`, `icon-512.png` | The phone page (served at `/m`), its offline copy (`m-sw.js` keeps the page so the home screen opens it with no connection) and the app icons. Optional: without them the board still works and `/m` says it isn't installed. |
 | `workflowy-proxy/` | The recommended key proxy: a Cloudflare Worker (`worker.js`, `wrangler.toml`), its offline test (`test-proxy.mjs`) and setup steps (`QUICKSTART.md`). It runs on Cloudflare, not with the board. See "Keep your WorkFlowy key out of the board". |
 | `addons/` | Optional extras (see `addons/ADDONS.md`). Included: `crypt` (Encryption, see `addons/crypt/README.md`), `markdown` (Markdown notes, see `addons/markdown/README.md`) `assistant` (AI Assistant, beta, see `addons/assistant/ASSISTANT.md`) and `docview` (Document view, see `addons/docview/README.md`). Delete the folder and the board is the plain board. |
 | `CHANGELOG.md` | What changed in each version, with upgrade notes. |
