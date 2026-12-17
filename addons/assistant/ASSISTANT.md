@@ -13,7 +13,7 @@ It runs in local mode (`DEPLOY_MODE=local`). In `vps` or `fly` mode (for example
 The Assistant is an add-on: a folder, `addons/assistant/`, next to `server.js` and `index.html`. The board works exactly as before without it.
 
 1. Copy the whole `assistant` folder into an `addons` folder beside `server.js` (create `addons` if it doesn't exist). The folder holds `manifest.json`, `backend.js` (the server part), `page.html`, `page.js` and this file.
-2. Restart the board with `AI_PROVIDER` set (see "Turn it on"). It needs board 1.5.5 or newer; an older board skips it and says why at startup. The startup line should say `Add-ons loaded: assistant 0.4.1`.
+2. Restart the board with `AI_PROVIDER` set (see "Turn it on"). It needs board 1.5.5 or newer; an older board skips it and says why at startup. The startup line should say `Add-ons loaded: assistant 0.6.0`.
 3. To remove it, delete the folder and restart. Nothing else changes, and the page has no trace of it.
 
 If something is wrong (a missing file, a version the board is too old for), the board starts normally without it and prints a line saying why. `http://localhost:3000/addons` lists every add-on and its status.
@@ -77,7 +77,7 @@ Click **Assistant** in the header to open the side panel. Enter sends, Shift+Ent
 
 **Looking things up.** It can search your whole outline, read any day (including the Daily page notes, and tasks inside groups), and it is given the open tasks on the days shown on the board. Examples: "What's on my plate today?", "Find tasks about the budget", "What's due Friday?"
 
-**Changing tasks.** It can add a task or a group (a bullet that holds tasks, optionally with tasks inside it), tick or un-tick a task, move an item to a date (or another item, or your Inbox), reorder an item within its current parent ("put that first", "move X above Y"), rename an item, set or remove a reminder, and add a note. Moving and reordering accept a 0-based numeric position to place items at a specific spot among siblings. Every change appears as an approval card with a checkbox per change. Choose **Apply** (unticked changes are skipped) or **Deny all**. Nothing changes before you approve. Applied changes appear in the board's undo toast. Deleting is off unless you turn on **Allow deleting** (see Settings).
+**Changing tasks.** It can add a task or a group (a bullet that holds tasks, optionally with tasks inside it), tick or un-tick a task, move an item to a date (or another item, or your Inbox), rename an item, set or remove a reminder, and add a note. Every change appears as an approval card with a checkbox per change. Choose **Apply** (unticked changes are skipped) or **Deny all**. Nothing changes before you approve. Applied changes appear in the board's undo toast. Deleting is off unless you turn on **Allow deleting** (see Settings).
 
 **Scheduling (time blocks and estimates).** It reads and writes the board's own markers, so what it sets shows on the timeline, the desktop and the phone:
 - "Block 2 hours tomorrow at 10 for the budget": it finds the task (or adds it), moves it to that day if needed, checks the day for clashes, and proposes a time block (`^10am`) with the length as its estimate (`~2h`).
@@ -172,8 +172,8 @@ WorkFlowy limits how fast it can be asked for things, and a question like "how b
 
 ## What it can and cannot do
 
-- **Can:** search, read days and items, add / tick / un-tick / move / rename / reorder, set reminders, time blocks, estimates and priorities, add all-day notes, create and add to notes in your Notes (all with approval), delete if you turn on Allow deleting, read schedules and workload, find tasks with filter words, change the board's view (desktop). Moving and reordering accept a 0-based numeric position to place items at a specific spot among siblings.
-- **Cannot:** change anything without approval, read or change encrypted words, replace or edit the existing text of a note (it only adds to the end), set a task's note field, or reach anything outside your WorkFlowy outline and the board.
+- **Can:** search, read days and items, add / tick / un-tick / move / rename, bulk-move several tasks at once, set or append to a task's note field, set reminders, time blocks, estimates and priorities, add all-day notes, create and add to notes in your Notes (all with approval), delete if you turn on Allow deleting, read schedules, workload and your calendar meetings (read-only, needs a calendar added in Settings > Calendar on board 1.6.0), find tasks with filter words, peek and pin Past due / Upcoming, change the board's view (desktop).
+- **Cannot:** change anything without approval, read or change encrypted words, replace or edit the existing text of a note in your Notes (it only adds to the end), or reach anything outside your WorkFlowy outline and the board.
 - It sees one outline: yours, through your WorkFlowy key. Text it reads from your outline is treated as data, not instructions, but a small local model can still be fooled by odd text, so review each change before approving.
 
 ## Privacy and security
@@ -205,10 +205,14 @@ WorkFlowy limits how fast it can be asked for things, and a question like "how b
 
 ## Changes
 
-**0.5.1**
-- New `reorder_task` tool: reorder an item within its current parent to a specific 0-based position among siblings ("move X above Y", "put that first", "make it the third item"). Uses the WorkFlowy move API with the item's current parent and the target position.
-- All move tools (`move_task`, `move_many`) now accept a 0-based numeric index as the position, in addition to "top" and "bottom". `normalizePosition()` and `posLabel()` helpers handle the conversion.
-- System prompt guidance tells the AI when to use `reorder_task` (same parent, change order) versus `move_task` (different parent).
+**0.6.0**
+- Calendar: `get_calendar` reads your meetings between two dates (up to 14 days) from the calendar added in the board's Settings > Calendar, with each day's all-day events, timed meetings and the free gaps in the working day. Read-only: it cannot add or change calendar events. For free time it tells the model to check `day_schedule` too, since time blocks are not meetings. The working day it uses is the board's free-time hours (Settings > Calendar), 8 AM to 6 PM by default. Without a calendar, or on a board older than 1.6.0, it says no calendar is set up.
+
+**0.5.0**
+- Bulk move: `move_many` moves 2–20 items to the same destination in one call. Each item gets its own checkbox on the approval card, so you can approve or decline individually. "Move all those to Friday" or "move tasks 1–5 to Inbox" now works in one step.
+- Task notes: `set_note` sets or appends to an item's note field (the note shown under a task, not the Notes window). Mode `replace` overwrites, `append` adds to the end. Encrypted parts are preserved.
+- Peek and pin Past due / Upcoming: the assistant can open the Past due or Upcoming column as a temporary peek (`peek_section`, like clicking the counter link), or pin it permanently (`pin_section`, like clicking the 📌). Desktop board tools, no approval needed.
+- System prompt now instructs the model on when to use bulk moves, task notes, and peek/pin.
 
 **0.4.1**
 - Time blocks and reminders can't be mixed up: names, renames, groups and notes with typed markers (`@…`, `^…`, `~…`, `!p…`, `!blk`, `!list`, `!alld`, `!every`, `!1h`) are refused with a pointer to the right tool, so the model fixes them itself (it had written "Gardening @2:32pm ~20m !blk", a reminder and a template marker, when asked for a block). Ordinary text such as "~3 apples" or "@alex" is fine.

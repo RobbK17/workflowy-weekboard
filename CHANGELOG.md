@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.6.0 (2026-11-30)
+
+- **Your calendar on the board, read-only.** Add a calendar's **secret iCal address** (Google Calendar: Settings for the calendar, Integrate calendar, **Secret address in iCal format**; Outlook and Fastmail have a similar "subscribe" link) in **Settings > Calendar**. The server reads the feed (nothing is written to the calendar or to WorkFlowy), keeps it for 10 minutes, and sends the browser only the events. The address itself is never sent to a browser. Several calendars can be added, each with a colour.
+  - **Desktop:** all-day events show as a banner on the day, timed meetings as coloured bands in the time panel's timeline, and a task whose time block overlaps a busy meeting gets a red outline and a **⚠** line. **Free time** (a switch, with the hours it counts, 8 AM to 6 PM by default; meetings and your own time-blocked tasks both take time away, and an overlap is counted once) adds a row to each day: "2h unscheduled · 6h free", red when the estimates of tasks with no time are more than the free time, "Busy all day" for an all-day busy event. For today only the time from now counts, and the row says **left today** instead of **free**; once your hours are over for the day only the unscheduled estimate is shown (no free time, no red). Events set to "Free" (transparent) and declined invitations do not count as busy.
+  - **Phone:** under the day's notes, a card shows "3 meetings · 2h unscheduled · 6h free" and the next meeting. Tap it for the day in time order: meetings, free gaps of 30 minutes or more, and any time-blocked task that overlaps a meeting (⚠). It is on by default; turn it off in the phone's Settings (**Show calendar agenda**), which also has the hours that count as free (shared with the desktop). The refresh button also refreshes the calendar.
+  - The phone's opened day lists meetings and free gaps; one of your time blocks appears there only when it overlaps a busy meeting (⚠). The rest are in the day's list below.
+  - The **free-time hours** are kept on the server, so the desktop, the phone and the assistant always use the same ones. Change them in either place; the other follows on its next load. They are saved in `weekboard-calendar.json`.
+  - **Placing a task on the phone.** In a task's **🕐 Time block…** sheet, a row of **suggested starts** (the earliest free gap that fits the task, then up to three more) sets the time in one tap. In the opened calendar card, tap a **free gap** to choose one of the day's tasks that has no time; it is blocked at the start of that gap. Both skip meetings and your other time blocks, stay inside your free-time hours, and for today start from now. A task with no estimate becomes a 30-minute block. Undo works.
+  - The phone's **Show calendar agenda** and **Free time counts** rows are switched off, with a line saying why, until the server has a calendar ("No calendar yet. Add one on the desktop board") or when the server is older than 1.6.0.
+  - Blocks that start in the same half hour are listed earliest first in the time panel (they used to follow the order of the day's task list).
+  - In the time panel, a long time block is one solid colour instead of a dark title bar over a pale body, and a red overlap outline goes round the whole block.
+  - Events the calendar marks **Free / available** (Google's "Show as") are listed greyed but do not count as meetings or take free time; with only those, the phone says "2 events, none blocking".
+  - **Assistant (add-on 0.6.0):** a read-only `get_calendar` tool answers "when am I free Thursday?" and "what meetings do I have?".
+  - **Privacy:** the secret address lets anyone who has it read the calendar, so treat it like a password. It is stored in `weekboard-calendar.json` next to `server.js` (owner-only), or give it in `CALENDAR_ICS_URLS`. Hide titles turns every title into "Busy" on the server. On `vps` and `fly` the server refuses addresses that point at the server's own network.
+  - **Limits:** up to 8 calendars, 8 MB each, 62 days per request. Repeat rules that use `BYYEARDAY`, `BYWEEKNO` or `BYHOUR` show only the first event. Step 4 of the plan (writing events to the calendar) is not built.
+
+### Files changed
+
+| File | Change |
+|------|--------|
+| `server.js` | Version 1.6.0. Reads iCal feeds (own parser: repeats, time zones, exceptions, cancelled and free events). New `GET /calendar` and `GET`/`POST /calendar/config`. Passes the calendar to add-ons |
+| `index.html` | Version 1.6.0. Settings > Calendar; day banners; timeline overlay; overlap warning; free-time row |
+| `mobile.html` | Version 1.6.0. Calendar agenda card, settings for it, refresh button also refreshes the calendar |
+| `addons/assistant/backend.js`, `manifest.json`, `ASSISTANT.md` | Assistant 0.6.0. `get_calendar` (read-only) |
+| `README.md`, `CHANGELOG.md` | Updated |
+
+## 1.5.9.3 (2026-11-22)
+
+- **The phone keeps four weeks without a connection.** After a load, this week, the week before it, and the two weeks after it stay on the phone. The home screen opens on that copy when the server does not answer, and shows when it was saved. **Make changes offline** in Settings, off by default and kept on this phone only, lets a check, an edit, an add, a move, or a reorder wait there. The day name's line counts the waiting changes. Back online, the phone reads those days before it sends. If they still match the saved copy, the changes go through, those days are read again, and a toast says they were saved. If a day changed, a prompt asks first. **Send anyway** writes the phone's changes over it. **Not now** leaves them waiting; tap the line under the day name to choose again. One that fails stays waiting, and the red bar names it. Turning the switch off, or **Sign out**, asks the same way and does not continue while one is still waiting.
+- **A Panes line can be reordered within its level while editing.** The pencil (on by default; a calendar column is always editing) puts a **⠿** handle on each line. Dragging the handle moves that line among the lines with the same parent, at every level: the column, a bullet, a heading’s drawn group, or a Kanban title. The drop mark shows the place. WorkFlowy’s move gets the sibling index, and a completed line hidden by Hide completed still counts, so the line does not land short. The handle cannot carry a line out of its level, onto another column, onto the week board, or into the Inbox. **>** and **<** still change level. A card in reading mode still drags to change its parent. Reading mode has no handle. The Inbox window’s own handle is unchanged.
+- **Checklists on the phone have their own list.** **Settings > Checklists location** names the WorkFlowy node, and it is shared with the phone's other settings. **☑ Checklists** is on the line under Past due, Upcoming and the Inbox, next to **📝 Pages**. A new checklist is made there. **Show on a day…** puts **☑ Name 2/5 ›** on one day and keeps the list in Checklists. **Not on a day** clears it. A checklist that already lives on a day stays there. **📝 All-day note** is in the header **⋯**, next to **＋ Add group…**. The notes stay in the amber band. The day's order is all-day notes, then untimed priority pins when **Priority pins above time blocks** is on, then those checklists, then time blocks, then the other tasks. With the switch off, the checklists follow the notes and the clock stays next.
+- **Turning on Share settings across my devices names the choice.** When settings are already saved, the sheet says **This phone has different settings**. **Use the saved settings** puts that set on this phone. **Overwrite the saved settings with this phone** makes this phone the saved set. **Cancel** leaves sharing off.
+- **The phone and the desktop board refetch shared settings after their own copy of the switch is gone.** `mobile-settings.json` and `desktop-settings.json` each store `follow`. Saving shared choices sets it. A phone with no `m.sync` value, or a browser with no `dsync` value, loads the saved choices and turns its share switch back on. That covers the home screen app, the phone page opened in a browser, and **Share these settings between browsers**. An explicit off stays off. Turning the switch off, or **Sign out**, writes `follow: false` and leaves the choices in the file. A file from before this change, with choices and no `follow` field, is treated as on.
+
+### Files changed
+
+| File | Change |
+|------|--------|
+| `index.html` | Version 1.5.9.3. Panes edit mode: a handle reorders a line among its siblings. A missing **Share these settings between browsers** switch is restored from the server's `follow` flag; turning it off or signing out clears that flag |
+| `mobile.html` | Version 1.5.9.3. A missing **Share settings across my devices** switch is restored from the server's `follow` flag; turning it off or signing out clears that flag. Four saved weeks open offline; **Make changes offline** queues a check, edit, add, move, or reorder, and asks before sending if the day changed. **☑ Checklists** holds the lists; a day shows one only when it is attached. **All-day note** is in the header menu. The share sheet says **Use the saved settings** or **Overwrite the saved settings with this phone** |
+| `m-sw.js` | Saves the phone page so the home screen can open it with no connection |
+| `server.js` | Version 1.5.9.3. Phone and desktop settings files remember `follow`. Serves the phone's offline page file. Shared phone settings can store the Checklists location |
+| `README.md`, `CHANGELOG.md` | Updated |
+
 ## 1.5.9.2 (2026-11-22)
 
 - **Daily notes.** The sidebar heading that said Daily page now says Daily notes. The previous and next arrows say day's notes. Empty states say daily notes.

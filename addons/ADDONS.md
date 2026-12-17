@@ -12,6 +12,8 @@ Included: **assistant** (AI Assistant, beta, 0.4.0). A chat panel on the desktop
 
 Also included: **markdown** (Markdown notes). A format bar and a read-only preview for the desktop Notes window and the phone's note editor. It needs board 1.5.4 or newer. See `addons/markdown/README.md`.
 
+Also included: **docview** (Document view). Open one node of your outline as a document in four views (Auto columns, Manual columns, Outline, Writer), with editing, deleting with safeguards and versions of the lines you track. It is off until you turn it on in Settings > Document view, has a server part (`server.js`, `settings.js`, `versions.js`) and needs board 1.6.0 or newer. See `addons/docview/README.md`.
+
 Also available: **crypt** (Encryption). Encrypts sensitive text before it goes into WorkFlowy, in the item editor, in a panel, and from the command line. It needs board 1.2.1 or newer and has no server part. See `addons/crypt/README.md`.
 
 ## Folder layout
