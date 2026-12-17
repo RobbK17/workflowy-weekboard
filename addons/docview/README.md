@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.2.1) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.3.0) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -20,6 +20,7 @@ Document view is **off until you turn it on**: open the board's **⚙ Settings**
 | **Open Inbox in Document view** | Off by default. On: the board's 📥 **Inbox** button and the **I** key open your Inbox as the document, in Document view, instead of the board's window. |
 | **Open the Inbox in** | The view it opens in: **Outline** (the default), Auto columns, Manual columns, Writer, or *the view I used last*. |
 | **Open Pages in Document view** | Off by default. On: the 📝 **Pages** button and the **N** key open your Pages node in the **Writer** view, at the top of the page. |
+| **Edit notes in the editor popup** | On by default. Shift+Enter, Edit / + Add a note, or a click on a note in Writer opens the [editor popup](#the-editor-popup). Off: the note opens in a plain box in the Details pane instead (as before 1.3.0); **Shift+Enter** or **Esc** finishes it. |
 | **Keep every version for** | 2 (the default), 3, 5, 7 or 10 days. Versions of tracked lines younger than this are all kept; older ones are thinned out (see [Versions](#versions)). Lowering it removes the extra older versions the next time each tracked line saves a new version. |
 
 With the Inbox or Pages opened this way, going back to the board (**Board**, **Ctrl+`**, Esc) puts back the document you had, in its view, so the next **Document** opens it again. Choosing another document while you are there keeps that one instead. **Shift+click** the button, or **Shift+I** / **Shift+N**, opens the board's own window instead. Dropping a task on the Inbox button still sends it to the Inbox. The two options can't be ticked while Document view is off, and they need the Inbox / Pages node set in Settings > Week board.
@@ -86,7 +87,7 @@ On the right (switch it with **Details**; hidden on narrow screens). Under a **D
 
 - **Name and type.** The selected line's name, with a chip saying what it is: Bullet, Task, Heading 1–3, Quote, Code, Table, Table row, Table header or Table cell (a cell also shows its column's header).
 - **Status.** *To do* / *Done*, how many items are inside, and when the line was last changed.
-- **Note.** The note under its own **Note** label. With the Markdown add-on turned on, it is shown formatted, as in the board's Notes window; otherwise as text with clickable web links. **Edit** (or **+ Add a note**, or **Shift+Enter**) opens it for editing — see [Editing](#editing).
+- **Note.** The note under its own **Note** label. With the Markdown add-on turned on, it is shown formatted, as in the board's Notes window; otherwise as text with clickable web links. **Edit** (or **+ Add a note**, or **Shift+Enter**) opens the line and its note in the [editor popup](#the-editor-popup).
 - **Table.** When the line is a table, a row or a cell: the whole table as a grid (see [Tables](#tables)).
 - **Versions.** **Track** and the saved versions of the line (see [Versions](#versions)).
 - **Actions.** **Open in WorkFlowy ↗**, **Copy link** (the line's WorkFlowy address), **Zoom in**, and in the Manual and Outline views **Open whole branch** / **Close whole branch**.
@@ -161,7 +162,7 @@ The same document as a **page of text** to read straight through and write in. C
 
 - A line **with lines inside it** is a **heading**. Its size comes from its depth (top level biggest), or from H1–H3 if you styled it that way in WorkFlowy. A line styled H1–H3 is a heading even with nothing inside.
 - A line **with nothing inside** is a **paragraph**. Tasks keep their tick box (click it, or Ctrl+Enter); completed lines are struck through (or hidden with **Hide completed**); quote and code lines keep their look.
-- A **note** shows in grey under its line. Click it, or press **Shift+Enter**, to edit it in Details.
+- A **note** shows in grey under its line. Click it, or press **Shift+Enter**, to edit the line and its note in the [editor popup](#the-editor-popup).
 - A **table** shows as a grid; edit it in another view. Lines with encrypted text are shown but can't be edited.
 - The document's name is the page title. The **heading list** on the left jumps to a section when clicked, and marks (and scrolls to) the section you are in. It lists every heading and **every top-level line** (each one is a section, even with nothing inside), so it matches the sheets one to one. It is a tree: by default it shows **two levels** (the top-level headings and the ones directly under them) plus the way to the section you are in; **▸ / ▾** open and close a heading's sub-headings, and **Show all / Two levels** at its top switches between every level and two. **Drag its right edge** to make it wider or narrower (or focus the edge and use ← →); double-click the edge to reset. The width is remembered in this browser. It hides when the window is narrow.
 - **Open tasks.** Under the heading list, **Tasks** lists every open to-do on the page, in page order, each with the last two levels of where it sits (hover for the full path) and a count in the header. Click a task to go to it; click its **☐** to tick it off (it leaves the list; Ctrl+Z brings it back). **▸ / ▾** folds the section to one line; that is remembered in this browser. Open, it takes at most a third of the sidebar's height and scrolls on its own.
@@ -179,7 +180,7 @@ The same document as a **page of text** to read straight through and write in. C
 | ↑ ↓ ← → | Move through the text; at the edge of a block they go to the next one |
 | Tab / Shift+Tab | Indent / outdent the line. Indenting a paragraph under the one above turns that one into a heading |
 | Ctrl+Shift+↑ / ↓ | Move the line up or down among its neighbours; on a heading this moves its **whole section** |
-| Shift+Enter | Edit the line's note in Details |
+| Shift+Enter | Edit the line and its note in the editor popup |
 | Ctrl+Enter | Complete / un-complete |
 | Ctrl+Shift+Backspace | **Delete the line** you are in. A heading deletes its whole section, so it asks first (see [Deleting](#deleting)) |
 | Ctrl+Z | Right after a split, join, delete or move: undoes it (a join puts the text and the line back). Otherwise the browser's own typing undo |
@@ -209,7 +210,7 @@ Every change shows at once and is saved to WorkFlowy in the background, in order
 | Indent / outdent | **Tab** puts the line under the line above it (at the end); **Shift+Tab** moves it out, just after its parent. The selection follows the line. |
 | Move a line | **Ctrl+Shift+↑ / ↓** (Cmd on a Mac) |
 | Complete a task | **Ctrl+Enter** — again to un-complete |
-| Edit the note | **Shift+Enter** (also while editing the line's text), or **Edit** / **+ Add a note** in Details. The note opens in a box in the Details pane; it saves as you pause and when you leave it; **Shift+Enter** or **Esc** finishes. |
+| Edit the name and note | **Shift+Enter** (also while editing the line's text), **Edit** / **+ Add a note** in Details, or a click on a note in Writer. Opens the [editor popup](#the-editor-popup). |
 | Make it a to-do | Type **`[ ] `** at the start of a line (or **`[x] `** for a done one, also `- [ ] `), as in WorkFlowy: the brackets disappear and the line gets a tick box. Works in every view, for new and existing lines |
 | Delete a line | **Shift+Delete**, or **Ctrl+Shift+Backspace** (also while editing it). See [Deleting](#deleting) |
 | Undo | **Ctrl+Z** undoes text and note changes, moves, indents, completing, adding a line (it deletes it again) and deleting (it builds the line again), newest first |
@@ -228,6 +229,19 @@ Good to know:
 - If you try to leave the page while changes are still being saved, the browser asks first.
 
 ---
+
+
+### The editor popup
+
+**Shift+Enter**, **Edit** / **+ Add a note** in Details, or a click on a note in Writer opens the selected line in a box over Document view, in every view. (Turn off **Edit notes in the editor popup** in Settings > Document view to edit notes in the Details pane instead.)
+
+- **The name** is the line at the top. `[ ] ` at its start makes the line a to-do, as when editing in place.
+- **The note** is on the left, in an editor made for Markdown (CodeMirror, the editor MarkEdit is built on): headings, **bold**, *italics*, links and code are styled as you type, lists and quotes continue when you press Enter, Tab indents, **Ctrl+F** finds and replaces, and **Ctrl+Z** undoes inside the box.
+- **The preview** is drawn by the Markdown add-on's renderer (as in the board's Notes window); without the Markdown add-on it shows the text with clickable links. **Preview: ◧ Beside | ⬒ Below | ▭ Off** in the top bar puts it beside the editor (left and right), below it (top and bottom), or turns it off so the editor uses all the space. Beside is the default. Drag the **divider** between the editor and the preview to share the space differently; the share holds when you switch between Beside and Below. Double-click it for half and half. This browser remembers the choice and the shares.
+- **Saving** is as you pause and when you close it (**Esc**, **Shift+Enter**, **Done**, or a click outside the box). It uses the same change check as editing in place: if WorkFlowy or another computer changed the name or note since the popup opened, you're asked which to keep. Afterwards **Ctrl+Z** in Document view undoes the changes, one save at a time.
+- **Moving and resizing.** Drag the top bar (**⠿ Edit line and note**) to move the box, and drag its left, right or bottom edge or a bottom corner to resize it. It stays inside Document view. The place and size are remembered in this browser (as a share of the window, so they fit a different window too); **double-click the top bar** to put it back in the middle.
+- **Encrypted lines** don't open (edit them in the board's item editor). **Table rows** open with their name only.
+- The editor is loaded from the board the first time the popup opens (`/docview/cm`, about 350 KB, kept by the browser for a week). If it can't load, the note is a plain text box instead.
 
 ## Deleting
 
@@ -277,7 +291,7 @@ While Document view is open it takes these keys before the board does, so the bo
 | Shift+O | Open the selected line in WorkFlowy (new tab) |
 | Shift+D | Choose another document |
 | F2 / Enter / Tab / Shift+Tab | Edit / new line / indent / outdent (see [Editing](#editing)) |
-| Shift+Enter | Edit the note |
+| Shift+Enter | Edit the line and its note in the editor popup |
 | Ctrl+Enter, Ctrl+Shift+↑↓, Ctrl+Z | Complete, move line, undo |
 | Shift+Delete (or Ctrl+Shift+Backspace) | Delete the selected line (see [Deleting](#deleting)) |
 | Shift+V | Next view (Auto → Manual → Outline → Writer) |
@@ -331,6 +345,7 @@ The copy is the one the board already keeps, so its rules apply: it is cleared f
 | Tracked lines and their versions | the board's folder (server) | `snapshots/marked.json`, `snapshots/<line id>/<time>.json` |
 | Whether the Writer view's Tasks section is open | this browser | `ol.wtasks` |
 | Whether Document view is open, the selected path and column, the Outline's selected line | this tab (sessionStorage) | `ol.open`, `ol.sel`, `ol.ac`, `ol.osel` |
+| Where the editor popup is and its size, and where its preview goes | this browser (localStorage) | `ol.popbox`, `ol.poplayout`, `ol.popsplit` |
 | The document to go back to after an Inbox or Pages visit | this tab (sessionStorage) | `ol.prev` |
 
 The keys start with `ol.` from the add-on's first name; they were kept through the rename so nothing you had set is lost. Apart from versions, nothing about the view is stored on the server. Your edits go to WorkFlowy (see [Editing](#editing)).
@@ -351,10 +366,12 @@ The keys start with `ol.` from the add-on's first name; they were kept through t
 | `src/edit.js` | `wbOutline.edit` — editing helpers: the words to edit, the words to read (encrypted text as 🔒), formatting-safe saving, encrypted-line check, and spotting `[ ] ` / `[x] ` to make a to-do. |
 | `src/autocolumns.js` | The views: Auto columns, Manual columns and Outline, the document picker, breadcrumbs, Details pane, editing, deleting, the Board \| Document switch and keys. (The name dates from when it held only Auto Columns.) It shares its internals with the Writer view as `wbOutline._dv`. |
 | `src/writer.js` | The Writer view: the page of text and its sheets, splitting, joining and deleting paragraphs, the heading list and moving fast. |
-| `server.js` | The read-only `/docview/children` route, and the versions routes from `versions.js`. |
-| `settings.js` | The add-on's settings (on/off, Inbox and Pages in Document view, days every version is kept): `docview-settings.json` and its route. |
+| `server.js` | The read-only `/docview/children` route, `/docview/cm` (the editor popup's CodeMirror), and the settings and versions routes from `settings.js` and `versions.js`. |
+| `settings.js` | The add-on's settings (on/off, Inbox and Pages in Document view, the editor popup, days every version is kept): `docview-settings.json` and its route. |
 | `versions.js` | Versions of tracked lines: the 15-minute check, snapshot files in `workflowy_version.py`'s format, thinning, the diff, and their routes. |
 | `build.js` | Joins `src/` into `page.js` (the board loads exactly one script per add-on). |
+| `vendor/codemirror.js` | CodeMirror 6 (MIT licence) for the editor popup, built into one file. Served at `/docview/cm`, loaded only when the popup first opens. |
+| `vendor/cm-src/` | How `codemirror.js` is built: `entry.js` (the editor setup), `html-stub.js`, `build.sh` (needs Node and npm) and CodeMirror's licence. |
 | `test/run.js`, `test/mock-workflowy.js` | Tests against a fake WorkFlowy. |
 | `README.md` | This file. |
 
@@ -432,7 +449,9 @@ Answer:
 }
 ```
 
-Settings: `GET /docview/settings` → `{ enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, choices }`; `POST /docview/settings` with any of them (keepAllDays must be 2, 3, 5, 7 or 10; inboxView outline, columns, manual, writer or last). Saved in `docview-settings.json` next to the board (`DOCVIEW_SETTINGS_FILE` to put it elsewhere).
+Editor: `GET /docview/cm` sends `vendor/codemirror.js` (the editor popup loads it with the page's nonce; its address carries a build number, so it is kept for a week).
+
+Settings: `GET /docview/settings` → `{ enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, notePopup, choices }`; `POST /docview/settings` with any of them (keepAllDays must be 2, 3, 5, 7 or 10; inboxView outline, columns, manual, writer or last). Saved in `docview-settings.json` next to the board (`DOCVIEW_SETTINGS_FILE` to put it elsewhere).
 
 Versions: `GET /docview/versions?id=` (tracked?, `coveredBy` the nearest tracked line above, the versions newest first with lines and changes; for a covered line, the changes in its branch), `POST /docview/versions/track` `{ id, on }`, `GET /docview/versions/diff?id=&a=<file>&b=<file|now>&in=<line id>` (the changes as data; `in` keeps only the changes in that line's branch), `POST /docview/versions/check` (run the check now). Version file names are checked, so nothing outside the snapshots folder can be read.
 
@@ -460,7 +479,7 @@ It starts a fake WorkFlowy (`test/mock-workflowy.js`: headings, tasks, a complet
 - versions: tracking saves a first version in `workflowy_version.py`'s format, no new version without a change, a new one (with its change count) after one, the diff names it, and file names outside the folder are refused;
 - that the page has the button and panel, the script gets the page's nonce, the board lists the add-on as loaded, and `page.js` is built from `src/`.
 
-Expected: **37 passed, 0 failed**. The fake WorkFlowy accepts writes the way WorkFlowy does (numeric positions, type changes and deletes included) and can list what it received (`/__writes`). These tests are not part of the board's `tests/run-all.js`; add a line there to include them.
+Expected: **38 passed, 0 failed**. The fake WorkFlowy accepts writes the way WorkFlowy does (numeric positions, type changes and deletes included) and can list what it received (`/__writes`). These tests are not part of the board's `tests/run-all.js`; add a line there to include them.
 
 ---
 
@@ -483,6 +502,13 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.3.0:
+
+- **Editor popup.** Shift+Enter, Edit / + Add a note in Details, or a click on a note in Writer opens the line's name and note in a box over Document view. The note is edited in a Markdown editor (CodeMirror, the editor MarkEdit is built on): styling as you type, lists that continue, find and replace, undo. It saves as you type and when you close it, with the same change check and undo as before. CodeMirror is loaded from the board the first time the popup opens (`/docview/cm`, `vendor/codemirror.js`).
+- **Preview.** Drawn by the Markdown add-on's renderer. **Preview: Beside | Below | Off** in the popup's top bar puts it beside or below the editor, or turns it off. Beside and Below split the space evenly; drag the divider between the editor and the preview to change that, and the split holds when you switch between them (double-click the divider for half and half).
+- **Move and resize.** Drag the popup's top bar to move it and its edges or bottom corners to resize it; double-click the top bar to center it. This browser remembers the place, the size, the layout and the split.
+- **Setting.** **Edit notes in the editor popup** in Settings > Document view (on by default); off goes back to the note box in the Details pane.
 
 1.2.1:
 
@@ -572,7 +598,7 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 0.4.0:
 
 - Details pane redesigned: a Details header, name with a type chip, status row with when the line last changed, the note under its own **Note** label (formatted with the Markdown add-on when it is on, links clickable), the table under **Table**, and actions with **Copy link**.
-- Notes can be edited: **Shift+Enter**, **Edit** or **+ Add a note**; saved as you type, undoable.
+- Notes can be edited: **Shift+Enter**, **Edit** or **+ Add a note**; saved as you type, undoable. (1.3.0: in the editor popup.)
 - The server route also sends each line's last-changed time (`modifiedAt`).
 
 0.3.0:

@@ -15,6 +15,8 @@ What is planned next, and ideas that are designed but parked. The README describ
 | Writer view — the document as a page of text; paragraphs are lines; sections on sheets, heading list, Alt/Ctrl+G moving | Done (0.7–0.8) |
 | Deleting in every view, with a question for branches and undo that builds the line again; Cuts removed | Done (0.9) |
 | Versions of tracked lines (files next to the board, view and compare) and the change check before editing | Done (1.0) |
+| Settings (on/off, days every version is kept), Inbox and Pages in Document view, lines inside a tracked line | Done (1.1–1.2) |
+| Editor popup: Markdown editor (CodeMirror) with a preview, movable and resizable | Done (1.3) |
 | Next ideas: one shared version history across computers (synced folder), restore from a version | — |
 | Next: pick from the parked ideas below, or Writer extras (export to Markdown / Word, dragging sections in the heading list, word count) | — |
 

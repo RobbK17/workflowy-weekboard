@@ -89,9 +89,12 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
 
     // versions: track a line, a first version in workflowy_version.py's format, a new version after a change, the diff
     const vpost = async (p, b) => { const r = await fetch(B + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }); let j = null; try { j = await r.json(); } catch (e) {} return { status: r.status, json: j }; };
+    r = await fetch(B + "/docview/cm?v=x");
+    const cmText = await r.text();
+    check("the editor popup's CodeMirror is served as a script", r.status === 200 && /javascript/.test(r.headers.get("content-type") || "") && cmText.includes("wbCM"), r.status + " " + r.headers.get("content-type"));
     // settings: off by default, kept on the server, only the allowed day counts
     r = await get("/docview/settings");
-    check("Document view is off by default, keeping every version 2 days", r.status === 200 && r.json.enabled === false && r.json.keepAllDays === 2 && r.json.inboxInDoc === false && r.json.pagesInDoc === false && r.json.inboxView === "outline", JSON.stringify(r.json));
+    check("Document view is off by default, keeping every version 2 days", r.status === 200 && r.json.enabled === false && r.json.keepAllDays === 2 && r.json.inboxInDoc === false && r.json.pagesInDoc === false && r.json.inboxView === "outline" && r.json.notePopup === true, JSON.stringify(r.json));
     r = await vpost("/docview/versions/check");
     check("while it is off the check saves nothing", r.json && /turned off/.test(r.json.result), JSON.stringify(r.json));
     r = await vpost("/docview/settings", { keepAllDays: 4 });
