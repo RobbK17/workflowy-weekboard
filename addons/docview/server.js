@@ -1,0 +1,109 @@
+/* Outliner add-on: server side. One read-only route answers from the server's copy of your outline (the same copy search
+   uses), so browsing columns costs no WorkFlowy requests once the copy is loaded.
+
+     GET /docview/children?id=<id>[&refresh=1]
+       id: a full node id, the 12-character short id from a WorkFlowy link, or "None" for the top level.
+       refresh=1 asks for a fresh copy of the outline (WorkFlowy allows one export a minute; when it is too soon the
+       current copy is used and "throttled" is true).
+       -> { id, name, note, layoutMode, completedAt, path: [{ id, name }], children: [ ...node ], truncated, indexTime, throttled,
+            table?, tableRow? }
+          each child: { id, name, note, layoutMode, completedAt, modifiedAt, childCount }   (children in WorkFlowy's order)
+
+     Tables. WorkFlowy stores a table as a line with layoutMode "table"; its children are the rows (lines with no text)
+     and each row's children are its cells. The first row is the header.
+       - asking for a table adds  table: { rows: [{ id, cells: [{ id, name }] }] }  and each row child gets  cells: [names]
+       - asking for a row adds    tableRow: { tableId, index (0 = the header row), header: [names], cells: [names] }
+
+   Settings (settings.js): GET / POST /docview/settings, { enabled (off by default), keepAllDays }.
+
+   Versions (versions.js): GET /docview/versions, POST /docview/versions/track, GET /docview/versions/diff and
+   POST /docview/versions/check; see that file.
+
+   Nothing here changes your outline. */
+"use strict";
+
+const TOP = "None";
+const MAX_CHILDREN = 2000;
+const MAX_ROWS = 500, MAX_CELLS = 40;                       // tables: rows and cells returned with a table                                  // a column with more than this shows the first 2000
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const SHORT_RE = /^[0-9a-f]{12}$/i;
+
+module.exports = (ctx) => {
+  const shortCache = new Map();                             // short id -> full id, rebuilt when the copy changes
+  let shortFor = 0;
+
+  function find(idx, id) {
+    if (id === TOP) return null;
+    const n = idx.byId.get(id);
+    if (n || !SHORT_RE.test(id)) return n || undefined;
+    if (shortFor !== idx.at) { shortCache.clear(); shortFor = idx.at; }
+    const want = id.toLowerCase();
+    if (!shortCache.has(want)) {
+      let full = null;
+      for (const k of idx.byId.keys()) if (k.replace(/-/g, "").toLowerCase().endsWith(want)) { full = k; break; }
+      shortCache.set(want, full);
+    }
+    const full = shortCache.get(want);
+    return full ? idx.byId.get(full) : undefined;
+  }
+
+  const kidsOf = (idx, id) => (idx.kids.get(id) || []).slice().sort((a, b) => a.priority - b.priority);
+  const row = (idx, n) => ({
+    id: n.id, name: n.name, note: n.note || "", layoutMode: n.layoutMode || "bullets",
+    completedAt: n.completedAt || null, modifiedAt: n.modifiedAt || null, childCount: (idx.kids.get(n.id) || []).length,
+  });
+
+  function pathOf(idx, n) {
+    const out = [];
+    let p = n && n.parent_id ? idx.byId.get(n.parent_id) : null;
+    for (let guard = 0; p && guard < 100; guard++) {
+      out.unshift({ id: p.id, name: p.name });
+      p = p.parent_id ? idx.byId.get(p.parent_id) : null;
+    }
+    return out;
+  }
+
+  async function children(req, res) {
+    const url = new URL(req.url, "http://x");
+    const id = (url.searchParams.get("id") || TOP).trim();
+    if (id !== TOP && !ID_RE.test(id)) return ctx.sendJson(res, 400, { error: "that isn't a node id" });
+    let throttled = false;
+    try { ({ throttled } = await ctx.ensureIndex(url.searchParams.get("refresh") === "1")); }
+    catch (e) { return ctx.sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message }); }
+    const idx = ctx.getIndex();
+    if (!idx) return ctx.sendJson(res, 503, { error: "The outline copy isn't loaded yet. Try again in a moment." });
+    const n = find(idx, id);
+    if (n === undefined) return ctx.sendJson(res, 404, { error: "That item isn't in the server's copy of your outline. It may be new (refresh) or deleted." });
+    const realId = n ? n.id : TOP;
+    const all = kidsOf(idx, realId);
+    const cellsOf = (rowId) => kidsOf(idx, rowId).slice(0, MAX_CELLS).map((c) => ({ id: c.id, name: c.name }));
+    let table, tableRow;
+    if (n && n.layoutMode === "table") table = { rows: all.slice(0, MAX_ROWS).map((r) => ({ id: r.id, cells: cellsOf(r.id) })) };
+    const parent = n && n.parent_id ? idx.byId.get(n.parent_id) : null;
+    if (parent && parent.layoutMode === "table") {
+      const rows = kidsOf(idx, parent.id);
+      tableRow = { tableId: parent.id, index: rows.findIndex((r) => r.id === n.id), header: rows.length ? cellsOf(rows[0].id).map((c) => c.name) : [], cells: cellsOf(n.id).map((c) => c.name) };
+    }
+    ctx.sendJson(res, 200, {
+      id: realId,
+      name: n ? n.name : "Home",
+      note: n ? n.note || "" : "",
+      layoutMode: n ? n.layoutMode || "bullets" : "bullets",
+      completedAt: n ? n.completedAt || null : null,
+      modifiedAt: n ? n.modifiedAt || null : null,
+      path: n ? pathOf(idx, n) : [],
+      children: all.slice(0, MAX_CHILDREN).map((c) => (table ? { ...row(idx, c), cells: cellsOf(c.id).map((x) => x.name) } : row(idx, c))),
+      truncated: all.length > MAX_CHILDREN ? all.length : 0,
+      indexTime: idx.at,
+      throttled,
+      ...(table ? { table } : {}),
+      ...(tableRow ? { tableRow } : {}),
+    });
+  }
+
+  // versions of the lines you mark (versions.js): snapshot files next to the board, never written to WorkFlowy
+  // settings (settings.js): on/off and how long every version is kept, shared by every browser
+  const settings = require("./settings.js")(ctx);
+  const versions = require("./versions.js")(ctx, { settings: settings.get });
+  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, ...settings.routes, ...versions.routes] };
+};
