@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.5.9.2";
+const VERSION = "1.6.0";
 
 const http = require("http");
 const fs = require("fs");
@@ -544,7 +544,7 @@ function applySecurityHeaders(res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Content-Security-Policy",
     `default-src 'self'; script-src 'nonce-${res.nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; ` +
-    "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
+    "connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'");
   if (REMOTE) res.setHeader("Strict-Transport-Security", "max-age=31536000");
 }
 
@@ -749,18 +749,20 @@ function readBody(req, limit) {
    Each folder in addons/ with a manifest.json is an optional add-on (see addons/README.md). Add-ons are trusted code:
    they run inside this server with your WorkFlowy key. Install only ones you trust. Without an addons/ folder the board is
    exactly the plain board. */
-const APP_ASSETS = new Set(["/manifest.webmanifest", "/icon-180.png", "/icon-192.png", "/icon-512.png"]);
+const APP_ASSETS = new Set(["/manifest.webmanifest", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/m-sw.js"]);
 const APP_MANIFEST = {
   name: "Workflowy Week Board", short_name: "Week Board", description: "Your WorkFlowy tasks by day",
   start_url: "/m", scope: "/", display: "standalone", orientation: "any", background_color: "#f4f5f7", theme_color: "#2f6fed",
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target"]);
+const DATA_PATHS = new Set(["/search", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
    (week length, Past due, Upcoming, completed tasks, tasks under bullets, Inbox), in one small file next to server.js.
+   The file also remembers `follow`: whether a phone that lost its own copy should load these choices again.
+   A settings save turns that on. Turning the switch off, or signing out, turns it off and leaves the choices in place.
    MOBILE_SYNC=off disables it for everyone. */
 const MOBILE_SYNC = String(process.env.MOBILE_SYNC || "").toLowerCase() !== "off";
 const MOBILE_SETTINGS_FILE = process.env.MOBILE_SETTINGS_FILE || path.join(__dirname, "mobile-settings.json");
@@ -780,41 +782,85 @@ function cleanMobileSettings(x) {
     else if (x.notesLoc && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x.notesLoc.id))) out.notesLoc = { id: String(x.notesLoc.id).toLowerCase(), name: String(x.notesLoc.name || "Notes").slice(0, 30) };
     else throw new Error("bad notesLoc");
   }
+  if (x.listsLoc !== undefined) {
+    if (x.listsLoc === null) out.listsLoc = null;
+    else if (x.listsLoc && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x.listsLoc.id))) out.listsLoc = { id: String(x.listsLoc.id).toLowerCase(), name: String(x.listsLoc.name || "Checklists").slice(0, 30) };
+    else throw new Error("bad listsLoc");
+  }
   return out;
+}
+function writeMobileSettings(doc) {
+  const tmp = MOBILE_SETTINGS_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
+  fs.renameSync(tmp, MOBILE_SETTINGS_FILE);
 }
 async function serveMobileSettings(req, res) {
   if (!MOBILE_SYNC) return sendJson(res, req.method === "GET" ? 200 : 403, { enabled: false, error: req.method === "GET" ? undefined : "Settings sharing is turned off on this server (MOBILE_SYNC=off)." });
   const load = () => { try { return JSON.parse(fs.readFileSync(MOBILE_SETTINGS_FILE, "utf8")); } catch (e) { return null; /* none saved yet */ } };
-  if (req.method === "GET") { const saved = load(); return sendJson(res, 200, { enabled: true, settings: saved ? saved.settings || null : null, updated: saved ? saved.updated || null : null }); }
+  if (req.method === "GET") {
+    const saved = load();
+    const settings = saved && saved.settings ? saved.settings : null;
+    // A file saved before `follow` existed still means the phone had sharing on.
+    const follow = saved && typeof saved.follow === "boolean" ? saved.follow : !!settings;
+    return sendJson(res, 200, { enabled: true, settings, updated: saved ? saved.updated || null : null, follow });
+  }
   let body;
   try { body = JSON.parse((await readBody(req, 16 * 1024)).toString() || "{}"); }
   catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+  // Remember or forget the switch without touching the saved choices or their timestamp.
+  if (body.settings === undefined || body.settings === null) {
+    if (body.follow !== true && body.follow !== false) return sendJson(res, 400, { error: "bad request" });
+    const saved = load() || {};
+    const doc = { settings: saved.settings || {}, updated: saved.updated || new Date().toISOString(), follow: body.follow };
+    try { writeMobileSettings(doc); }
+    catch (e) { console.error("Could not save the phone settings:", e.message); return sendJson(res, 500, { error: "The server could not write " + path.basename(MOBILE_SETTINGS_FILE) + " (is the board folder writable?)" }); }
+    return sendJson(res, 200, { enabled: true, settings: doc.settings, updated: doc.updated, follow: doc.follow });
+  }
   let settings;
   try { settings = cleanMobileSettings(body.settings); } catch (e) { return sendJson(res, 400, { error: e.message }); }
   // Read, merge and write with no await in between, so two saves at once can't drop each other's changes.
   const saved = load();
   const merged = { ...((saved && saved.settings) || {}), ...settings };
-  const doc = { settings: merged, updated: new Date().toISOString() };
-  try {
-    const tmp = MOBILE_SETTINGS_FILE + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
-    fs.renameSync(tmp, MOBILE_SETTINGS_FILE);
-  } catch (e) { console.error("Could not save the phone settings:", e.message); return sendJson(res, 500, { error: "The server could not write " + path.basename(MOBILE_SETTINGS_FILE) + " (is the board folder writable?)" }); }
-  return sendJson(res, 200, { enabled: true, settings: merged, updated: doc.updated });
+  const doc = { settings: merged, updated: new Date().toISOString(), follow: body.follow === false ? false : true };
+  try { writeMobileSettings(doc); }
+  catch (e) { console.error("Could not save the phone settings:", e.message); return sendJson(res, 500, { error: "The server could not write " + path.basename(MOBILE_SETTINGS_FILE) + " (is the board folder writable?)" }); }
+  return sendJson(res, 200, { enabled: true, settings: merged, updated: doc.updated, follow: doc.follow });
 }
 /* ---------- Desktop board settings shared between browsers (optional, per browser, off by default) ----------
-   GET /d/settings -> { enabled, settings: { key: "value" }, updated }.  POST { settings: { key: "value" | null } } merges (null removes).
-   Only the board's preference keys are accepted (never window sizes or what is folded open). Uses the same MOBILE_SYNC switch. */
+   GET /d/settings -> { enabled, settings: { key: "value" }, updated, follow }.  POST { settings: { key: "value" | null } } merges (null removes).
+   POST { follow: true|false } remembers the switch without changing the saved choices.
+   Only the board's preference keys are accepted (never window sizes or what is folded open). Uses the same MOBILE_SYNC switch.
+   `follow` is whether a browser that lost its own copy of the switch should load these choices again. */
 const DESKTOP_SETTINGS_FILE = process.env.DESKTOP_SETTINGS_FILE || path.join(__dirname, "desktop-settings.json");
 const DESKTOP_KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend"]);
+function writeDesktopSettings(doc) {
+  const tmp = DESKTOP_SETTINGS_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
+  fs.renameSync(tmp, DESKTOP_SETTINGS_FILE);
+}
 async function serveDesktopSettings(req, res) {
   if (!MOBILE_SYNC) return sendJson(res, req.method === "GET" ? 200 : 403, { enabled: false, error: req.method === "GET" ? undefined : "Settings sharing is turned off on this server (MOBILE_SYNC=off)." });
   const load = () => { try { return JSON.parse(fs.readFileSync(DESKTOP_SETTINGS_FILE, "utf8")); } catch (e) { return null; /* none saved yet */ } };
-  if (req.method === "GET") { const saved = load(); return sendJson(res, 200, { enabled: true, settings: saved ? saved.settings || {} : {}, updated: saved ? saved.updated || null : null }); }
+  if (req.method === "GET") {
+    const saved = load();
+    const settings = saved && saved.settings && typeof saved.settings === "object" && !Array.isArray(saved.settings) ? saved.settings : {};
+    // A file saved before `follow` existed still means a browser had sharing on.
+    const follow = saved && typeof saved.follow === "boolean" ? saved.follow : Object.keys(settings).length > 0;
+    return sendJson(res, 200, { enabled: true, settings, updated: saved ? saved.updated || null : null, follow });
+  }
   let body;
   try { body = JSON.parse((await readBody(req, 128 * 1024)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
   const x = body && body.settings;
-  if (!x || typeof x !== "object" || Array.isArray(x)) return sendJson(res, 400, { error: "settings must be an object" });
+  if (x === undefined || x === null) {
+    if (body.follow !== true && body.follow !== false) return sendJson(res, 400, { error: "bad request" });
+    const saved = load() || {};
+    const kept = saved.settings && typeof saved.settings === "object" && !Array.isArray(saved.settings) ? saved.settings : {};
+    const doc = { settings: kept, updated: saved.updated || new Date().toISOString(), follow: body.follow };
+    try { writeDesktopSettings(doc); }
+    catch (e) { console.error("Could not save the desktop settings:", e.message); return sendJson(res, 500, { error: "The server could not write " + path.basename(DESKTOP_SETTINGS_FILE) + " (is the board folder writable?)" }); }
+    return sendJson(res, 200, { enabled: true, settings: kept, updated: doc.updated, follow: doc.follow });
+  }
+  if (typeof x !== "object" || Array.isArray(x)) return sendJson(res, 400, { error: "settings must be an object" });
   // Read, merge and write with no await in between, so two saves at once can't drop each other's changes.
   const saved = load();
   const merged = { ...((saved && saved.settings) || {}) };
@@ -824,10 +870,10 @@ async function serveDesktopSettings(req, res) {
     else if (typeof v === "string" && v.length <= 20000) merged[k] = v;
     else return sendJson(res, 400, { error: "bad value for " + k });
   }
-  const doc = { settings: merged, updated: new Date().toISOString() };
-  try { const tmp = DESKTOP_SETTINGS_FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(doc, null, 2)); fs.renameSync(tmp, DESKTOP_SETTINGS_FILE); }
+  const doc = { settings: merged, updated: new Date().toISOString(), follow: body.follow === false ? false : true };
+  try { writeDesktopSettings(doc); }
   catch (e) { console.error("Could not save the desktop settings:", e.message); return sendJson(res, 500, { error: "The server could not write " + path.basename(DESKTOP_SETTINGS_FILE) + " (is the board folder writable?)" }); }
-  return sendJson(res, 200, { enabled: true, settings: merged, updated: doc.updated });
+  return sendJson(res, 200, { enabled: true, settings: merged, updated: doc.updated, follow: doc.follow });
 }
 /* ---------- Card colours (the Board's coloured cards) ----------
    WorkFlowy's API has no colour for a bullet, so the colours live in a small file next to this server (card-colors.json)
@@ -957,7 +1003,7 @@ function loadAddons() {
       if (m.mobileScript) staged.mobileScripts.push(fs.readFileSync(file("mobileScript"), "utf8"));
       if (m.mobileCss) staged.mobileCss = fs.readFileSync(file("mobileCss"), "utf8");
       if (m.server) {
-        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts });
+        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
         for (const r of (mod && mod.routes) || []) {
           if (!r || !["GET", "POST"].includes(r.method) || typeof r.handler !== "function" || !/^\/[a-z0-9/_-]{1,60}$/.test(r.path || "")) throw new Error("it declared a route the board can't accept");
           if (CORE_PATHS.has(r.path) || r.path.startsWith("/api/") || addonRoutes.has(`${r.method} ${r.path}`)) throw new Error(`route ${r.path} is already in use`);
@@ -1495,6 +1541,330 @@ async function serveTimeblocks(req, res) {
   out.tb = features.tb;
   sendJson(res, 200, out);
 }
+/* ---------- Calendar overlay (read-only) ----------
+   Reads one or more private iCal (ICS) feeds, such as Google Calendar's "Secret address in iCal format", and shows them on the
+   board as busy time. Nothing is ever written back to the calendar, and events are never copied into WorkFlowy. The feed addresses
+   are kept in weekboard-calendar.json next to server.js (or in CALENDAR_ICS_URLS) and are never sent to a browser: the pages
+   only receive events. Feeds are fetched at most every CALENDAR_REFRESH_MIN minutes (default 10). */
+const CAL_FILE = process.env.CALENDAR_STATE || path.join(__dirname, "weekboard-calendar.json");
+const CAL_TTL_MS = Math.max(1, Number(process.env.CALENDAR_REFRESH_MIN) || 10) * 60 * 1000;
+const CAL_MAX_BYTES = 8 * 1024 * 1024, CAL_MAX_CALS = 8, CAL_MAX_RANGE_DAYS = 62;
+const CAL_COLORS = ["#4285f4", "#0b8043", "#8e24aa", "#e67c73", "#f6bf26", "#039be5", "#616161", "#d50000"];
+const calCache = new Map();                                // calendar id -> { at, tried, events, name, owner, err }
+const calInflight = new Map();
+
+/* --- time zones --- */
+const calDtf = new Map();
+function calTzOk(tz) { try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); return true; } catch (e) { return false; } }
+function calTzWall(tz, ms) {                               // what the clock on the wall of `tz` reads at `ms`, as a UTC number
+  let f = calDtf.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); calDtf.set(tz, f); }
+  const o = {}; for (const p of f.formatToParts(new Date(ms))) o[p.type] = p.value;
+  return Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute, +o.second);
+}
+function calTzEpoch(tz, y, mo, d, h, mi, s) {              // the moment the wall clock of `tz` reads y-mo-d h:mi:s
+  const guess = Date.UTC(y, mo - 1, d, h, mi, s || 0);
+  let at = guess - (calTzWall(tz, guess) - guess);
+  at = guess - (calTzWall(tz, at) - at);
+  if (calTzWall(tz, at) !== guess) { const t0 = guess - 30 * 36e5; at = guess - (calTzWall(tz, t0) - t0); }   // that wall time doesn't exist (clocks went forward): use the offset from before, so 2:00 becomes 3:00
+  return at;
+}
+
+/* --- reading the file --- */
+function calLines(text) {
+  const out = [];
+  for (const l of String(text).replace(/\r\n?/g, "\n").split("\n")) {
+    if ((l[0] === " " || l[0] === "\t") && out.length) out[out.length - 1] += l.slice(1); else out.push(l);
+  }
+  return out;
+}
+function calProp(line) {
+  let colon = -1, q = false;
+  for (let i = 0; i < line.length; i++) { const c = line[i]; if (c === '"') q = !q; else if (c === ":" && !q) { colon = i; break; } }
+  if (colon < 1) return null;
+  const parts = []; let cur = "", pq = false;
+  for (const c of line.slice(0, colon)) { if (c === '"') pq = !pq; if (c === ";" && !pq) { parts.push(cur); cur = ""; } else cur += c; }
+  parts.push(cur);
+  const name = parts.shift().toUpperCase(), params = {};
+  for (const p of parts) { const e = p.indexOf("="); if (e > 0) params[p.slice(0, e).toUpperCase()] = p.slice(e + 1).replace(/^"|"$/g, ""); }
+  return { name, params, value: line.slice(colon + 1) };
+}
+const calText = (v) => String(v).replace(/\\[nN]/g, " ").replace(/\\([,;\\])/g, "$1").replace(/\s+/g, " ").trim();
+function calDate(value, params, defTz) {                  // a DATE or DATE-TIME value
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(String(value).trim());
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (m[4] === undefined) return { date: true, y, mo, d, key: `${m[1]}-${m[2]}-${m[3]}`, ms: Date.UTC(y, mo - 1, d) };
+  const h = +m[4], mi = +m[5], s = +(m[6] || 0);
+  const tz = m[7] ? "UTC" : (params && params.TZID && calTzOk(params.TZID) ? params.TZID : defTz);
+  return { date: false, y, mo, d, h, mi, s, tz, ms: tz === "UTC" ? Date.UTC(y, mo - 1, d, h, mi, s) : calTzEpoch(tz, y, mo, d, h, mi, s) };
+}
+function calDuration(v) {
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(String(v).trim());
+  if (!m) return null;
+  const ms = ((+m[2] || 0) * 7 + (+m[3] || 0)) * 864e5 + (+m[4] || 0) * 36e5 + (+m[5] || 0) * 6e4 + (+m[6] || 0) * 1e3;
+  return m[1] === "-" ? -ms : ms;
+}
+const CAL_DAYS = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+function calRule(value, defTz) {
+  const r = { freq: "", interval: 1, count: null, untilDn: null, untilMs: null, byDay: [], byMonthDay: [], byMonth: [], bySetPos: [], wkst: 1, unsupported: false };
+  for (const part of String(value).split(";")) {
+    const e = part.indexOf("="); if (e < 1) continue;
+    const k = part.slice(0, e).toUpperCase(), v = part.slice(e + 1);
+    if (k === "FREQ") r.freq = v.toUpperCase();
+    else if (k === "INTERVAL") r.interval = Math.max(1, parseInt(v, 10) || 1);
+    else if (k === "COUNT") r.count = Math.max(0, parseInt(v, 10) || 0);
+    else if (k === "UNTIL") { const d = calDate(v, {}, defTz); if (d) { r.untilMs = d.ms; r.untilDn = Math.floor(Date.UTC(d.y, d.mo - 1, d.d) / 864e5); r.untilDate = d.date; } }
+    else if (k === "BYDAY") { for (const t of v.split(",")) { const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/i.exec(t.trim()); if (m) r.byDay.push({ ord: m[1] ? parseInt(m[1], 10) : 0, wd: CAL_DAYS[m[2].toUpperCase()] }); } }
+    else if (k === "BYMONTHDAY") r.byMonthDay = v.split(",").map(Number).filter((n) => n && Math.abs(n) <= 31);
+    else if (k === "BYMONTH") r.byMonth = v.split(",").map(Number).filter((n) => n >= 1 && n <= 12);
+    else if (k === "BYSETPOS") r.bySetPos = v.split(",").map(Number).filter((n) => n && Math.abs(n) <= 366);
+    else if (k === "WKST") r.wkst = CAL_DAYS[v.toUpperCase()] ?? 1;
+    else if (k === "BYYEARDAY" || k === "BYWEEKNO" || k === "BYHOUR" || k === "BYMINUTE" || k === "BYSECOND") r.unsupported = true;
+  }
+  return r;
+}
+function calParse(text, defTz) {                          // -> { name, owner, events }
+  const cal = { name: "", owner: "", events: [] };
+  let ev = null, alarm = false;
+  for (const line of calLines(text)) {
+    const p = calProp(line); if (!p) continue;
+    if (p.name === "BEGIN" && p.value.toUpperCase() === "VALARM") { alarm = true; continue; }
+    if (p.name === "END" && p.value.toUpperCase() === "VALARM") { alarm = false; continue; }
+    if (alarm) continue;                                  // a reminder inside an event has its own SUMMARY and DESCRIPTION
+    if (p.name === "BEGIN" && p.value.toUpperCase() === "VEVENT") { ev = { uid: "", title: "", loc: "", start: null, end: null, dur: null, rule: null, ex: new Set(), rdates: [], recId: null, busy: true, cancelled: false, declined: false, attendees: [] }; continue; }
+    if (p.name === "END" && p.value.toUpperCase() === "VEVENT") { if (ev && ev.start) cal.events.push(ev); ev = null; continue; }
+    if (!ev) { if (p.name === "X-WR-CALNAME") cal.name = calText(p.value); continue; }
+    switch (p.name) {
+      case "UID": ev.uid = p.value.trim(); break;
+      case "SUMMARY": ev.title = calText(p.value); break;
+      case "LOCATION": ev.loc = calText(p.value); break;
+      case "DTSTART": ev.start = calDate(p.value, p.params, defTz); break;
+      case "DTEND": ev.end = calDate(p.value, p.params, defTz); break;
+      case "DURATION": ev.dur = calDuration(p.value); break;
+      case "RRULE": ev.rule = calRule(p.value, defTz); break;
+      case "EXDATE": for (const v of p.value.split(",")) { const d = calDate(v, p.params, defTz); if (d) ev.ex.add(d.date ? d.key : d.ms); } break;
+      case "RDATE": for (const v of p.value.split(",")) { const d = calDate(v.split("/")[0], p.params, defTz); if (d) ev.rdates.push(d); } break;
+      case "RECURRENCE-ID": ev.recId = calDate(p.value, p.params, defTz); break;
+      case "STATUS": if (/^CANCELLED$/i.test(p.value.trim())) ev.cancelled = true; break;
+      case "TRANSP": if (/^TRANSPARENT$/i.test(p.value.trim())) ev.busy = false; break;
+      case "X-MICROSOFT-CDO-BUSYSTATUS": if (/^FREE$/i.test(p.value.trim())) ev.busy = false; break;
+      case "ATTENDEE": if (/^DECLINED$/i.test(p.params.PARTSTAT || "")) ev.attendees.push(p.value.replace(/^mailto:/i, "").toLowerCase()); break;
+      default: break;
+    }
+  }
+  const m = /@/.test(cal.name) ? cal.name.toLowerCase() : "";
+  cal.owner = m;
+  if (m) for (const e of cal.events) if (e.attendees.includes(m)) e.declined = true;       // a meeting you turned down doesn't take your time
+  return cal;
+}
+
+/* --- repeating events, worked out on the event's own wall clock so a 9am meeting stays at 9am across daylight saving --- */
+const calDn = (y, mo, d) => Math.floor(Date.UTC(y, mo - 1, d) / 864e5);
+const calYmd = (n) => { const d = new Date(n * 864e5); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate() }; };
+const calDow = (n) => (((n + 4) % 7) + 7) % 7;
+const calDim = (y, mo) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
+const calKey = (n) => { const o = calYmd(n); return `${String(o.y).padStart(4, "0")}-${String(o.mo).padStart(2, "0")}-${String(o.d).padStart(2, "0")}`; };
+function calMonthDays(r, y, mo, s) {                      // the days of one month a MONTHLY/YEARLY rule picks, ascending
+  const dim = calDim(y, mo), first = calDn(y, mo, 1);
+  let days = null;
+  if (r.byDay.length) {
+    const set = new Set();
+    for (const { ord, wd } of r.byDay) {
+      const all = []; for (let d = 1; d <= dim; d++) if (calDow(first + d - 1) === wd) all.push(d);
+      if (!ord) all.forEach((d) => set.add(d)); else { const d = ord > 0 ? all[ord - 1] : all[all.length + ord]; if (d) set.add(d); }
+    }
+    days = [...set];
+    if (r.byMonthDay.length) { const md = new Set(r.byMonthDay.map((d) => (d > 0 ? d : dim + d + 1))); days = days.filter((d) => md.has(d)); }
+  } else if (r.byMonthDay.length) {
+    days = [...new Set(r.byMonthDay.map((d) => (d > 0 ? d : dim + d + 1)))].filter((d) => d >= 1 && d <= dim);
+  } else days = s.d <= dim ? [s.d] : [];
+  days.sort((a, b) => a - b);
+  if (r.bySetPos.length) { const pick = new Set(); for (const p of r.bySetPos) { const d = p > 0 ? days[p - 1] : days[days.length + p]; if (d) pick.add(d); } days = [...pick].sort((a, b) => a - b); }
+  return days.map((d) => first + d - 1);
+}
+function calRuleDays(r, s, limitDn) {                     // ascending day numbers, from DTSTART up to limitDn (and the rule's own end)
+  const startDn = calDn(s.y, s.mo, s.d), out = [], cap = 20000;
+  const end = Math.min(limitDn, r.untilDn != null ? r.untilDn + 1 : Infinity);        // one day of slack: UNTIL is exact, and is checked on each occurrence
+  const monthOk = (n) => !r.byMonth.length || r.byMonth.includes(calYmd(n).mo);
+  if (r.freq === "DAILY") {
+    for (let n = startDn; n <= end && out.length < cap; n += r.interval) {
+      if (!monthOk(n)) continue;
+      if (r.byMonthDay.length) { const o = calYmd(n), dim = calDim(o.y, o.mo); if (!r.byMonthDay.some((d) => (d > 0 ? d : dim + d + 1) === o.d)) continue; }
+      if (r.byDay.length && !r.byDay.some((b) => b.wd === calDow(n))) continue;
+      out.push(n);
+    }
+  } else if (r.freq === "WEEKLY") {
+    const w0 = startDn - ((calDow(startDn) - r.wkst + 7) % 7);
+    const wds = r.byDay.length ? r.byDay.map((b) => b.wd) : [calDow(startDn)];
+    for (let ws = w0; ws <= end && out.length < cap; ws += 7 * r.interval) {
+      const days = wds.map((wd) => ws + ((wd - r.wkst + 7) % 7)).sort((a, b) => a - b);
+      for (const n of days) if (n >= startDn && n <= end && monthOk(n)) out.push(n);
+    }
+  } else if (r.freq === "MONTHLY") {
+    let y = s.y, mo = s.mo;
+    while (calDn(y, mo, 1) <= end && out.length < cap) {
+      if (!r.byMonth.length || r.byMonth.includes(mo)) for (const n of calMonthDays(r, y, mo, s)) if (n >= startDn && n <= end) out.push(n);
+      mo += r.interval; while (mo > 12) { mo -= 12; y++; }
+    }
+  } else if (r.freq === "YEARLY") {
+    const months = r.byMonth.length ? [...r.byMonth].sort((a, b) => a - b) : [s.mo];
+    for (let y = s.y; calDn(y, 1, 1) <= end && out.length < cap; y += r.interval) {
+      for (const mo of months) for (const n of calMonthDays(r, y, mo, s)) if (n >= startDn && n <= end) out.push(n);
+    }
+  } else out.push(startDn);
+  return r.count != null ? out.slice(0, r.count) : out;
+}
+function calInstances(ev, winFromMs, winToMs, defTz) {   // [{ startMs, endMs, startKey, endKey, allDay }] of one event inside the window
+  const s = ev.start, allDay = s.date;
+  let span;                                               // how long one occurrence lasts
+  if (allDay) { const e = ev.end && ev.end.date ? ev.end : null; span = e ? Math.max(1, calDn(e.y, e.mo, e.d) - calDn(s.y, s.mo, s.d)) : (ev.dur ? Math.max(1, Math.round(ev.dur / 864e5)) : 1); }
+  else span = ev.end && !ev.end.date ? Math.max(0, ev.end.ms - s.ms) : (ev.dur != null ? Math.max(0, ev.dur) : 0);
+  const make = (startMs, startDn) => allDay
+    ? { allDay: true, startMs, endMs: startMs + span * 864e5, startKey: calKey(startDn), endKey: calKey(startDn + span - 1) }
+    : { allDay: false, startMs, endMs: startMs + span, startKey: "", endKey: "" };
+  const inWin = (i) => i.endMs >= winFromMs && i.startMs <= winToMs;
+  const out = [];
+  const startDn = calDn(s.y, s.mo, s.d);
+  const at = (n) => { const o = calYmd(n); return allDay ? Date.UTC(o.y, o.mo - 1, o.d) : (s.tz === "UTC" ? Date.UTC(o.y, o.mo - 1, o.d, s.h, s.mi, s.s) : calTzEpoch(s.tz, o.y, o.mo, o.d, s.h, s.mi, s.s)); };
+  const skip = (i, n) => ev.ex.has(allDay ? calKey(n) : i.startMs);
+  if (ev.rule && ev.rule.freq && !ev.rule.unsupported) {
+    const limitDn = Math.floor(winToMs / 864e5) + 1;
+    const un = ev.rule.untilMs;
+    for (const n of calRuleDays(ev.rule, s, limitDn)) {
+      const i = make(at(n), n);
+      if (un != null && (allDay ? n > ev.rule.untilDn : i.startMs > un)) continue;
+      if (inWin(i) && !skip(i, n)) { i.recKey = allDay ? calKey(n) : i.startMs; out.push(i); }
+    }
+  } else {
+    const i = make(s.ms, startDn); i.recKey = allDay ? s.key : s.ms;
+    if (inWin(i) && !skip(i, startDn)) out.push(i);
+  }
+  for (const r of ev.rdates) {
+    const rn = calDn(r.y, r.mo, r.d), i = make(r.date ? Date.UTC(r.y, r.mo - 1, r.d) : r.ms, rn);
+    i.recKey = r.date ? r.key : r.ms;
+    if (inWin(i) && !skip(i, rn) && !out.some((o) => o.recKey === i.recKey)) out.push(i);
+  }
+  return out;
+}
+function calExpand(parsed, winFromMs, winToMs, defTz) {   // all events of one parsed feed inside the window
+  const overrides = new Map(), res = [];
+  for (const e of parsed.events) if (e.recId) { if (!overrides.has(e.uid)) overrides.set(e.uid, new Set()); overrides.get(e.uid).add(e.recId.date ? e.recId.key : e.recId.ms); }
+  for (const e of parsed.events) {
+    if (e.cancelled || e.declined) continue;
+    const hidden = !e.recId && overrides.get(e.uid);
+    for (const i of calInstances(e, winFromMs, winToMs, defTz)) {
+      if (hidden && hidden.has(i.recKey)) continue;
+      res.push({ uid: e.uid, title: e.title, loc: e.loc, busy: e.busy, ...i });
+    }
+  }
+  return res;
+}
+
+/* --- settings, fetching, cache --- */
+function calConfigLoad() {
+  let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(CAL_FILE, "utf8")) || {}; } catch (e) {}
+  const list = Array.isArray(cfg.calendars) ? cfg.calendars.filter((c) => c && typeof c.url === "string" && c.url) : [];
+  const env = String(process.env.CALENDAR_ICS_URLS || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+  env.forEach((line, i) => {                               // "Name|address" or just the address
+    const bar = line.indexOf("|"), named = bar > 0 && !/^(https?|webcal):/i.test(line);
+    list.push({ id: "env" + (i + 1), name: named ? line.slice(0, bar).trim() : "Calendar " + (i + 1), url: named ? line.slice(bar + 1).trim() : line, color: CAL_COLORS[list.length % CAL_COLORS.length], on: true, env: true });
+  });
+  const h = cfg.hours || {}, from = Number.isInteger(h.from) && h.from >= 0 && h.from < 24 ? h.from : 8, to = Number.isInteger(h.to) && h.to > from && h.to <= 24 ? h.to : (from < 18 ? 18 : 24);
+  return { titles: cfg.titles !== false, hours: { from, to }, calendars: list };
+}
+function calConfigSave(cfg) {
+  const keep = cfg.calendars.filter((c) => !c.env).map((c) => ({ id: c.id, name: c.name, url: c.url, color: c.color, on: c.on !== false }));
+  fs.writeFileSync(CAL_FILE, JSON.stringify({ titles: cfg.titles !== false, hours: cfg.hours, calendars: keep }, null, 1), { mode: 0o600 });
+}
+function calUrlClean(u) {                                  // null when the address can't be used
+  let x; try { x = new URL(String(u).trim().replace(/^webcal:/i, "https:")); } catch (e) { return null; }
+  if (!/^https?:$/.test(x.protocol)) return null;
+  const h = x.hostname.toLowerCase();
+  if (REMOTE && (h === "localhost" || /\.(local|internal|lan)$/.test(h) || /^\[?(::1|fe80:|fc|fd)/.test(h) || /^(0|10|127)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h))) return null;   // a signed-in visitor can't point the server at your own network
+  return x.toString();
+}
+const calHint = (u) => { try { const x = new URL(u); return x.hostname + " …" + u.slice(-5); } catch (e) { return "…" + String(u).slice(-5); } };
+async function calFetch(c) {
+  if (calInflight.has(c.id)) return calInflight.get(c.id);
+  const job = (async () => {
+    const old = calCache.get(c.id) || {};
+    try {
+      const r = await fetch(calUrlClean(c.url) || "http://invalid.invalid/", { signal: AbortSignal.timeout(15000), headers: { "User-Agent": "weekboard-calendar", Accept: "text/calendar, text/plain, */*" } });
+      if (!r.ok) throw new Error("the calendar answered " + r.status);
+      const len = Number(r.headers.get("content-length") || 0); if (len > CAL_MAX_BYTES) throw new Error("the calendar file is too large");
+      const text = await r.text(); if (text.length > CAL_MAX_BYTES) throw new Error("the calendar file is too large");
+      if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("that address isn't an iCal feed");
+      const parsed = calParse(text, REMINDER_TZ);
+      calCache.set(c.id, { at: Date.now(), tried: Date.now(), events: parsed, name: parsed.name, err: "" });
+    } catch (e) {
+      calCache.set(c.id, { ...old, tried: Date.now(), err: e.name === "TimeoutError" ? "the calendar didn't answer in time" : String(e.message || e) });
+    } finally { calInflight.delete(c.id); }
+  })();
+  calInflight.set(c.id, job);
+  return job;
+}
+const calStale = (c, force) => { const e = calCache.get(c.id); if (!e) return true; if (force) return Date.now() - (e.tried || 0) > 30000; return Date.now() - (e.err ? e.tried : e.at) > (e.err ? 60000 : CAL_TTL_MS); };
+function calendarOn() { return calConfigLoad().calendars.some((c) => c.on !== false); }
+async function calendarEvents(fromKey, toKey, force) {
+  const cfg = calConfigLoad(), cals = cfg.calendars.filter((c) => c.on !== false);
+  await Promise.all(cals.filter((c) => calStale(c, force)).map(calFetch));
+  const pad = 864e5, winFrom = calTzEpoch(REMINDER_TZ, ...fromKey.split("-").map(Number), 0, 0, 0) - pad, winTo = calTzEpoch(REMINDER_TZ, ...toKey.split("-").map(Number), 23, 59, 59) + pad;
+  const events = [], status = [];
+  for (const c of cals) {
+    const e = calCache.get(c.id);
+    status.push({ id: c.id, name: c.name, color: c.color, ok: !!e && !e.err, error: e ? e.err : "", fetchedAt: e && e.at ? e.at : 0 });
+    if (!e || !e.events) continue;
+    for (const ev of calExpand(e.events, winFrom, winTo, REMINDER_TZ)) {
+      events.push({ id: c.id + ":" + ev.uid + ":" + (ev.allDay ? ev.startKey : ev.startMs), cal: c.id, title: cfg.titles ? ev.title || "(no title)" : "Busy", loc: cfg.titles ? ev.loc : "", allDay: ev.allDay, start: ev.startMs, end: ev.endMs, startKey: ev.startKey, endKey: ev.endKey, busy: ev.busy });
+    }
+  }
+  events.sort((a, b) => a.start - b.start || a.end - b.end);
+  return { events, calendars: status, titles: cfg.titles };
+}
+async function serveCalendar(req, res, url) {
+  const key = /^\d{4}-\d{2}-\d{2}$/;
+  const today = zonedParts(Date.now()).key;
+  const from = url.searchParams.get("from") || today;
+  if (!key.test(from)) return sendJson(res, 400, { error: "from and to must be YYYY-MM-DD, with to not before from" });
+  const to = url.searchParams.get("to") || addDaysKey(from, 6);
+  if (!key.test(to) || to < from) return sendJson(res, 400, { error: "from and to must be YYYY-MM-DD, with to not before from" });
+  if ((keyDate(to) - keyDate(from)) / 864e5 > CAL_MAX_RANGE_DAYS) return sendJson(res, 400, { error: "ask for at most " + CAL_MAX_RANGE_DAYS + " days at a time" });
+  if (!calendarOn()) return sendJson(res, 200, { on: false, events: [], calendars: [], titles: true, hours: calConfigLoad().hours });
+  try { sendJson(res, 200, { on: true, hours: calConfigLoad().hours, ...(await calendarEvents(from, to, url.searchParams.get("refresh") === "1")) }); }
+  catch (e) { sendJson(res, 500, { error: "Couldn't read the calendar: " + e.message }); }
+}
+function calConfigView(cfg) {
+  return { titles: cfg.titles, hours: cfg.hours, ttlMin: Math.round(CAL_TTL_MS / 60000), calendars: cfg.calendars.map((c) => { const e = calCache.get(c.id); return { id: c.id, name: c.name, color: c.color, on: c.on !== false, env: !!c.env, hint: calHint(c.url), ok: e ? !e.err : null, error: e ? e.err : "", fetchedAt: e && e.at ? e.at : 0 }; }) };
+}
+async function serveCalendarConfig(req, res) {
+  if (req.method === "POST") {
+    let body; try { body = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+    const cur = calConfigLoad(), envOnes = cur.calendars.filter((c) => c.env), mine = new Map(cur.calendars.filter((c) => !c.env).map((c) => [c.id, c]));
+    const next = [];
+    const sent = Array.isArray(body.calendars) ? body.calendars : [...mine.values()].map((c) => ({ id: c.id }));        // no list sent (only the titles switch, say): leave the calendars as they are
+    for (const c of sent) {
+      if (!c || typeof c !== "object" || c.remove) continue;
+      const old = c.id && mine.get(String(c.id));
+      const url = c.url ? calUrlClean(c.url) : old && old.url;
+      if (!url) return sendJson(res, 400, { error: c.url ? "That address can't be used. Paste the calendar's secret iCal address (https://…/basic.ics)." : "A calendar needs an address." });
+      const color = /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : CAL_COLORS[next.length % CAL_COLORS.length];
+      next.push({ id: old ? old.id : "c" + crypto.randomBytes(4).toString("hex"), name: String(c.name || "").trim().slice(0, 40) || "Calendar", url, color, on: c.on !== false });
+    }
+    if (next.length + envOnes.length > CAL_MAX_CALS) return sendJson(res, 400, { error: "At most " + CAL_MAX_CALS + " calendars." });
+    for (const c of next) { const old = mine.get(c.id); if (!old || old.url !== c.url) calCache.delete(c.id); }
+    let hours = cur.hours;
+    if (body.hours !== undefined) {
+      const f = body.hours && body.hours.from, t = body.hours && body.hours.to;
+      if (!Number.isInteger(f) || !Number.isInteger(t) || f < 0 || f > 23 || t < 1 || t > 24 || t <= f) return sendJson(res, 400, { error: "The free-time hours need a start (0-23) and a later end (1-24)." });
+      hours = { from: f, to: t };
+    }
+    const next2 = { titles: body.titles === undefined ? cur.titles : body.titles !== false, hours, calendars: [...next, ...envOnes] };
+    try { calConfigSave(next2); } catch (e) { return sendJson(res, 500, { error: "Couldn't save the calendar settings: " + e.message }); }
+    await Promise.all(next.filter((c) => c.on !== false && calStale(c, true)).map(calFetch));       // so a bad address is reported now, not later
+  }
+  sendJson(res, 200, calConfigView(calConfigLoad()));
+}
 const wkAuto = { running: null };
 const wkDow = (key) => keyDate(key).getUTCDay();
 const wkMarkers = (name) => stripHtml(String(name || "")).replace(/(^|\s)(!p[1-4]|!blk|~(?:\d{1,2}(?:\.\d{1,2})?h(?:\d{1,2}m)?|\d{1,3}m)|\^\d{1,2}(?::\d{2})?\s*(?:am|pm)?)(?=$|[\s.,;!?)])/gi, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -1641,6 +2011,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/reminders/test") return serveReminderTest(res);
   if (req.method === "POST" && url.pathname === "/recurring/run") return serveRecurringRun(res);
   if (url.pathname === "/timeblocks" && (req.method === "GET" || req.method === "POST")) return serveTimeblocks(req, res);
+  if (req.method === "GET" && url.pathname === "/calendar") return serveCalendar(req, res, url);
+  if (url.pathname === "/calendar/config" && (req.method === "GET" || req.method === "POST")) return serveCalendarConfig(req, res);
   if (url.pathname === "/features" && (req.method === "GET" || req.method === "POST")) return serveFeatures(req, res);
   if (url.pathname === "/m/settings" && (req.method === "GET" || req.method === "POST")) return serveMobileSettings(req, res);
   if (url.pathname === "/d/settings" && (req.method === "GET" || req.method === "POST")) return serveDesktopSettings(req, res);
@@ -1692,7 +2064,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (APP_ASSETS.has(url.pathname)) {
-    const type = url.pathname.endsWith(".png") ? "image/png" : "application/manifest+json";
+    const type = url.pathname.endsWith(".png") ? "image/png" : url.pathname.endsWith(".js") ? "application/javascript; charset=utf-8" : "application/manifest+json";
     try {
       const body = url.pathname === "/manifest.webmanifest" ? JSON.stringify(APP_MANIFEST) : fs.readFileSync(path.join(__dirname, url.pathname.slice(1)));
       res.writeHead(200, { "Content-Type": type, "Cache-Control": "public, max-age=86400" });

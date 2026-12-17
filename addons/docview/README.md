@@ -1,0 +1,598 @@
+# Document view (add-on, folder `docview`)
+
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.2.1) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+
+The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
+
+Contents: [Using Document view](#using-document-view) · [Manual columns](#manual-columns) · [Outline view](#outline-view) · [Writer view](#writer-view) · [Editing](#editing) · [Deleting](#deleting) · [Versions](#versions) · [Keyboard and mouse](#keyboard-and-mouse) · [Where the data comes from](#where-the-data-comes-from) · [What is remembered](#what-is-remembered) · [How it is built](#how-it-is-built) · [Server route](#server-route) · [Tests](#tests) · [Limits](#limits) · [Changes](#changes)
+
+---
+
+## Using Document view
+
+### Turning it on
+
+Document view is **off until you turn it on**: open the board's **⚙ Settings**, choose **Document view**, and tick **Enable Document view**. The Board | Document switch appears in the header and Ctrl+` starts working.
+
+| Setting | What it does |
+|---------|--------------|
+| **Enable Document view** | Off (the default): no Board | Document switch, Ctrl+` does nothing, and the server saves no new versions. Your tracked lines and saved versions stay, and nothing in WorkFlowy changes. Turning it off while Document view is open closes it. |
+| **Open Inbox in Document view** | Off by default. On: the board's 📥 **Inbox** button and the **I** key open your Inbox as the document, in Document view, instead of the board's window. |
+| **Open the Inbox in** | The view it opens in: **Outline** (the default), Auto columns, Manual columns, Writer, or *the view I used last*. |
+| **Open Pages in Document view** | Off by default. On: the 📝 **Pages** button and the **N** key open your Pages node in the **Writer** view, at the top of the page. |
+| **Keep every version for** | 2 (the default), 3, 5, 7 or 10 days. Versions of tracked lines younger than this are all kept; older ones are thinned out (see [Versions](#versions)). Lowering it removes the extra older versions the next time each tracked line saves a new version. |
+
+With the Inbox or Pages opened this way, going back to the board (**Board**, **Ctrl+`**, Esc) puts back the document you had, in its view, so the next **Document** opens it again. Choosing another document while you are there keeps that one instead. **Shift+click** the button, or **Shift+I** / **Shift+N**, opens the board's own window instead. Dropping a task on the Inbox button still sends it to the Inbox. The two options can't be ticked while Document view is off, and they need the Inbox / Pages node set in Settings > Week board.
+
+These settings are kept by the board's server in `docview-settings.json`, next to the board, so every browser (and the server's version check) follows them.
+
+### Opening it and choosing a document
+
+The board's header has a **Board | Document** switch (Board shows columns of cards, Document shows nested columns), shown in both modes. Click **Document**, or press **Ctrl+`** (the key left of 1), to switch to Document view; click **Board** or press **Ctrl+`** again to go back to the week board. It works everywhere, also while you're typing.
+
+- Switching back to Document view opens the document you had, where you left it (same view, same selected line). Choose another with the document button in the toolbar or **Shift+D**.
+- Going back to the board refreshes the board's data (like its ↻ button) only if you changed something in Document view; the page isn't reloaded, so the board keeps its week, scroll position and panes.
+
+The first time (or when you choose another document), it asks **which node to show as the document**:
+
+| Group | What it lists |
+|-------|---------------|
+| **Recent** | Up to 8 documents you opened before, newest first. The last one is marked *Last opened* and is highlighted, so **Enter** opens it again. |
+| **Top level of your outline** | **Home** (your whole outline) and every top-level node that has something inside. |
+| **Matches** | Type in the box to search your whole outline by name (the board's own search; up to 40 results, completed items left out). |
+| **From the link** | Paste a WorkFlowy link, a 12-character short id or a full id to open that node. |
+
+**Esc** (or **Cancel**) goes back to the document you were on, or closes Document view if you haven't opened one yet. After a reload, Document view comes back on the same document without asking, like Panes.
+
+The toolbar's **📄 document button** shows the document's name; click it (or press **Shift+D**) to choose another.
+
+### Columns
+
+The document's children are the first column. Selecting a line opens the next column with what is inside it, so the columns always show the path to the selected line, plus one *preview* column of the selected line's children.
+
+- The selected line is highlighted in the accent colour; the lines selected in earlier columns (the path) are shaded grey.
+- Each line shows its type marker (• bullet, ☐/☑ task, H1–H3 heading, ❝ quote, { } code, ▦ table), its inline styles (bold, italic, strike, code, links), **≡** when it has a note, and how many items it holds with **›**.
+- Completed lines are struck through. **Hide completed** leaves them out (a column with only completed lines says so).
+- Encrypted text (from the crypt add-on) shows as 🔒, in lines and in notes, in every view.
+
+**Zooming** makes a line the first column, so you can work deeper without the levels above taking space:
+
+- **Shift+F** or **double-click** zooms into the selected line. On a line with nothing inside, it zooms into the column that line is in and keeps it selected.
+- **Shift+U** walks back up: it zooms out one level and moves the selection to the line above. The new level appears on the left and the columns on the right stay open as far as the window allows. Pressing it again keeps walking up. At the top of the document it just moves the selection up a column.
+- You can never zoom out above the document.
+
+**Column width.** Columns are 280px wide when there's room. When one more column almost fits, they narrow (down to 240px) so the window is filled instead of leaving a gap. The columns Shift+U kept open are remembered: if they don't fit they are hidden, and more room (turning **Details** off, a wider window) shows them again. Arrow keys and clicks close the columns to the right of where you move, as you'd expect.
+
+### Tables
+
+WorkFlowy keeps a table as a line whose rows are lines with no text, each holding its cells; the first row is the header. Document view shows them so they read naturally, and the rows still open like any line:
+
+- The table line is marked **▦**.
+- Rows are named from their first cell, with the header's first cell in front when it is short: **Week 1**, **Week 2**… The header row shows as *Header*; a row with an empty first cell is **Row 3**, and so on. Breadcrumbs and column titles use the same names.
+- Open a row (→) and each cell is labelled with its header: `Weekly Focus: Section 3 lectures 15–45`. Edit cells as usual (F2); a row itself has no text to edit.
+- With the table line, a row or a cell selected, **Details** shows the whole table as a grid, with the selected row shaded and the selected cell outlined. It updates after you edit a cell.
+
+### Breadcrumbs
+
+The row under the toolbar shows the path from the document to the selected line, and updates as you move.
+
+- Click a crumb to go back to that point. Crumbs above a line you zoomed into zoom out to there instead.
+- The breadcrumbs always stay on one line. Long names are shortened (hover for the full name). When the path still doesn't fit, the levels after the document fold into a **…** button, oldest first, until it does; click **…** for a menu of those levels (arrow keys and Enter work, Esc closes just the menu). The document and the selected line are always shown, and older levels fold before the selected line is shortened.
+- Zooming out briefly highlights the breadcrumbs and the status line says *Zoomed out to …*.
+
+### Details pane
+
+On the right (switch it with **Details**; hidden on narrow screens). Under a **Details** header:
+
+- **Name and type.** The selected line's name, with a chip saying what it is: Bullet, Task, Heading 1–3, Quote, Code, Table, Table row, Table header or Table cell (a cell also shows its column's header).
+- **Status.** *To do* / *Done*, how many items are inside, and when the line was last changed.
+- **Note.** The note under its own **Note** label. With the Markdown add-on turned on, it is shown formatted, as in the board's Notes window; otherwise as text with clickable web links. **Edit** (or **+ Add a note**, or **Shift+Enter**) opens it for editing — see [Editing](#editing).
+- **Table.** When the line is a table, a row or a cell: the whole table as a grid (see [Tables](#tables)).
+- **Versions.** **Track** and the saved versions of the line (see [Versions](#versions)).
+- **Actions.** **Open in WorkFlowy ↗**, **Copy link** (the line's WorkFlowy address), **Zoom in**, and in the Manual and Outline views **Open whole branch** / **Close whole branch**.
+
+### Toolbar
+
+| Control | Does |
+|---------|------|
+| **← Week board** | Back to the week board (same as **Board** in the header, Esc or Ctrl+`). |
+| **📄 Document ▾** | Choose another document. |
+| **Hide completed** | Leave completed lines out. |
+| **Details** | Show or hide the Details pane; the columns get its space at once. |
+| Status | When the outline copy was made, or a short message (e.g. *Zoomed out to …*). |
+| **↻** | Get a fresh copy of your outline from WorkFlowy (see below). |
+
+---
+
+## Manual columns
+
+The same tree as the Outline view, laid out **left to right**, so several branches stay open side by side — to compare ideas, keep research beside a draft, or see how sections fit together. Choose **Manual** in the **Auto | Manual | Outline | Writer** switch (or press **Shift+V** until it shows).
+
+- Each level is a **260px column**; an open line's children start level with it in the next column, joined by a bracket. Deep documents scroll sideways.
+- **⊕ / ⊖** at the right of a line open and close its branch; a closed branch shows how many items it holds (`5 ⊕`).
+- It shares the Outline view's **open branches** and **selected line**: open a branch in one and it's open in the other.
+
+| Key | Does |
+|-----|------|
+| ↑ ↓ | The line above / below **in the same column**, whichever open branch it is in — so you can move between branches you are comparing |
+| Home / End, Page Up / Down | First / last line in the column; 10 lines up / down |
+| → | Go to the first child, opening the branch if it is closed. On a line with nothing inside, start its first line |
+| ← or Backspace | Go to the parent. At the first column, zoom out one level |
+| Ctrl+↓ / Ctrl+↑ | Open / close the selected line's branch |
+| Shift+E / Shift+C | Open / close whole branch: the selected line and every line inside it, at every depth (see below) |
+
+Everything in [Editing](#editing) works here too: **Enter** adds a line after the selected one's branch, **Tab** indents it under the line above (which opens), **Shift+Tab** moves it out after its parent, and **+ Add a line** at the bottom adds one at the end of the first column.
+
+---
+
+### Open or close a whole branch
+
+In the Manual and Outline views, open or close a line's **whole branch** at once: **Shift+E** / **Shift+C** on the selected line, **Alt+click** on its ▸ / ⊕ (or ▾ / ⊖), or **Open whole branch** / **Close whole branch** in Details. Opening reads every line under it from the server's copy of the outline (no WorkFlowy requests) and stops at 1,500 open lines, saying so; the status line shows how many were opened or closed.
+
+---
+
+## Outline view
+
+The same document as an indented tree. Switch with **Auto | Manual | Outline | Writer** in the toolbar, or **Shift+V** to go to the next view; all the views share the document, the zoom, the selected line, the Details pane, editing, notes and undo, so switching keeps your place (the Columns path is opened in the tree, and the tree's selected line becomes the Columns path).
+
+- **▸ / ▾** before a line expand and collapse it (click it, or use the keys below).
+- **Counts in a gutter.** The number at the left edge of a line is how many items it holds. The numbers sit in one column, so they line up whatever the depth; they are dimmer on lines that are already expanded. Faint **indent guides** join each level, and hovering a line highlights the whole row, its count included.
+- What you expand is **remembered in this browser**. The first time you see the top level; the way to the selected line is always opened.
+- Zooming works as in Columns: **Shift+F** (or double-click) makes the selected line the top of the tree, **Shift+U** zooms out one level and keeps your selection.
+
+| Key | Does |
+|-----|------|
+| ↑ ↓, Home, End, Page Up/Down | Move through the visible lines |
+| → | Expand the line; on an expanded line, go to its first child. On a line with nothing inside, start its first line |
+| ← or Backspace | Collapse the line; on a collapsed line, go to its parent. At the top level, zoom out one level |
+| Ctrl+↓ / Ctrl+↑ | Expand / collapse (WorkFlowy's keys) |
+| Shift+E / Shift+C | Open / close whole branch: the selected line and every line inside it |
+| Shift+V | Next view (Auto → Manual → Outline → Writer → Auto) |
+
+Everything in [Editing](#editing) works the same way. **Enter** adds a line after the selected one (after everything under it, when it is expanded); **Tab** indents it under the line above (which then opens); **Shift+Tab** moves it out to just after its parent; **+ Add a line** at the bottom adds one at the end of the top level.
+
+---
+
+## Writer view
+
+The same document as a **page of text** to read straight through and write in. Choose **Writer** in the **Auto | Manual | Outline | Writer** switch, or press **Shift+V** until it shows. It shares the document, the zoom, the selected line and the Details pane with the other views.
+
+**How the page is made from your outline.** Every heading and paragraph is one WorkFlowy line, and what you type is saved to that line.
+
+- A line **with lines inside it** is a **heading**. Its size comes from its depth (top level biggest), or from H1–H3 if you styled it that way in WorkFlowy. A line styled H1–H3 is a heading even with nothing inside.
+- A line **with nothing inside** is a **paragraph**. Tasks keep their tick box (click it, or Ctrl+Enter); completed lines are struck through (or hidden with **Hide completed**); quote and code lines keep their look.
+- A **note** shows in grey under its line. Click it, or press **Shift+Enter**, to edit it in Details.
+- A **table** shows as a grid; edit it in another view. Lines with encrypted text are shown but can't be edited.
+- The document's name is the page title. The **heading list** on the left jumps to a section when clicked, and marks (and scrolls to) the section you are in. It lists every heading and **every top-level line** (each one is a section, even with nothing inside), so it matches the sheets one to one. It is a tree: by default it shows **two levels** (the top-level headings and the ones directly under them) plus the way to the section you are in; **▸ / ▾** open and close a heading's sub-headings, and **Show all / Two levels** at its top switches between every level and two. **Drag its right edge** to make it wider or narrower (or focus the edge and use ← →); double-click the edge to reset. The width is remembered in this browser. It hides when the window is narrow.
+- **Open tasks.** Under the heading list, **Tasks** lists every open to-do on the page, in page order, each with the last two levels of where it sits (hover for the full path) and a count in the header. Click a task to go to it; click its **☐** to tick it off (it leaves the list; Ctrl+Z brings it back). **▸ / ▾** folds the section to one line; that is remembered in this browser. Open, it takes at most a third of the sidebar's height and scrolls on its own.
+- **Sections on sheets.** Each top-level line of the document (or of the part you zoomed into) starts a new **section**, shown on its own white sheet with space between sheets. While you read inside a section, its name and number ("Section 4 of 11") stay pinned at the top of the page.
+- Switching to Writer opens the page **where you were**: the selected line is scrolled into view, a third of the way down.
+
+**Writing.**
+
+| Key | What it does |
+|-----|--------------|
+| Type | Edits the paragraph or heading; it saves as you pause and when you leave it |
+| Enter | New paragraph. In the middle of a paragraph it **splits** it: the rest becomes a new line right after. At the end of a heading, the new paragraph becomes the heading's first line. At the start of a paragraph, it adds an empty one above |
+| Backspace at the start | **Joins** the paragraph to the one above: its text moves up (and its note is added to that paragraph's note), and the joined line is deleted. On an empty paragraph it deletes it |
+| Delete at the end | Joins the next paragraph on, the same way |
+| ↑ ↓ ← → | Move through the text; at the edge of a block they go to the next one |
+| Tab / Shift+Tab | Indent / outdent the line. Indenting a paragraph under the one above turns that one into a heading |
+| Ctrl+Shift+↑ / ↓ | Move the line up or down among its neighbours; on a heading this moves its **whole section** |
+| Shift+Enter | Edit the line's note in Details |
+| Ctrl+Enter | Complete / un-complete |
+| Ctrl+Shift+Backspace | **Delete the line** you are in. A heading deletes its whole section, so it asks first (see [Deleting](#deleting)) |
+| Ctrl+Z | Right after a split, join, delete or move: undoes it (a join puts the text and the line back). Otherwise the browser's own typing undo |
+| Paste | Plain text only. Several lines pasted become several paragraphs |
+| Alt+↑ / Alt+↓ | Previous / next heading (typing or not) |
+| Alt+PgUp / Alt+PgDn | Previous / next section (sheet); Alt+PgUp in the middle of a section goes to its start first |
+| Ctrl+G | **Go to a heading**: a box over the page; type part of its name (matches show with their path), ↑ ↓ to choose, Enter to go, Esc to close. Also **Go to…** at the top of the heading list |
+| Esc | Stop typing. Then ↑ ↓ select a block, F2 or → types in it, Enter adds a paragraph after it, and the Shift+letter keys work (Shift+F/U zoom, Shift+V next view, Shift+D document) |
+
+Bold, italics and links you already have are kept when you edit the words around them; Ctrl+B / Ctrl+I don't add formatting here. When a split moves formatted words to the new line, they arrive as plain text.
+
+A heading with lines inside can't be joined to the one above; move or outdent those lines first.
+
+**Long documents.** The page holds up to 5,000 lines. In a longer document it shows the 5,000 lines around the line you selected (a note at the top says which part), so switching to Writer always lands on your line; select a line further down in another view to move the window, or zoom in on a heading (Shift+F) to work on one part. Up to 20,000 lines are read.
+
+---
+
+## Editing
+
+Every change shows at once and is saved to WorkFlowy in the background, in order, one request at a time. The status line says when something couldn't be saved; your outline is then read again so what you see matches WorkFlowy.
+
+| Do | How |
+|----|-----|
+| Change a line's text | **F2**, or click the selected line again. Type, then **Enter** (save and start a new line below), **Esc** (save and stop) or click elsewhere. Text also saves itself when you pause. |
+| Add a line | **Enter** adds a line below the selected one; **+ Add a line** at the bottom of a column adds one at the end. A line added after a task is a task. |
+| Add a first child | **→** on a line with nothing inside opens an empty column and starts its first line. |
+| Indent / outdent | **Tab** puts the line under the line above it (at the end); **Shift+Tab** moves it out, just after its parent. The selection follows the line. |
+| Move a line | **Ctrl+Shift+↑ / ↓** (Cmd on a Mac) |
+| Complete a task | **Ctrl+Enter** — again to un-complete |
+| Edit the note | **Shift+Enter** (also while editing the line's text), or **Edit** / **+ Add a note** in Details. The note opens in a box in the Details pane; it saves as you pause and when you leave it; **Shift+Enter** or **Esc** finishes. |
+| Make it a to-do | Type **`[ ] `** at the start of a line (or **`[x] `** for a done one, also `- [ ] `), as in WorkFlowy: the brackets disappear and the line gets a tick box. Works in every view, for new and existing lines |
+| Delete a line | **Shift+Delete**, or **Ctrl+Shift+Backspace** (also while editing it). See [Deleting](#deleting) |
+| Undo | **Ctrl+Z** undoes text and note changes, moves, indents, completing, adding a line (it deletes it again) and deleting (it builds the line again), newest first |
+
+While editing a line: **↑ / ↓** save it and edit the line above or below; **Tab**, **Ctrl+Enter** and **Ctrl+Shift+↑ / ↓** work on the line you are editing and keep you editing.
+
+Good to know:
+
+- **Changed elsewhere? You're asked, never overwritten.** When you start editing a line or a note, Document view reads it live from WorkFlowy (one request). If it was changed elsewhere (in WorkFlowy itself, or by the board on another computer) and you haven't typed yet, you simply get the latest text, and the status line says so. The first save of every edit also checks that WorkFlowy still has the text your edit started from; if not, nothing is written and you choose **Keep theirs** (WorkFlowy's text; this button has the focus) or **Use mine** (your edit over it). In the Writer view the first check happens once you stay in a paragraph (not while moving through with the arrow keys), at most once a minute per line. WorkFlowy is always the source of truth.
+- **Formatting is kept.** Bold, italics, links and dates stay; only the words you change are replaced (the board's own `applyEditCore`).
+- A new line is only created once it has text: an empty new line just disappears when you leave it.
+- **Encrypted lines** (🔒) can't be edited here, so the lock can never overwrite the real encrypted text. Use the board's item editor.
+- **To-dos:** `[ ] ` or `[x] ` at the start of a line (new or existing) makes it a to-do, as in WorkFlowy (see the table above). A brand-new line's text is otherwise read by WorkFlowy as it does for any new line: starting it with `# ` makes a heading, and `**bold**` is bold.
+- **Outdent stops at the first column.** Zoom out (Shift+U) first to move a line further out.
+- When you go back to the board after making changes, the board refreshes its data (once everything is saved) so it shows them; the page itself isn't reloaded.
+- If you try to leave the page while changes are still being saved, the browser asks first.
+
+---
+
+## Deleting
+
+**Shift+Delete** (or **Ctrl+Shift+Backspace**, which also works while you're editing or typing) deletes the selected line, in every view.
+
+- A line with **nothing inside** is deleted straight away.
+- A line **with lines inside** asks first: "Delete ‘Meeting Notes’ and the 42 lines inside it?" **Cancel** has the focus, so Enter or Esc doesn't delete by accident; Tab or ← → moves to **Delete**.
+- After a delete, the status line says what was deleted, with an **Undo** button for 10 seconds. **Ctrl+Z** does the same later.
+- **What undo can and can't bring back.** WorkFlowy's API deletes for good; there is no trash to restore from. So before deleting, Document view keeps a copy of the line and everything under it, and undo **builds it again** in the same place, with the same text, notes, types (headings, tasks, tables…) and completed state. It comes back as **new lines**: links to it (`workflowy.com/#/…`), mirrors of it and its creation date are not restored. A branch of more than **300 lines** isn't copied, so deleting it can't be undone here (the question says so).
+- In the **Writer view**, joining two paragraphs deletes the joined line (its text, and its note, are in the paragraph above), and Backspace on an empty paragraph deletes it.
+- The document you have open (or the line you zoomed into) can't be deleted from inside itself: zoom out first.
+
+---
+
+## Versions
+
+Mark a line with **Track** (in the Details pane's **Versions** section) and the board's server keeps versions of it, and of everything under it, as it changes.
+
+- **When.** While Document view is turned on, every 15 minutes the server looks at each tracked line. If it, or anything under it, changed since its newest version, a new version is saved; otherwise nothing is written. Edits made anywhere count: in Document view, on the week board, or in WorkFlowy itself (for those, the server asks WorkFlowy for a fresh copy of the outline when its copy is older than 15 minutes; WorkFlowy allows one a minute). Tracking a line saves its first version straight away.
+- **Where.** Files next to the board: `snapshots/<line id>/<time>.json`, plus `snapshots/marked.json` (the tracked lines). They are in **the same format as `workflowy_version.py`** (`workflowy-node-snapshot`, version 1): the script can `diff` (or `restore`) the board's versions, and snapshots the script saves in that folder show up here.
+- **Nothing is written to WorkFlowy.** Versions are read-only copies; there is no restore in Document view. WorkFlowy stays the source of truth: when a computer starts, it saves a new version of whatever WorkFlowy has now.
+- **Kept.** Every version from the last 2 days (**Keep every version for** in Settings: 2, 3, 5, 7 or 10), then the newest of each day for 30 days, then the newest of each week. Only version files are removed (names like `20261216T151500Z.json`); other files in the folder are left alone.
+- **In the Details pane.** **Track** / **Tracking ✓** switches tracking (turning it off keeps the saved versions). Below, the versions, newest first: when, how many lines, and how many changes since the one before (**Show all** when there are more than 8).
+- **Lines inside a tracked line.** A line under a tracked line is already in its versions, so it has no **Track** button. Its Versions section says *Included in the versions of “Projects”* with a **Show** link (it selects that line; for the open document itself it lists its versions in a box). Below, only the versions that changed something in this line's branch are listed, with the number of changes *here* (“2 changes here”, or “first version with this line”), and clicking one shows only those changes.
+- **What changed.** Click a version for a list of changes, **since the version before** or **from then to now** (now = the board's copy of your outline; ↻ for the very latest): *Changed* (old → new text), *Note*, *Done* / *Not done*, *Type*, *Moved*, *Reordered*, *Added* (with how many lines inside), *Deleted*. Click a change to go to that line. **Esc** closes the list.
+- **Several computers.** Each computer that runs the board keeps its own versions, while it is running; they overlap but each can have gaps. A shared synced folder (see `DOCVIEW_SNAPSHOT_DIR` below) could give one history later.
+- **Settings** (environment, before starting the board): `DOCVIEW_SNAPSHOT_DIR` (default: `snapshots` in the board's folder), `DOCVIEW_VERSION_MINUTES` (default 15; `0` turns the automatic check off).
+
+---
+
+## Keyboard and mouse
+
+While Document view is open it takes these keys before the board does, so the board's single-letter shortcuts (I, N, B…) don't fire underneath. Ctrl/Cmd shortcuts, such as Ctrl+K for search, still reach the board. **Ctrl+`** switches between the week board and Document view from anywhere, also while typing.
+
+**In the columns**
+
+| Key | Does |
+|-----|------|
+| ↑ ↓ | Previous / next line in the column |
+| Page Up / Page Down | Up / down 10 lines |
+| Home / End | First / last line |
+| → | Go into the selected line (its first line is selected). If Shift+U left that column open, step back into it on the same line. On a line with nothing inside, an empty column opens and its first line starts (Esc without typing closes it again) |
+| ← or Backspace | Back one column. From the first column, zoom out one level onto the line you came from (never above the document) |
+| Letters | Jump to the next line starting with what you type. Type quickly to match more letters (`bo` → "Book"); the same letter again cycles |
+| Shift+F | Zoom in |
+| Shift+U | Zoom out one level and move up a line |
+| Shift+O | Open the selected line in WorkFlowy (new tab) |
+| Shift+D | Choose another document |
+| F2 / Enter / Tab / Shift+Tab | Edit / new line / indent / outdent (see [Editing](#editing)) |
+| Shift+Enter | Edit the note |
+| Ctrl+Enter, Ctrl+Shift+↑↓, Ctrl+Z | Complete, move line, undo |
+| Shift+Delete (or Ctrl+Shift+Backspace) | Delete the selected line (see [Deleting](#deleting)) |
+| Shift+V | Next view (Auto → Manual → Outline → Writer) |
+| Ctrl+` | Back to the week board (and back here) |
+| I / N on the board | With **Open Inbox / Pages in Document view** on: the Inbox / Pages here; **Shift+I / Shift+N** for the board's own window |
+| Esc | Back to the week board (while editing: stop editing) |
+
+Shift+letter commands go by the physical key, so they work with Caps Lock on. The keys keep working after you click **Hide completed** or **Details** (Space still ticks the box).
+
+**In the document picker**
+
+| Key | Does |
+|-----|------|
+| Typing | Search, or paste a link or id |
+| ↑ ↓ | Move through the list |
+| Enter | Open the highlighted node |
+| Esc | Back to the current document (or close) |
+
+**Mouse:** click a line to select it · click it again to edit · double-click to zoom in · **+ Add a line** at the bottom of a column · click a crumb to go back · click **…** for folded levels · click the 📄 button to change document.
+
+The hint bar at the bottom of the panel repeats the main keys.
+
+---
+
+## Where the data comes from
+
+Both views read the **server's copy of your outline** — the same copy the board's search uses — through the add-on's `GET /docview/children` route. Browsing costs **no WorkFlowy requests** once that copy is loaded.
+
+- The first open may fetch WorkFlowy's full export to build the copy. WorkFlowy allows one export a minute.
+- The copy refreshes itself when it is more than 5 minutes old, as for search.
+- **↻** asks for a fresh copy. If that is too soon after the last export, the current copy is kept and the status line says *refresh again in a minute*.
+- Edits made through the board pass through the server and update the copy straight away. Edits made in WorkFlowy itself appear after **↻** or once the copy is 5 minutes old.
+- If you open a node the copy doesn't have yet (just created elsewhere), that one level is read live from WorkFlowy through the board's own request handling, and the column says *Read live from WorkFlowy*.
+- When another tab of the board saves something, Document view forgets what it holds and reads it again from the copy.
+
+The copy is the one the board already keeps, so its rules apply: it is cleared from the server's memory after `IDLE_PURGE_MINUTES` without use, and in the hosted modes (`vps`, `fly`) the route needs the sign-in.
+
+---
+
+## What is remembered
+
+| Kept | Where | Key |
+|------|-------|-----|
+| The document | this browser (localStorage) | `ol.doc` |
+| The node you zoomed into | this browser | `ol.root` |
+| Recent documents (up to 8) | this browser | `ol.recent` |
+| Hide completed, Details | this browser | `ol.hideDone`, `ol.details` |
+| The view (Auto, Manual, Outline or Writer) and the lines expanded in the Outline and Manual views | this browser | `ol.view`, `ol.exp` |
+| The width of the Writer view's heading list | this browser | `ol.wtocw` |
+| The Settings > Document view options | the board's folder (server) | `docview-settings.json` |
+| Tracked lines and their versions | the board's folder (server) | `snapshots/marked.json`, `snapshots/<line id>/<time>.json` |
+| Whether the Writer view's Tasks section is open | this browser | `ol.wtasks` |
+| Whether Document view is open, the selected path and column, the Outline's selected line | this tab (sessionStorage) | `ol.open`, `ol.sel`, `ol.ac`, `ol.osel` |
+| The document to go back to after an Inbox or Pages visit | this tab (sessionStorage) | `ol.prev` |
+
+The keys start with `ol.` from the add-on's first name; they were kept through the rename so nothing you had set is lost. Apart from versions, nothing about the view is stored on the server. Your edits go to WorkFlowy (see [Editing](#editing)).
+
+---
+
+## How it is built
+
+### Files
+
+| File | What |
+|------|------|
+| `manifest.json` | Add-on manifest: id `docview`, needs board 1.6.0 or newer, and names the files below. |
+| `page.html` | The parts the server places into `index.html`: `css`, `button` (the **Board | Document** switch) and `panel` (the Document view panel, picker, breadcrumbs row, Details pane and hint bar). |
+| `page.js` | **Generated** by `build.js` from `src/`. This is the one script the board loads. Don't edit it. |
+| `src/store.js` | `wbOutline.store` — the shared cache every view reads through. |
+| `src/render.js` | `wbOutline.render` — safe name rendering and small display helpers. |
+| `src/edit.js` | `wbOutline.edit` — editing helpers: the words to edit, the words to read (encrypted text as 🔒), formatting-safe saving, encrypted-line check, and spotting `[ ] ` / `[x] ` to make a to-do. |
+| `src/autocolumns.js` | The views: Auto columns, Manual columns and Outline, the document picker, breadcrumbs, Details pane, editing, deleting, the Board \| Document switch and keys. (The name dates from when it held only Auto Columns.) It shares its internals with the Writer view as `wbOutline._dv`. |
+| `src/writer.js` | The Writer view: the page of text and its sheets, splitting, joining and deleting paragraphs, the heading list and moving fast. |
+| `server.js` | The read-only `/docview/children` route, and the versions routes from `versions.js`. |
+| `settings.js` | The add-on's settings (on/off, Inbox and Pages in Document view, days every version is kept): `docview-settings.json` and its route. |
+| `versions.js` | Versions of tracked lines: the 15-minute check, snapshot files in `workflowy_version.py`'s format, thinning, the diff, and their routes. |
+| `build.js` | Joins `src/` into `page.js` (the board loads exactly one script per add-on). |
+| `test/run.js`, `test/mock-workflowy.js` | Tests against a fake WorkFlowy. |
+| `README.md` | This file. |
+
+After editing anything in `src/`, run `node build.js` from the add-on's folder; `node build.js --check` exits 1 if `page.js` is out of date. Restart the server after any change: the board reads add-on files only when it starts.
+
+### The store (`src/store.js`)
+
+One cache for all views, so moving between views never fetches the same thing twice.
+
+| Call | Does |
+|------|------|
+| `store.load(id, { fresh })` | Promise of the entry for a node: `{ id, name, note, layoutMode, completedAt, path, children, truncated, at, source }`. Uses the server's copy; falls back to one live WorkFlowy level when the copy doesn't know the node (`source: "live"`). `fresh: true` asks the server for a new export. |
+| `store.peek(id)` | The cached entry, without fetching. |
+| `store.node(id)` | The last seen copy of one node, from any list it appeared in. |
+| `store.prefetch(id)` | Loads quietly in the background, at most two at a time. |
+| `store.invalidate(id?)` | Forgets one entry, or all. |
+| `store.refreshAll()` | One fresh export, then reloads what was cached. |
+| `store.on(fn)` | Listen for `loaded`, `invalidated` and `error` events; returns an unsubscribe function. |
+| `store.indexTime`, `store.throttled` | When the server's copy was made; whether the last fresh request came too soon. |
+
+**Writes.** Each shows at once (the store changes its own records, so every view updates) and is queued; the queue sends one request at a time through the board's `call()` (so through the board's server, which keeps its copy of the outline up to date), retries after WorkFlowy's "busy" answer up to three times, and stops, shows the error and reads everything again if a write fails. Reads wait until queued writes are sent.
+
+| Call | Does |
+|------|------|
+| `store.rename(id, name, { quiet })` | New stored text (`quiet`: don't redraw; the editor already shows it). |
+| `store.create(parentId, index, name, layout)` | Adds a line; returns a temporary id that becomes the real one when WorkFlowy answers (`id` event). |
+| `store.move(id, parentId, index)` | `index` among all the parent's children, completed ones included, as the API counts. |
+| `store.setDone(id, done)` | Complete / un-complete. |
+| `store.setNote(id, note, { quiet })` | The line's note. |
+| `store.setLayout(id, layoutMode, { quiet })` | The line's type (`bullets`, `todo`, `h1`–`h3`, `quote-block`, `code-block`). |
+| `store.remove(id)` | Deletes a line and everything under it, for good. Keeps a copy first (up to `store.REBUILD_MAX` = 300 lines) so undo can build it again as new lines. `store.countInside(id)` counts the lines under it. |
+| `store.undo()` | Undoes the last change; returns a message. Undoing an add deletes the line; undoing a delete builds it again (`rebuilt` event). |
+| `store.checkLive(id)`, `store.adopt(id, { name, note })` | The change check: read a line live from WorkFlowy; take its text without writing. `rename` and `setNote` take `{ base }`: the save first checks WorkFlowy still has `base`, and if not sends a `conflict` event instead of writing. |
+| `store.pending`, `store.touch(ids)` | Writes not yet sent; tell views that these nodes changed. |
+
+Entries older than a minute are returned at once and reloaded in the background. Requests for the same node at the same time share one fetch. The live fallback goes through the board's `call()` and `gate()`, so the board's rate-limit handling and its cap of 6 parallel requests apply.
+
+### Rendering (`src/render.js`)
+
+| Call | Does |
+|------|------|
+| `render.name(html)` | A node's name as DOM: keeps bold, italic, strike, underline, inline code and links; dates are shown with a dotted underline; everything else keeps only its text. |
+| `render.plain(html)` | The name as plain text (titles, type-to-jump, breadcrumbs). |
+| `render.glyph(node)` | The line's type marker. |
+| `render.link(id)` | The node's WorkFlowy address. |
+
+Names are parsed in an inert `<template>` and copied element by element from an allow-list, never inserted as HTML. Links are kept only for `http(s):` and `mailto:` and open in a new tab. Event-handler attributes are renamed before parsing so the browser doesn't log CSP reports for them; no attribute is ever copied. Encrypted text is masked with the board's `maskTokens()`.
+
+### The view (`src/autocolumns.js`)
+
+Editing works on the selected line; a new line exists only on screen until it has text, then becomes `store.create`. The editor survives a redraw of its column.
+
+State: the **document** (`doc`), the **first column's node** (`root`: the document or a line you zoomed into), the **selected path** (`sel`, one id per column) and the **active column** (`ac`). `sel` can run past the active column — those are the columns Shift+U kept open. Columns are drawn from the path; columns that don't fit are hidden (never before the active column and its preview). Column elements are cached per node and reused while their data is unchanged, so moving the selection only updates classes.
+
+It uses these globals from the board's page: `api()`, `call()`, `gate()`, `maskTokens()` and `parseNodeLink()`, and listens on the board's `weekboard-changes` BroadcastChannel. It uses the board's `visibleText()` and `applyEditCore()` for editing, and its refresh button to reload the week board after changes. It exposes `window.wbOutline.autoColumns` with `open`, `close`, `focusOn`, `choose`, `pick`, `startEdit`, `startNew` and `setMode`, and `window.wbOutline._dv` (the document, zoom, selected line, Details, editing and deleting commands) for the Writer view. The script's globals (`wbOutline`) and element ids (`ol…`) keep the add-on's first name.
+
+---
+
+## Server route
+
+`GET /docview/children?id=<id>[&refresh=1]`
+
+- `id`: a full node id, the 12-character short id from a WorkFlowy link, or `None` for the top level. Anything else is refused with **400**.
+- Tables: asking for a table line adds `table: { rows: [{ id, cells: [{ id, name }] }] }` (up to 500 rows, 40 cells) and gives each row child `cells: [names]`; asking for a row adds `tableRow: { tableId, index, header: [names], cells: [names] }` (index 0 is the header row).
+- `refresh=1`: ask for a fresh export (at most one a minute; when it is too soon the current copy is used and `throttled` is `true`).
+
+Answer:
+
+```json
+{
+  "id": "…", "name": "…", "note": "…", "layoutMode": "bullets", "completedAt": null,
+  "path": [{ "id": "…", "name": "…" }],
+  "children": [{ "id": "…", "name": "…", "note": "…", "layoutMode": "todo", "completedAt": null, "childCount": 3 }],
+  "truncated": 0, "indexTime": 1797340000000, "throttled": false
+}
+```
+
+Settings: `GET /docview/settings` → `{ enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, choices }`; `POST /docview/settings` with any of them (keepAllDays must be 2, 3, 5, 7 or 10; inboxView outline, columns, manual, writer or last). Saved in `docview-settings.json` next to the board (`DOCVIEW_SETTINGS_FILE` to put it elsewhere).
+
+Versions: `GET /docview/versions?id=` (tracked?, `coveredBy` the nearest tracked line above, the versions newest first with lines and changes; for a covered line, the changes in its branch), `POST /docview/versions/track` `{ id, on }`, `GET /docview/versions/diff?id=&a=<file>&b=<file|now>&in=<line id>` (the changes as data; `in` keeps only the changes in that line's branch), `POST /docview/versions/check` (run the check now). Version file names are checked, so nothing outside the snapshots folder can be read.
+
+Children come in WorkFlowy's order (by `priority`). A list with more than 2000 children returns the first 2000 and sets `truncated` to the full count. An id the copy doesn't know is **404** with a reason. The route only reads from the copy; it never calls WorkFlowy except through the board's `ensureIndex()` (the export).
+
+---
+
+## Tests
+
+From the board's folder:
+
+```
+node addons/docview/test/run.js
+```
+
+It starts a fake WorkFlowy (`test/mock-workflowy.js`: headings, tasks, a completed line, notes, unsafe HTML, encrypted text, a deep path with long names, and a 2100-item list) and a local board, then checks:
+
+- top-level order, child counts, layout types and notes;
+- a deep node's path (with ids) and children;
+- short ids, completed lines, the 2000-line cap;
+- a bad id (400), an unknown id (404), and the one-a-minute refresh;
+- that all of it cost **one** WorkFlowy export and nothing else;
+- tables: a table's rows and cells, each row's cells, and a row's table, place and header;
+- that writes through the board (add at a position, move, rename, complete) show in the copy straight away;
+- versions: tracking saves a first version in `workflowy_version.py`'s format, no new version without a change, a new one (with its change count) after one, the diff names it, and file names outside the folder are refused;
+- that the page has the button and panel, the script gets the page's nonce, the board lists the add-on as loaded, and `page.js` is built from `src/`.
+
+Expected: **37 passed, 0 failed**. The fake WorkFlowy accepts writes the way WorkFlowy does (numeric positions, type changes and deletes included) and can list what it received (`/__writes`). These tests are not part of the board's `tests/run-all.js`; add a line there to include them.
+
+---
+
+## Limits
+
+- **Deleting is for good** in WorkFlowy (its API has no trash). Undo here builds a deleted line again as new lines: links to it, mirrors of it and its creation date don't come back, and a branch of more than 300 lines can't be built again.
+- **Encrypted lines and notes** can't be edited here.
+- **Mirrors.** A mirror shows where it sits, but its contents show only under the original (the server's copy lists each node once).
+- **Long lists.** A column shows at most 2000 lines and says how many there are.
+- **Desktop only.** The phone page doesn't have Document view, and the Details pane (and the Writer view's heading list) hide on narrow windows.
+- **Freshness.** Changes made in WorkFlowy itself appear after ↻ or within 5 minutes; before you edit a line, the change check reads it live.
+- **Versions** are kept per computer, only while the board runs there, and can't be restored from Document view (use `workflowy_version.py restore` if you ever need to).
+
+---
+
+## Roadmap
+
+What comes next, and parked ideas (templates and snippets, draft status, attributes) with their designs: see [ROADMAP.md](ROADMAP.md).
+
+---
+
+## Changes
+
+1.2.1:
+
+- Encrypted text in notes now shows as 🔒 in the Writer view, the Details pane and the change-check message, as it does everywhere else (it showed the long wbenc1… text).
+
+1.2.0:
+
+- **Inbox and Pages in Document view** (Settings > Document view, both off by default): the Inbox button / I opens the Inbox as the document, in the view you choose (Outline by default); the Pages button / N opens your Pages node in the Writer view. Going back to the board puts back the document you had. Shift+click (or Shift+I / Shift+N) opens the board's window.
+
+1.1.0:
+
+- **Settings > Document view**: **Enable Document view** (off by default; off hides the Board | Document switch and Ctrl+` and pauses saving versions) and **Keep every version for** 2, 3, 5, 7 or 10 days (was always 2). Kept on the server in `docview-settings.json`, so every browser follows them.
+
+1.0.0:
+
+- **Versions**: **Track** a line (Details pane) and the board's server saves a version of it, and of everything under it, whenever it changed (checked every 15 minutes, including edits made in WorkFlowy itself). Files next to the board, in `workflowy_version.py`'s format; thinned out over time. Click a version to see what changed, since the one before or up to now. Nothing is written to WorkFlowy. Lines inside a tracked line show its versions, counting only the changes in their own branch.
+- **Change check**: before you edit a line or note, it's read live from WorkFlowy, and the first save of each edit checks it wasn't changed elsewhere meanwhile; if it was, you choose **Keep theirs** or **Use mine**. An edit made on another computer or in WorkFlowy is never overwritten unasked.
+
+0.9.0:
+
+**Name**
+- The add-on's folder and id are now **`docview`** (was `outliner`), and its route is `/docview/children`. Saved settings (last document, view, open branches) are kept.
+
+**Switching between the board and Document view**
+- A **Board | Document** switch in the board's header (replacing the ◫ Document view button; shown in both modes), with icons: columns of cards for Board, nested columns for Document.
+- **Ctrl+`** switches between the week board and Document view from anywhere, also while typing.
+- Switching to Document view reopens the document you had, where you left it, instead of asking which document every time.
+
+**Editing, in every view**
+- **Deleting**: **Shift+Delete** or **Ctrl+Shift+Backspace** deletes the selected line. A line with lines inside asks first (with the count). An **Undo** button shows for 10 seconds, and Ctrl+Z builds a deleted line again (as new lines; up to 300 lines).
+- Typing **`[ ] `** or **`[x] `** at the start of a line makes it a to-do (done for `[x]`), as in WorkFlowy.
+- Undoing **adding a line** now works: it deletes the line again.
+
+**Writer view**
+- **Cuts is gone.** Joining deletes the joined line (its note is added to the paragraph above), and Backspace on an empty paragraph deletes it.
+- A **Tasks** section under the heading list shows every open to-do on the page with where it sits; click to go there, ☐ to tick it off.
+- The heading list also shows top-level lines with nothing inside, so it matches the sections (sheets) one to one; Alt+↑/↓ and Ctrl+G include them too.
+- Sections (sheets) come only from top-level lines; a line styled H1 deeper down is a large heading on its sheet, not a new sheet.
+- Headings four or more levels down are dark and bold (16px) with a faint line at their left, instead of small and grey.
+
+**Fixed**
+- A line you had just added in Auto columns couldn't be selected by clicking it until the view was redrawn.
+
+0.8.1:
+
+- Writer view: faster moving: **Alt+↑ / Alt+↓** previous / next heading, **Alt+PgUp / Alt+PgDn** previous / next section, **Ctrl+G** (or **Go to…** in the heading list) to go to a heading by name.
+- Writer view: the heading list is collapsible (▸ / ▾), showing two levels by default plus the way to your section; **Show all / Two levels** at its top.
+- Writer view: a line you jump to (from the heading list, or with the keys) is no longer hidden under the pinned section name.
+
+0.8.0:
+
+- Writer view: **sections on sheets**. Each top-level line, and any H1 line, starts a section on its own sheet; the current section's name stays pinned at the top while you scroll.
+- Writer view: the heading list's right edge can be dragged to resize it (remembered per browser; double-click resets).
+- Writer view: long documents. The page now holds 5,000 lines (was 1,500), and in a longer document it shows the part around the selected line instead of always the first lines, so the line you came from is on the page.
+- Writer view: switching to it, opening a document or zooming scrolls the page to the line you had selected (a third of the way down) and shows its section in the heading list, which also follows as you move.
+- Writer view: a table no longer stays on "Loading the table…"; the grid appears once it has loaded.
+
+0.7.0:
+
+- **Writer view**: the document as a page of text. Lines with lines inside are headings, the rest are paragraphs, notes show under their line; Enter splits a paragraph, Backspace at the start joins it to the one above, and joined or removed lines go to a **Cuts** line at the end of the document instead of being deleted. A heading list on the left jumps to sections; Ctrl+Shift+↑/↓ moves a section. **Shift+V** now goes Auto → Manual → Outline → Writer.
+- Saving no longer makes the add-on throw away and reread everything it had loaded (the board's "something changed" message for its own saves is now ignored), so views don't flicker while you type.
+- Undoing a move works even when the line's new place isn't loaded any more.
+
+0.6.2:
+
+- Clearer wording for opening and closing: the key hints say **open/close line** (→/← in Outline, Ctrl+↓/↑ in Manual) and **open/close whole branch** (Shift+E/C); the Details buttons are **Open whole branch** / **Close whole branch**, and the status says e.g. "Opened 34 lines in this branch."
+- Shift+letter commands (Shift+E, Shift+C, Shift+F…) now work on keyboards that don't report the physical key, such as over remote desktop; before, they jumped to a line starting with that letter.
+- A table's header row reads "Header" in every view.
+
+0.6.1:
+
+- **Expand all / Collapse all** for a line's whole branch in the Manual and Outline views: Shift+E / Shift+C, Alt+click on the caret or ⊕/⊖, or the buttons in Details. Capped at 1,500 open lines.
+
+0.6.0:
+
+- **Manual columns**: the tree left to right, several branches open side by side; ⊕/⊖ per line; ↑/↓ within the same column across branches; shares open branches and selection with the Outline view.
+- The view switch is now **Auto | Manual | Outline**, and **Shift+V** moves to the next view.
+
+0.5.1:
+
+- Renamed: the feature is **Document view** (header button **◫ Document view**), and its views are **Columns** and **Outline**. Saved settings are unchanged.
+
+0.5.0:
+
+- **Outline view**: the document as an indented tree with expand/collapse remembered per browser; **Columns | Outline** switch and **Shift+V**; same selection, zoom, Details, editing, notes and undo as Columns; Ctrl+↓/↑ expand and collapse.
+
+0.4.0:
+
+- Details pane redesigned: a Details header, name with a type chip, status row with when the line last changed, the note under its own **Note** label (formatted with the Markdown add-on when it is on, links clickable), the table under **Table**, and actions with **Copy link**.
+- Notes can be edited: **Shift+Enter**, **Edit** or **+ Add a note**; saved as you type, undoable.
+- The server route also sends each line's last-changed time (`modifiedAt`).
+
+0.3.0:
+
+- WorkFlowy tables: ▦ marker, rows named from their first cell ("Week 1"), cells labelled with their header, the whole table as a grid in Details. Rows stay openable. The server route returns rows, cells and header for this.
+
+0.2.0:
+
+- Editing in Auto Columns with WorkFlowy's keys: F2 or click again to edit, Enter for a new line, Tab / Shift+Tab, Ctrl+Enter, Ctrl+Shift+↑/↓, Ctrl+Z; **+ Add a line**.
+- Enter now adds a line (→ still goes into a line).
+- → on a line with nothing inside opens an empty column to add its first line.
+- Writes are queued in the store, saved in order, with undo.
+- The week board reloads after Columns closes if anything changed.
+
+0.1.0, built up during first use:
+
+- Auto Columns, read-only, from the server's copy of the outline.
+- Document picker on every open: recent documents, top level, search, pasted links.
+- Breadcrumbs follow the selection; one line, own row, shortened names, folding into **…**.
+- Shift+F zooms into a line or, on a line with nothing inside, its column; works with Caps Lock and after clicking a checkbox.
+- Shift+U walks back up the zoom path, keeping columns open to fill the window; the kept path returns when there is more room.
+- Columns narrow (280 → 240px) to fill the window; Details' space goes to the columns at once.
+- "Focus" renamed "zoom" throughout.
