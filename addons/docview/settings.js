@@ -9,8 +9,10 @@
      inboxInDoc   The board's Inbox button (and I) opens the Inbox in Document view instead of the board's window,
      inboxView    in this view: outline, columns (Auto), manual, writer, or last (the view you used last).
      pagesInDoc   The Pages button (and N) opens your Pages node in Document view's Writer view.
+     notePopup    Shift+Enter / Edit opens the editor popup (name and note, Markdown editor with a preview); off: the
+                  note box in the Details pane. On by default.
 
-     GET  /docview/settings  ->  { enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, choices }
+     GET  /docview/settings  ->  { enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, notePopup, choices }
      POST /docview/settings  { any of those }  ->  the same */
 "use strict";
 const fs = require("fs");
@@ -18,8 +20,8 @@ const path = require("path");
 
 const DAYS = [2, 3, 5, 7, 10];
 const VIEWS = ["outline", "columns", "manual", "writer", "last"];
-const DEFAULTS = { enabled: false, keepAllDays: 2, inboxInDoc: false, inboxView: "outline", pagesInDoc: false };
-const FLAGS = ["enabled", "inboxInDoc", "pagesInDoc"];
+const DEFAULTS = { enabled: false, keepAllDays: 2, inboxInDoc: false, inboxView: "outline", pagesInDoc: false, notePopup: true };
+const FLAGS = ["enabled", "inboxInDoc", "pagesInDoc", "notePopup"];
 
 module.exports = (ctx) => {
   const file = path.resolve(process.env.DOCVIEW_SETTINGS_FILE || path.join(__dirname, "..", "..", "docview-settings.json"));

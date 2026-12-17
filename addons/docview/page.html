@@ -300,6 +300,44 @@
   @media (prefers-color-scheme: dark) { .olrow.sel.act .olcnt, .olrow.sel.act .oltw, .olpk.hi, .olpk.hi .olpks, .olrow.sel.act, .olrow.sel.act .olg, .olrow.sel.act .olk, .olrow.sel.act .olnote, .olrow.sel.act a, .olrow.sel.act .olcl { color: #0b1530; } }
   @media (max-width: 820px) { #olDetail { display: none; } .olcol { flex-basis: 78vw; }  }
 .olswitch[hidden] { display: none !important; }
+#olPanel .olpop { position: absolute; inset: 0; z-index: 18; background: rgba(0,0,0,.22); }
+#olPanel .olpopbox { position: absolute; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 0 16px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.25); }
+#olPanel .olpopbar { display: flex; align-items: center; gap: 8px; margin: 0 -16px; padding: 7px 16px; border-bottom: 1px solid var(--border); border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--accent) 6%, var(--card)); font-size: 12px; font-weight: 700; color: var(--muted); cursor: move; user-select: none; touch-action: none; }
+#olPanel .olpopbarhint { margin-left: auto; font-weight: 400; }
+#olPanel .olpopgripdots { font-size: 14px; }
+#olPanel .olpoprs { position: absolute; z-index: 2; touch-action: none; }
+#olPanel .olpoprs-e { top: 12px; bottom: 12px; right: -4px; width: 8px; cursor: ew-resize; }
+#olPanel .olpoprs-w { top: 12px; bottom: 12px; left: -4px; width: 8px; cursor: ew-resize; }
+#olPanel .olpoprs-s { left: 12px; right: 12px; bottom: -4px; height: 8px; cursor: ns-resize; }
+#olPanel .olpoprs-se { right: -4px; bottom: -4px; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--muted) 50%, var(--muted) 58%, transparent 58%, transparent 70%, var(--muted) 70%, var(--muted) 78%, transparent 78%); opacity: .6; }
+#olPanel .olpoprs-sw { left: -4px; bottom: -4px; width: 16px; height: 16px; cursor: nesw-resize; }
+#olPanel .olpopmoving { user-select: none; box-shadow: 0 24px 60px rgba(0,0,0,.3); }
+#olPanel .olpophead { display: flex; gap: 10px; align-items: center; }
+#olPanel .olpopname { flex: 1; min-width: 0; font: 600 18px/1.3 inherit; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+#olPanel .olpopdone { flex: none; padding: 7px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+#olPanel .olpopbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr); gap: 0; }
+#olPanel .olpopsplit { position: relative; cursor: col-resize; touch-action: none; }
+#olPanel .olpopsplit::after { content: ""; position: absolute; top: 20%; bottom: 20%; left: 5px; width: 2px; border-radius: 2px; background: var(--border); }
+#olPanel .olpopsplit:hover::after, #olPanel .olpopsplit.on::after { background: var(--accent); }
+#olPanel .olpopstack .olpopsplit { cursor: row-resize; }
+#olPanel .olpopstack .olpopsplit::after { top: 5px; bottom: auto; left: 20%; right: 20%; width: auto; height: 2px; }
+#olPanel .olpopnoprev .olpopsplit, #olPanel .olpopnoprev .olpopprev { display: none; }
+#olPanel .olpoped, #olPanel .olpopprev { min-height: 0; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+#olPanel .olpopprev { padding: 10px 14px; font-size: 14px; line-height: 1.55; }
+#olPanel .olpoped .cm-editor { height: 100%; font-size: 14px; --olcm-muted: var(--muted); --olcm-link: var(--accent); }
+#olPanel .olpoped .cm-editor.cm-focused { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+#olPanel .olpoped .cm-scroller { font-family: inherit; line-height: 1.55; padding: 6px 0; }
+#olPanel .olpoped .cm-content { caret-color: var(--text); color: var(--text); }
+#olPanel .olpoped .cm-activeLine { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+#olPanel .olpoped .cm-selectionBackground, #olPanel .olpoped .cm-focused .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent) !important; }
+#olPanel .olpopta { width: 100%; height: 100%; box-sizing: border-box; border: 0; padding: 10px 12px; resize: none; background: transparent; color: var(--text); font: 14px/1.55 inherit; }
+#olPanel .olpoplaylbl { margin-left: 14px; font-weight: 400; }
+#olPanel .olpoplay { display: inline-flex; }
+#olPanel .olpoplay > button { padding: 2px 9px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: 600 12px/1.4 inherit; cursor: pointer; }
+#olPanel .olpoplay > button:first-child { border-radius: 6px 0 0 6px; }
+#olPanel .olpoplay > button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+#olPanel .olpoplay > button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+#olPanel .olpopbox { container: olpop / inline-size; }
 .olsetsub2 { padding-left: 28px; }
 .olsetsub[aria-disabled="true"], .olsetsub2[aria-disabled="true"] { opacity: .5; }
 #olSetMsg { min-height: 1.2em; font-size: 13px; color: var(--muted, #667); margin-top: 6px; }
@@ -315,6 +353,7 @@
   <label class="sel olsetsub2" id="olOptInboxViewRow"><span>Open the Inbox in</span>
     <select id="olOptInboxView"><option value="outline">Outline</option><option value="columns">Auto columns</option><option value="manual">Manual columns</option><option value="writer">Writer</option><option value="last">The view I used last</option></select></label>
   <label class="olsetsub"><input type="checkbox" id="olOptPages"><span>Open Pages in Document view<small>The 📝 Pages button and the N key open your Pages node in the Writer view, at the top of the page, instead of the board's window. Going back to the board puts back the document you had. Shift+click the button (or Shift+N) for the board's window.</small></span></label>
+  <label class="olsetsub"><input type="checkbox" id="olOptPopup"><span>Edit notes in the editor popup<small>On: Shift+Enter, Edit / + Add a note in Details, or a click on a note in Writer opens the line's name and note in a box over Document view, with a Markdown editor and a preview beside it. Off: the note opens in a plain box in the Details pane, as before 1.3.0.</small></span></label>
   <div id="olSetMsg" role="status"></div>
 </div>
 <!--/@pane-->

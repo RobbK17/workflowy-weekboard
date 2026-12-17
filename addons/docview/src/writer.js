@@ -3,7 +3,7 @@
    Every heading and paragraph is one WorkFlowy line, and each edit is saved to that line:
      - a line with lines inside is a heading (H1–H3 styling sets its size; otherwise the depth does); a line with nothing
        inside is a paragraph; quote and code lines keep their look; a table shows as a grid (edit it in another view)
-     - notes show in grey under their line (Shift+Enter edits them in Details)
+     - notes show in grey under their line (Shift+Enter or a click edits the line and its note in the editor popup)
      - Enter splits the paragraph at the caret: the rest becomes a new line after it (under a heading: its first line)
      - Backspace at the start of a paragraph joins it to the one above; Delete at the end joins the next one on
      - joining deletes the joined line (its text, and its note, are in the paragraph above now); an empty paragraph
@@ -141,7 +141,7 @@
   function noteEl(raw) {
     const n = el("div", "wnote"); n.contentEditable = "false";
     n.textContent = edit.shown(raw);                       // encrypted text shows as 🔒, as everywhere else
-    n.title = "Note — click to edit it in Details (Shift+Enter)";
+    n.title = "Note — click to edit it (Shift+Enter)";
     return n;
   }
   function blockEl(it, c) {
