@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.5.9.2">
+<meta name="version" content="1.6.0">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -50,7 +50,9 @@
   .dchip.today { background: var(--today); }
   .dchip.sel { background: var(--accent); border-color: var(--accent); color: #fff; opacity: 1; }
   .dchip.sel .dw, .dchip.sel .dc { color: rgba(255,255,255,.85); }
-  #dayhead { flex: none; padding: 2px 14px 6px; display: flex; align-items: baseline; gap: 8px; }
+  #dayhead { flex: none; padding: 2px 14px 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+  #offNote { flex: 1 0 100%; margin: 0; font-size: 12px; color: var(--muted); }
+  #offNote.tap { cursor: pointer; text-decoration: underline; }
   #dayhead h2 { margin: 0; font-size: 18px; flex: 1; }
   #dayhead label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; cursor: pointer; }
   #dayhead input { width: 18px; height: 18px; }
@@ -95,7 +97,8 @@
   .tbb { float: right; margin: 1px 0 2px 8px; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
   .tbb.sched { background: var(--accent); color: #fff; } .tbb.now { background: #22c55e; color: #fff; } .tbb.conflict { background: #eab308; color: #000; }
   .card.done .tbb { opacity: .5; }
-  #extras { flex: none; display: flex; gap: 8px; padding: 0 10px 6px; }
+  #extras { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 0 10px 6px; }
+  #extras .erow { display: flex; gap: 8px; }
   #extras button { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 14px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #extras button b { font-weight: 700; }
   #extras button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -210,6 +213,36 @@
   .ncard .nt { font-weight: 600; overflow-wrap: anywhere; }
   .ncard .np { font-size: 13px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }
   .ncard .np:empty { display: none; }
+
+  /* Calendar agenda (read-only; set up on the desktop board under Settings > Calendar) */
+  .agenda { margin: 0 0 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow: hidden; }
+  .agenda .ahead { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: none; border: 0; text-align: left; cursor: pointer; font-size: 15px; }
+  .agenda .ahead .asum { flex: 1; min-width: 0; }
+  .agenda .ahead small { display: block; margin-top: 1px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .agenda .ahead .over { color: var(--p1); font-weight: 600; }
+  .agenda .ahead .acar { flex: none; color: var(--muted); font-size: 18px; transition: transform .15s; }
+  .agenda.open .ahead .acar { transform: rotate(90deg); }
+  .agenda .alld { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 10px; }
+  .agenda .aev { display: inline-block; max-width: 100%; padding: 2px 8px; border-left: 4px solid var(--evc, #4285f4); background: color-mix(in srgb, var(--evc, #4285f4) 16%, transparent); border-radius: 6px; font-size: 14px; overflow-wrap: anywhere; }
+  .agenda .aev.free { opacity: .6; }
+  .agenda .arows { border-top: 1px solid var(--border); }
+  .agenda .arow { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 15px; }
+  .agenda .arow:last-child { border-bottom: 0; }
+  .agenda .arow .at { flex: none; width: 70px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .agenda .arow .ab { flex: 1; min-width: 0; overflow-wrap: anywhere; border-left: 4px solid var(--evc, #4285f4); padding-left: 8px; }
+  .agenda .arow .ab small { display: block; color: var(--muted); font-size: 12px; }
+  .agenda .arow.free .ab { opacity: .6; }
+  .agenda .arow.task .ab { border-left-color: var(--accent); }
+  .agenda .arow.task.done .ab { text-decoration: line-through; opacity: .6; }
+  .agenda .arow.task.clash .ab { border-left-color: var(--p1); }
+  .agenda .arow.task.clash .ab small { color: var(--p1); font-weight: 600; }
+  .agenda .arow.gap { color: var(--muted); font-style: italic; font-size: 14px; background: color-mix(in srgb, var(--ok) 9%, transparent); }
+  .agenda .arow.gap.tap { cursor: pointer; }
+  .agenda .arow.gap.tap::after { content: "＋ Place a task"; margin-left: auto; font-style: normal; font-size: 12px; color: var(--accent); white-space: nowrap; }
+  .tbchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+  .tbchips button { padding: 9px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 15px; cursor: pointer; }
+  .tbchips button.first { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .agenda .aerr { padding: 6px 12px 10px; font-size: 13px; color: var(--p1); }
 </style>
 </head>
 <body>
@@ -223,7 +256,7 @@
 </header>
 <div id="strip"></div>
 <div id="extras"></div>
-<style>#dayname.tap{cursor:pointer;-webkit-tap-highlight-color:transparent}#dayname.tap:active{opacity:.6}</style><div id="dayhead"><h2 id="dayname"></h2><label id="doneLabel"><input type="checkbox" id="showDone"> Show completed</label></div>
+<style>#dayname.tap{cursor:pointer;-webkit-tap-highlight-color:transparent}#dayname.tap:active{opacity:.6}</style><div id="dayhead"><h2 id="dayname"></h2><label id="doneLabel"><input type="checkbox" id="showDone"> Show completed</label><p id="offNote" hidden></p></div>
 <div id="err"></div>
 <div id="list"></div>
 <form id="addbar" autocomplete="off">
@@ -288,6 +321,8 @@ const NOTES = NOTES_RAW.toLowerCase();
 const isNotesBul = (n) => { const t = plain(n.name).trim().toLowerCase(); return t === NOTES || t === "wb-notes"; };     // the old default name "WB-Notes" still counts
 const LIST_RE = /(^|\s)!list(?=$|[\s.,;!?)<])/i;      // "!list" marks a checklist: a note with tick boxes, never a group card
 const isChecklist = (n) => LIST_RE.test(plain(n.name));
+const DAYPIN_RE = /(^|\s)!d(\d{4}-\d{2}-\d{2})(?=$|[\s.,;!?)<])/i;   // a library checklist shows on this one day; hidden, like !list
+const listDay = (n) => { const m = DAYPIN_RE.exec(plain(n.name)); return m && ISO_DAY.test(m[2]) ? m[2] : ""; };
 // An all-day note is a plain bullet on the day marked "!alld" (hidden); "!alld1" to "!alld9" also sets its order, lowest first.
 const ALLD_RE = /(^|\s)!alld([1-9])?(?=$|[\s.,;!?)<])/i;
 const alldMark = (n) => { const m = ALLD_RE.exec(plain(n.name)); return m ? { n: m[2] ? Number(m[2]) : 0, text: "!alld" + (m[2] || "") } : null; };
@@ -297,11 +332,14 @@ let mode = store.get("m.nested", "group");                // group | flatten | o
 let shut = new Set(); try { shut = new Set(JSON.parse(store.get("m.shut", "[]"))); } catch (e) { /* none */ }
 const saveShut = () => store.set("m.shut", JSON.stringify([...shut]));
 let loadToken = 0;
-let view = "day";                       // day | late | soon | inbox
+let view = "day";                       // day | late | soon | inbox | notes | lists
 let zoom = [];                          // opened bullets, outermost first: { id, name, up, day, from }; empty = the normal board
 const zkids = {};                      // opened item id -> its children, any type
 let inbox = null; try { const v = JSON.parse(store.get("m.inbox", "null")); if (v && v.id) inbox = { id: String(v.id), name: String(v.name || "Inbox") }; } catch (e) { /* none */ }
 let notesLoc = null; try { const v = JSON.parse(store.get("m.notesLoc", "null")); if (v && v.id) notesLoc = { id: String(v.id), name: String(v.name || "Pages") }; } catch (e) { /* none */ }
+let listsLoc = null; try { const v = JSON.parse(store.get("m.listsLoc", "null")); if (v && v.id) listsLoc = { id: String(v.id), name: String(v.name || "Checklists") }; } catch (e) { /* none */ }
+let listsCache = [];                  // the !list children of the Checklists location
+let listsLoaded = false;
 const notesCache = {};                 // note id -> { id, name, note, enc }
 let notesLoaded = false;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -309,12 +347,14 @@ let extrasReady = false, extrasAt = 0;
 const LATE_DAYS = 14, SOON_DAYS = 14;
 const undoStack = [];
 
-/* ---------- sharing settings between devices (optional, per device, off by default) ---------- */
-let sync = store.get("m.sync", "0") === "1";
+/* ---------- sharing settings between devices (optional, per device, off until this phone or the server says on) ----------
+   m.sync is "1" or "0" on this phone. A missing value means the phone's saved data was cleared (a home screen
+   update can do that). The server's `follow` flag then decides: saved choices are loaded again, and the switch comes back on. */
+let sync = store.get("m.sync", "") === "1";
 let applying = false, pushTimer = 0, syncAt = store.get("m.syncAt", "");
-const SHARED_KEYS = new Set(["m.nested", "m.span", "m.showLate", "m.showSoon", "m.showDone", "m.prioSort", "m.prioAbove", "m.hideEst", "m.inbox", "m.notesLoc"]);
-let inboxGone = false, notesLocGone = false;  // true only after "Remove" on this device, so a device without it never wipes the shared one
-const sharedNow = () => { const o = { nested: mode, span: weekType, showLate, showSoon, showDone, prioSort, prioAbove, hideEst }; if (inbox) o.inbox = inbox; else if (inboxGone) o.inbox = null; if (notesLoc) o.notesLoc = notesLoc; else if (notesLocGone) o.notesLoc = null; return o; };
+const SHARED_KEYS = new Set(["m.nested", "m.span", "m.showLate", "m.showSoon", "m.showDone", "m.prioSort", "m.prioAbove", "m.hideEst", "m.inbox", "m.notesLoc", "m.listsLoc"]);
+let inboxGone = false, notesLocGone = false, listsLocGone = false;  // true only after "Remove" on this device, so a device without it never wipes the shared one
+const sharedNow = () => { const o = { nested: mode, span: weekType, showLate, showSoon, showDone, prioSort, prioAbove, hideEst }; if (inbox) o.inbox = inbox; else if (inboxGone) o.inbox = null; if (notesLoc) o.notesLoc = notesLoc; else if (notesLocGone) o.notesLoc = null; if (listsLoc) o.listsLoc = listsLoc; else if (listsLocGone) o.listsLoc = null; return o; };
 { const rawSet = store.set; store.set = (k, v) => { rawSet(k, v); if (sync && !applying && SHARED_KEYS.has(k)) pushShared(); }; }
 function pushShared(now) {
   clearTimeout(pushTimer);
@@ -323,7 +363,7 @@ function pushShared(now) {
       const r = await fetch("/m/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ settings: sharedNow() }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `failed (${r.status})`);
-      syncAt = j.updated || ""; store.set("m.syncAt", syncAt); if (!inbox) inboxGone = false;
+      syncAt = j.updated || ""; store.set("m.syncAt", syncAt); if (!inbox) inboxGone = false; if (!listsLoc) listsLocGone = false;
     } catch (e) { toast("Couldn't share settings: " + e.message); }
   };
   if (now) return go();
@@ -341,16 +381,38 @@ function applyShared(s) {
     else if (s.inbox && s.inbox.id) { inbox = { id: String(s.inbox.id), name: String(s.inbox.name || "Inbox") }; store.set("m.inbox", JSON.stringify(inbox)); }
     if (s.notesLoc === null) { notesLoc = null; store.set("m.notesLoc", "null"); }
     else if (s.notesLoc && s.notesLoc.id) { notesLoc = { id: String(s.notesLoc.id), name: String(s.notesLoc.name || "Pages") }; store.set("m.notesLoc", JSON.stringify(notesLoc)); }
-    if ((view === "late" && !showLate) || (view === "soon" && !showSoon) || (view === "inbox" && !inbox) || (view === "notes" && !notesLoc)) view = "day";
+    if (s.listsLoc === null) { listsLoc = null; listsCache = []; listsLoaded = false; store.set("m.listsLoc", "null"); }
+    else if (s.listsLoc && s.listsLoc.id) { listsLoc = { id: String(s.listsLoc.id), name: String(s.listsLoc.name || "Checklists") }; store.set("m.listsLoc", JSON.stringify(listsLoc)); }
+    if ((view === "late" && !showLate) || (view === "soon" && !showSoon) || (view === "inbox" && !inbox) || (view === "notes" && !notesLoc) || (view === "lists" && !listsLoc)) view = "day";
     $("showDone").checked = showDone;
   } finally { applying = false; }
 }
-// Fetch the shared settings; returns { enabled, settings, updated } or null when the server can't be reached.
+// Fetch the shared settings; returns { enabled, settings, updated, follow } or null when the server can't be reached.
 async function fetchShared() { try { return await getJson("/m/settings"); } catch (e) { return null; } }
+// Tell the server to keep, or stop, restoring this switch after the phone's own copy is gone. The saved choices stay.
+async function rememberFollow(on) {
+  const r = await fetch("/m/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ follow: !!on }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `failed (${r.status})`);
+}
 // Apply the shared settings if they changed since this device last saw them. Returns true when something was applied.
 async function pullShared() {
   const j = await fetchShared();
   if (!j || !j.enabled || !j.settings || !j.updated || j.updated === syncAt) return false;
+  applyShared(j.settings); syncAt = j.updated; store.set("m.syncAt", syncAt);
+  return true;
+}
+// This phone still wants sharing, or its copy of the switch is gone and the server still says to follow.
+async function resumeShared() {
+  const choice = store.get("m.sync", "");
+  if (choice === "0") return false;
+  const j = await fetchShared();
+  if (!j || !j.enabled || !j.settings) return false;
+  if (choice !== "1") {
+    if (j.follow === false) return false;
+    sync = true; store.set("m.sync", "1");
+  }
+  if (!j.updated || j.updated === syncAt) return choice !== "1";
   applyShared(j.settings); syncAt = j.updated; store.set("m.syncAt", syncAt);
   return true;
 }
@@ -514,7 +576,7 @@ function withMarker(raw, re, token) {
     .replace(/<(b|i|u|strong|em|span)[^>]*><\/\1>/gi, "").replace(/\s{2,}/g, " ").trim();
   return token ? `${cleared} ${token}` : cleared;
 }
-const dropMeta = (s) => String(s || "").replace(new RegExp(PRIO_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(EST_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(TIME_BLOCK_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(BLK_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(LIST_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(ALLD_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(/\s{2,}/g, " ").trim();
+const dropMeta = (s) => String(s || "").replace(new RegExp(PRIO_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(EST_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(TIME_BLOCK_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(BLK_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(LIST_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(DAYPIN_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(ALLD_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(/\s{2,}/g, " ").trim();
 const prioRank = (n) => (prioSort ? PRIO_RANK[parsePrio(plain(n.name))] : 0);
 const stripTime = (s) => s.replace(REPEAT_RE, (m, lead) => (lead ? " " : "")).replace(LEAD_RE, (m) => (/^\s/.test(m) ? " " : "")).replace(TIME_RE, (m) => (/^\s/.test(m) ? " " : "")).replace(/\s{2,}/g, " ").trim();
 const LEADS = [["1h", "1 hour"], ["1d", "1 day"], ["1w", "1 week"]];
@@ -547,12 +609,473 @@ const dropRepeat = (t) => String(t || "").replace(REPEAT_RE, (m, lead) => (lead 
 
 /* ---------- WorkFlowy through the board's proxy ---------- */
 function err(msg) { const e = $("err"); e.textContent = msg || ""; e.style.display = msg ? "block" : "none"; }
-async function call(method, path, body) {
+function netFail(e) {
+  if (!e) return false;
+  if (e.name === "TypeError") return true;
+  return /failed to fetch|networkerror|load failed|offline|network/i.test(String(e.message || ""));
+}
+const OFF_MSG = "You're offline. Turn on Make changes offline in Settings to keep this change.";
+let offlineOn = store.get("m.offline", "0") === "1";   // this phone only; not one of the shared settings
+let offQueue = [];
+let offlineSavedAt = 0;
+let usingCache = false;
+let flushing = false;
+let flushHold = "";          // "changed" or "unknown" after Not now; an automatic send waits for a tap
+let flushApproved = false;   // the user already chose Send anyway for this queue
+let askingFlush = false;
+const offDays = {}, offNests = {}, offSorts = {};
+const baseDays = {}, baseNests = {}, baseSorts = {};   // the server copy the waiting changes were made on
+const offlineWindowKeys = () => { const from = addDays(startOf(today()), -7); return [...Array(28)].map((_, i) => key(addDays(from, i))); };
+function offDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("wbOff", 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv"); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function idbGet(k) {
+  return offDb().then((db) => new Promise((resolve, reject) => {
+    const rq = db.transaction("kv").objectStore("kv").get(k);
+    rq.onsuccess = () => resolve(rq.result);
+    rq.onerror = () => reject(rq.error);
+  }));
+}
+function idbSet(k, v) {
+  return offDb().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("kv", "readwrite");
+    tx.objectStore("kv").put(v, k);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+function idbDeleteDb() {
+  return new Promise((resolve) => { const rq = indexedDB.deleteDatabase("wbOff"); rq.onsuccess = rq.onerror = rq.onblocked = () => resolve(); });
+}
+async function offlineLoad() {
+  try {
+    offlineSavedAt = (await idbGet("savedAt")) || 0;
+    offQueue = (await idbGet("queue")) || [];
+    await Promise.all(offlineWindowKeys().map(async (k) => {
+      const nodes = await idbGet("day:" + k);
+      if (nodes) offDays[k] = nodes;
+      const ord = await idbGet("sort:" + k);
+      if (ord !== undefined) offSorts[k] = ord;
+      const base = await idbGet("base:day:" + k);
+      if (base) baseDays[k] = base;
+      const bord = await idbGet("base:sort:" + k);
+      if (bord !== undefined) baseSorts[k] = bord;
+    }));
+    const nestIds = (await idbGet("base:nestids")) || [];
+    await Promise.all(nestIds.map(async (id) => {
+      const nodes = await idbGet("base:nest:" + id);
+      if (nodes) baseNests[id] = nodes;
+    }));
+  } catch (e) { /* this phone has no stored weeks */ }
+}
+function paintOffNote() {
+  const n = $("offNote");
+  if (!n) return;
+  const waiting = offQueue.length;
+  n.onclick = null; n.classList.remove("tap");
+  if (waiting) {
+    n.hidden = false;
+    n.textContent = waiting === 1 ? "1 change waiting" : waiting + " changes waiting";
+    if (flushHold) {
+      n.textContent += flushHold === "unknown" ? ". This phone couldn't tell whether the day changed — tap to choose." : ". The day changed — tap to choose.";
+      n.classList.add("tap");
+      n.onclick = () => { flushQueue({ ask: true }); };
+    }
+    return;
+  }
+  if (usingCache && offlineSavedAt) {
+    const d = new Date(offlineSavedAt);
+    n.hidden = false;
+    n.textContent = "Saved " + d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    return;
+  }
+  n.hidden = true;
+}
+function materialize(parent, nodes) {
+  let list = (nodes || []).map((n) => ({ ...n, data: n.data ? { ...n.data } : n.data }));
+  for (const op of offQueue) {
+    if (op.t === "add" && op.parent === parent && !list.some((n) => n.id === op.tmp)) list.push({ id: op.tmp, parent_id: parent, name: op.name, note: "", priority: 1e9, completedAt: op.done ? 1 : null, data: { layoutMode: op.layoutMode || "bullets" } });
+    if (op.t === "move" && op.parent !== parent) list = list.filter((n) => n.id !== op.id);
+  }
+  for (const op of offQueue) {
+    if (op.t !== "move" || op.parent !== parent || list.some((n) => n.id === op.id)) continue;
+    let found = null;
+    for (const k in offDays) { found = (offDays[k] || []).find((n) => n.id === op.id); if (found) break; }
+    if (found) list.push({ ...found, parent_id: parent });
+  }
+  for (const n of list) for (const op of offQueue) {
+    if (op.t === "patch" && op.id === n.id) { if (op.name != null) n.name = op.name; if (op.layoutMode) n.data = { ...(n.data || {}), layoutMode: op.layoutMode }; }
+    if (op.t === "done" && op.id === n.id) n.completedAt = op.done ? (n.completedAt || 1) : null;
+  }
+  return list;
+}
+async function offlineReadGet(path) {
+  const m = /parent_id=([^&]+)/.exec(path || "");
+  if (!m) return undefined;
+  const id = decodeURIComponent(m[1]);
+  if (allOf[id]) return { nodes: allOf[id] };
+  if (nest[id] && nest[id].todos) return { nodes: nest[id].todos };
+  let raw = ISO_DAY.test(id) ? offDays[id] : offNests[id];
+  if (!raw) { try { raw = await idbGet((ISO_DAY.test(id) ? "day:" : "nest:") + id); } catch (e) { raw = null; } }
+  if (!raw) return undefined;
+  if (ISO_DAY.test(id)) offDays[id] = raw; else offNests[id] = raw;
+  return { nodes: materialize(id, raw) };
+}
+async function qSave() { try { await idbSet("queue", offQueue); } catch (e) { /* the in-memory queue still sends this session */ } }
+async function qPush(op) {
+  flushHold = ""; flushApproved = false;
+  if (op.t === "patch" || op.t === "done" || op.t === "move") {
+    const add = offQueue.find((x) => x.t === "add" && x.tmp === op.id);
+    if (add) {
+      if (op.t === "patch") { if (op.name != null) add.name = op.name; if (op.layoutMode) add.layoutMode = op.layoutMode; }
+      if (op.t === "done") add.done = op.done;
+      if (op.t === "move") { add.parent = op.parent; add.position = op.position; }
+      await qSave(); paintOffNote(); return;
+    }
+  }
+  if (op.t === "done" || op.t === "move") {
+    const i = offQueue.findIndex((x) => x.t === op.t && x.id === op.id);
+    if (i >= 0) offQueue[i] = op; else offQueue.push(op);
+  } else if (op.t === "patch") {
+    const i = offQueue.findIndex((x) => x.t === "patch" && x.id === op.id);
+    if (i >= 0) offQueue[i] = { ...offQueue[i], ...op }; else offQueue.push(op);
+  } else if (op.t === "order") {
+    const i = offQueue.findIndex((x) => x.t === "order" && x.day === op.day);
+    if (i >= 0) offQueue[i] = op; else offQueue.push(op);
+  } else offQueue.push(op);
+  await qSave(); paintOffNote();
+}
+function rewriteTmp(tmp, id) {
+  for (const op of offQueue) {
+    if (op.id === tmp) op.id = id;
+    if (op.parent === tmp) op.parent = id;
+    if (op.ids) op.ids = op.ids.map((x) => x === tmp ? id : x);
+  }
+  const fix = (n) => { if (n && n.id === tmp) n.id = id; };
+  for (const k in allOf) for (const n of allOf[k] || []) fix(n);
+  for (const k in cache) for (const n of cache[k] || []) fix(n);
+  for (const b in nest) for (const n of (nest[b] && nest[b].todos) || []) fix(n);
+  for (const k in offDays) for (const n of offDays[k] || []) fix(n);
+  for (const k in sortCache) if (Array.isArray(sortCache[k])) sortCache[k] = sortCache[k].map((x) => x === tmp ? id : x);
+}
+async function offlineTakeWrite(method, path, body) {
+  if (method === "DELETE") {
+    const id = decodeURIComponent((path || "").replace(/^\/nodes\//, ""));
+    const i = offQueue.findIndex((op) => op.t === "add" && op.tmp === id);
+    if (i < 0) return undefined;
+    offQueue.splice(i, 1);
+    offQueue = offQueue.filter((op) => op.id !== id);
+    flushHold = ""; flushApproved = false;
+    await qSave(); paintOffNote();
+    return null;
+  }
+  if (method !== "POST") return undefined;
+  if (path === "/nodes") {
+    const tmp = "off" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    await qPush({ t: "add", tmp, parent: body.parent_id, name: body.name || "", layoutMode: body.layoutMode || "bullets", position: body.position || "bottom", done: false });
+    return { item_id: tmp };
+  }
+  const acted = /^\/nodes\/([^/]+)(?:\/(complete|uncomplete|move))?$/.exec(path || "");
+  if (!acted) return undefined;
+  const id = decodeURIComponent(acted[1]), act = acted[2];
+  if (act === "complete" || act === "uncomplete") { await qPush({ t: "done", id, done: act === "complete" }); return null; }
+  if (act === "move") { await qPush({ t: "move", id, parent: body.parent_id, position: body.position }); return null; }
+  if (body && (typeof body.name === "string" || typeof body.layoutMode === "string")) {
+    const op = { t: "patch", id };
+    if (typeof body.name === "string") op.name = body.name;
+    if (typeof body.layoutMode === "string") op.layoutMode = body.layoutMode;
+    await qPush(op);
+    return null;
+  }
+  return undefined;
+}
+function posIn(sibs, visualIds, id) {
+  const rest = sibs.filter((s) => s !== id);
+  const at = visualIds.indexOf(id);
+  if (at < 0) return rest.length;
+  for (let i = at + 1; i < visualIds.length; i++) { const j = rest.indexOf(visualIds[i]); if (j >= 0) return j; }
+  return rest.length;
+}
+async function sendVisualOrder(day, visualIds) {
+  let sibs = (allOf[day] || offDays[day] || []).map((n) => n.id);
+  if (flushing) {
+    try {
+      const data = await callNet("GET", `/nodes?parent_id=${encodeURIComponent(day)}`);
+      const live = ((data && data.nodes) || []).slice().sort((a, b) => (a.priority || 0) - (b.priority || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      if (live.length || data) sibs = live.map((n) => n.id);
+    } catch (e) { /* the saved list still places the lines */ }
+  }
+  for (const id of visualIds) {
+    if (!sibs.includes(id)) continue;
+    const pos = posIn(sibs, visualIds, id), cur = sibs.indexOf(id);
+    if (pos === cur) continue;
+    await callNet("POST", `/nodes/${id}/move`, { parent_id: day, position: pos });
+    sibs = sibs.filter((s) => s !== id);
+    sibs.splice(Math.min(pos, sibs.length), 0, id);
+  }
+  const res = await fetch("/sort-order", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parent: day, order: visualIds }) });
+  if (res.status === 401) { location.href = "/login"; throw new Error("Signed out. Redirecting to the sign-in page…"); }
+  if (!res.ok) throw new Error("Saved the order in WorkFlowy, but the column order was not (" + res.status + ").");
+}
+async function saveSortOrder(dayKey, ids) {
+  sortCache[dayKey] = ids.slice();
+  offSorts[dayKey] = ids.slice();
+  try {
+    const res = await fetch("/sort-order", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parent: dayKey, order: ids }) });
+    if (res.status === 401) { location.href = "/login"; throw new Error("Signed out. Redirecting to the sign-in page…"); }
+    if (!res.ok) throw new Error(String(res.status));
+    try { await idbSet("sort:" + dayKey, ids.slice()); } catch (e) { /* shown from memory */ }
+  } catch (e) {
+    if (!netFail(e)) throw e;
+    if (!offlineOn) throw new Error(OFF_MSG);
+    usingCache = true;
+    await qPush({ t: "order", day: dayKey, ids: ids.slice() });
+    try { await idbSet("sort:" + dayKey, ids.slice()); } catch (e2) { /* the queue still has it */ }
+  }
+}
+async function persistLive() {
+  for (const k of offlineWindowKeys()) {
+    if (!allOf[k]) continue;
+    const nodes = JSON.parse(JSON.stringify(allOf[k]));
+    offDays[k] = nodes;
+    try { await idbSet("day:" + k, nodes); } catch (e) { /* keep going */ }
+    for (const b of bullets[k] || []) {
+      if (!nest[b.id] || !nest[b.id].todos) continue;
+      const todos = JSON.parse(JSON.stringify(nest[b.id].todos));
+      offNests[b.id] = todos;
+      try { await idbSet("nest:" + b.id, todos); } catch (e) { /* keep going */ }
+    }
+    if (k in sortCache) { offSorts[k] = sortCache[k]; try { await idbSet("sort:" + k, sortCache[k]); } catch (e) { /* keep going */ } }
+  }
+  await qSave();
+}
+async function rememberDay(k) {
+  if (!ISO_DAY.test(k) || !allOf[k]) return;
+  offlineSavedAt = Date.now();
+  try { await idbSet("savedAt", offlineSavedAt); } catch (e) { /* the day is still in memory */ }
+  await persistLive();
+  await saveBaseline();
+}
+async function saveBaseline() {
+  if (offQueue.length || usingCache) return;
+  const nestIds = [];
+  for (const k of offlineWindowKeys()) {
+    if (!(k in allOf)) continue;
+    const nodes = JSON.parse(JSON.stringify(allOf[k]));
+    baseDays[k] = nodes;
+    try { await idbSet("base:day:" + k, nodes); } catch (e) { /* the check will ask if this copy is missing */ }
+    for (const b of bullets[k] || []) {
+      if (!nest[b.id] || !nest[b.id].todos) continue;
+      const todos = JSON.parse(JSON.stringify(nest[b.id].todos));
+      baseNests[b.id] = todos;
+      nestIds.push(b.id);
+      try { await idbSet("base:nest:" + b.id, todos); } catch (e) { /* the day's own lines are still compared */ }
+    }
+    if (k in sortCache) { baseSorts[k] = sortCache[k]; try { await idbSet("base:sort:" + k, sortCache[k]); } catch (e) { /* the line order is still compared */ } }
+  }
+  try { await idbSet("base:nestids", nestIds); } catch (e) { /* the day's own lines are still compared */ }
+}
+function nodeStamp(nodes, todosOnly) {
+  let list = (nodes || []).slice();
+  if (todosOnly) list = list.filter((n) => n.data && n.data.layoutMode === "todo");
+  list.sort((a, b) => (a.priority || 0) - (b.priority || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return list.map((n) => [n.id, n.completedAt ? 1 : 0, (n.data && n.data.layoutMode) || "", n.name || "", n.note || ""].join("\u0001")).join("\u0002");
+}
+function sameOrder(a, b) {
+  if (a == null && b == null) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((id, i) => id === b[i]);
+}
+function baseParentOf(id) {
+  if (!id) return "";
+  for (const k in baseDays) if ((baseDays[k] || []).some((n) => n.id === id)) return k;
+  for (const k in baseNests) if ((baseNests[k] || []).some((n) => n.id === id)) return k;
+  return "";
+}
+async function freshSort(parent) {
+  const res = await fetch(`/sort-order?parent=${encodeURIComponent(parent)}`);
+  if (res.status === 401) { location.href = "/login"; throw new Error("Signed out. Redirecting to the sign-in page…"); }
+  if (!res.ok) throw new Error("Couldn't read the saved order (" + res.status + ").");
+  const r = await res.json().catch(() => ({}));
+  return r && r.order ? r.order : null;
+}
+async function pagesDiffer() {
+  const parents = new Set();
+  let unknown = false;
+  for (const op of offQueue) {
+    if (op.t === "order" && op.day) parents.add(op.day);
+    if ((op.t === "add" || op.t === "move") && op.parent) parents.add(op.parent);
+    if (op.t === "patch" || op.t === "done" || op.t === "move") {
+      const from = baseParentOf(op.id);
+      if (from) parents.add(from);
+      else if (op.id && String(op.id).slice(0, 3) !== "off") unknown = true;
+    }
+  }
+  const changed = [];
+  for (const parent of parents) {
+    const isDay = ISO_DAY.test(parent);
+    const base = isDay ? baseDays[parent] : baseNests[parent];
+    if (!base) { unknown = true; continue; }
+    const data = await callNet("GET", `/nodes?parent_id=${encodeURIComponent(parent)}`);
+    const live = (data && data.nodes) || [];
+    if (nodeStamp(base, !isDay) !== nodeStamp(live, !isDay)) { changed.push(parent); continue; }
+    if (isDay && parent in baseSorts) {
+      const order = await freshSort(parent);
+      if (!sameOrder(baseSorts[parent], order)) changed.push(parent);
+    }
+  }
+  return { differ: unknown || changed.length > 0, days: [...new Set(changed.filter((k) => ISO_DAY.test(k)))], groups: changed.some((k) => !ISO_DAY.test(k)), unknown };
+}
+function askSend(check) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const shade = $("shade");
+    const prev = shade.onclick;
+    const done = (yes) => { if (settled) return; settled = true; shade.onclick = prev; closeSheet(); resolve(yes); };
+    shade.onclick = () => done(false);
+    openSheet((s) => {
+      const names = check.days.map((k) => dayText(k));
+      const list = names.length === 0 ? "" : names.length === 1 ? names[0] : names.length === 2 ? names[0] + " and " + names[1] : names.slice(0, -1).join(", ") + ", and " + names[names.length - 1];
+      let sub;
+      if (list && check.unknown) sub = list + " changed since this phone saved " + (names.length === 1 ? "it" : "them") + ". This phone doesn't have the earlier copy of every day, so another one may have changed too. Sending can overwrite what is there now.";
+      else if (list) sub = list + " changed since this phone saved " + (names.length === 1 ? "it" : "them") + ". Sending can overwrite what is there now.";
+      else if (check.groups) sub = "A group on this day changed since this phone saved it. Sending can overwrite what is there now.";
+      else sub = "This phone doesn't have the earlier copy of this day, so it can't tell whether it changed. Sending can overwrite what is there now.";
+      head(s, names.length > 1 ? "These days changed" : names.length || check.groups ? "This day changed" : "Send these changes?", sub);
+      const row = document.createElement("div"); row.className = "row";
+      const no = document.createElement("button"); no.type = "button"; no.textContent = "Not now"; no.onclick = () => done(false);
+      const yes = document.createElement("button"); yes.type = "button"; yes.className = "go"; yes.textContent = "Send anyway"; yes.onclick = () => done(true);
+      row.append(no, yes); s.appendChild(row);
+    });
+  });
+}
+async function callNet(method, path, body) {
   const res = await fetch(API + path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out. Redirecting to the sign-in page…"); }
   if (res.status === 404 && method === "GET") return null;          // a day that doesn't exist yet is just empty
   if (!res.ok) throw new Error(`${method} ${path} failed (${res.status}): ${await res.text()}`);
   return res.status === 204 ? null : res.json().catch(() => null);
+}
+async function call(method, path, body) {
+  try {
+    const data = await callNet(method, path, body);
+    if (method === "GET") usingCache = false;
+    return data;
+  } catch (e) {
+    if (flushing || !netFail(e)) throw e;
+    if (method === "GET") {
+      const hit = await offlineReadGet(path);
+      if (hit) { usingCache = true; paintOffNote(); return hit; }
+      const parent = (/parent_id=([^&]+)/.exec(path || "") || [])[1];
+      throw new Error(parent && ISO_DAY.test(decodeURIComponent(parent)) ? "No saved copy of this day." : "No saved copy of this.");
+    }
+    if (!offlineOn) throw new Error(OFF_MSG);
+    const made = await offlineTakeWrite(method, path, body);
+    if (made === undefined) throw new Error("You're offline, and this change can't be kept on this phone.");
+    usingCache = true;
+    paintOffNote();
+    setTimeout(() => { persistLive().catch(() => {}); }, 0);
+    return made;
+  }
+}
+async function flushQueue(opts) {
+  const ask = !!(opts && opts.ask), force = !!(opts && opts.force);
+  if (flushing || askingFlush) return false;
+  if (!offQueue.length) return true;
+  if (flushHold && !ask && !force) return false;
+  if (!force && !flushApproved) {
+    askingFlush = true;
+    let check;
+    try { check = await pagesDiffer(); }
+    catch (e) {
+      askingFlush = false;
+      if (e && /Signed out/.test(String(e.message || ""))) return false;
+      if (netFail(e)) return false;
+      err("Couldn't check the day before sending: " + ((e && e.message) || "offline"));
+      return false;
+    }
+    if (check.differ) {
+      const yes = await askSend(check);
+      askingFlush = false;
+      if (!yes) { flushHold = check.unknown && !check.days.length && !check.groups ? "unknown" : "changed"; paintOffNote(); return false; }
+      flushApproved = true;
+      flushHold = "";
+    } else askingFlush = false;
+  }
+  if (flushing) return false;
+  flushing = true;
+  const started = offQueue.length;
+  const orders = new Map();
+  for (const op of offQueue) if (op.t === "order") orders.set(op.day, op.ids.slice());
+  const days = new Set();
+  try {
+    while (offQueue.length) {
+      const op = offQueue[0];
+      if (op.t === "order") { offQueue.shift(); continue; }
+      if (op.t === "move" && typeof op.position === "number" && orders.has(op.parent)) { offQueue.shift(); continue; }
+      if (op.t === "add") {
+        const req = { parent_id: op.parent, name: op.name, position: op.position || "bottom" };
+        if (op.layoutMode && op.layoutMode !== "bullets") req.layoutMode = op.layoutMode;
+        const res = await callNet("POST", "/nodes", req);
+        const id = res && (res.item_id || res.id || (res.node && res.node.id));
+        if (!id) throw new Error("WorkFlowy did not save the new line.");
+        rewriteTmp(op.tmp, id);
+        for (const [day, ids] of orders) orders.set(day, ids.map((x) => x === op.tmp ? id : x));
+        if (op.done) await callNet("POST", `/nodes/${id}/complete`);
+        if (ISO_DAY.test(op.parent)) days.add(op.parent);
+      } else if (op.t === "patch") {
+        const body = {};
+        if (op.name != null) body.name = op.name;
+        if (op.layoutMode) body.layoutMode = op.layoutMode;
+        await callNet("POST", `/nodes/${op.id}`, body);
+      } else if (op.t === "done") {
+        await callNet("POST", `/nodes/${op.id}/${op.done ? "complete" : "uncomplete"}`);
+      } else if (op.t === "move") {
+        await callNet("POST", `/nodes/${op.id}/move`, { parent_id: op.parent, position: op.position });
+        if (ISO_DAY.test(op.parent)) days.add(op.parent);
+      }
+      offQueue.shift();
+      await qSave();
+    }
+    for (const [day, ids] of orders) { await sendVisualOrder(day, ids); days.add(day); }
+    offQueue = [];
+    await qSave();
+    flushing = false;
+    flushApproved = false;
+    flushHold = "";
+    usingCache = false;
+    err("");
+    paintOffNote();
+    toast(started === 1 ? "Saved 1 change" : "Saved " + started + " changes");
+    if (days.size) await reloadDays([...days]).catch(() => {});
+    return true;
+  } catch (e) {
+    for (const [day, ids] of orders) if (!offQueue.some((op) => op.t === "order" && op.day === day)) offQueue.push({ t: "order", day, ids });
+    try { await qSave(); } catch (e2) { /* still in memory */ }
+    flushing = false;
+    paintOffNote();
+    if (!/Signed out/.test((e && e.message) || "")) err("Couldn't save the waiting changes: " + ((e && e.message) || "offline"));
+    return false;
+  }
+}
+let fillingWindow = false;
+async function fillOfflineWindow() {
+  if (fillingWindow) return;
+  fillingWindow = true;
+  try {
+    const keys = offlineWindowKeys();
+    await loadKeys(keys.filter((k) => !(k in cache)));
+    if (mode !== "off") for (const k of keys) await loadNest(k, false);
+    for (const k of keys) await fetchSortOrder(k);
+    if (!usingCache) { offlineSavedAt = Date.now(); try { await idbSet("savedAt", offlineSavedAt); } catch (e) { /* shown from memory */ } await persistLive(); await saveBaseline(); }
+    paintOffNote();
+  } catch (e) { /* the week on screen is already drawn */ }
+  fillingWindow = false;
 }
 async function getJson(path) {
   const res = await fetch(path);
@@ -568,6 +1091,17 @@ async function loadDay(k) {
   allOf[k] = nodes.slice().sort((a, b) => a.priority - b.priority);
   delete dayNotes[k];
   bullets[k] = nodes.filter((n) => /^(bullets|h[1-3])$/.test((n.data && n.data.layoutMode) || "bullets") && !isNotesBul(n) && !isChecklist(n) && !alldMark(n)).sort((a, b) => a.priority - b.priority);
+  if (!usingCache && ISO_DAY.test(k)) scheduleRemember();
+}
+let rememberTimer = 0;
+function scheduleRemember() {
+  clearTimeout(rememberTimer);
+  rememberTimer = setTimeout(() => {
+    if (usingCache) return;
+    offlineSavedAt = Date.now();
+    idbSet("savedAt", offlineSavedAt).catch(() => {});
+    persistLive().then(() => saveBaseline()).catch(() => {});
+  }, 700);
 }
 async function loadNest(k, force) {
   if (mode === "off") return;
@@ -668,9 +1202,23 @@ function placeManual(sorted, order) {
 async function fetchSortOrder(parentId) {
   if (parentId in sortCache) return sortCache[parentId];
   try {
-    const r = await (await fetch(`/sort-order?parent=${encodeURIComponent(parentId)}`)).json();
+    const res = await fetch(`/sort-order?parent=${encodeURIComponent(parentId)}`);
+    if (res.status === 401) { location.href = "/login"; throw new Error("Signed out. Redirecting to the sign-in page…"); }
+    if (!res.ok) throw new Error(String(res.status));
+    const r = await res.json();
     sortCache[parentId] = r && r.order ? r.order : null;
-  } catch (e) { sortCache[parentId] = null; }
+    if (ISO_DAY.test(parentId)) { offSorts[parentId] = sortCache[parentId]; idbSet("sort:" + parentId, sortCache[parentId]).catch(() => {}); }
+  } catch (e) {
+    if (e && /Signed out/.test(e.message || "")) throw e;
+    if (parentId in offSorts) sortCache[parentId] = offSorts[parentId];
+    else {
+      try {
+        const saved = await idbGet("sort:" + parentId);
+        if (saved !== undefined) { offSorts[parentId] = saved; sortCache[parentId] = saved; usingCache = true; }
+        else sortCache[parentId] = null;
+      } catch (e2) { sortCache[parentId] = null; }
+    }
+  }
   return sortCache[parentId];
 }
 function outlinePosition(dayKey, visualIds, id) {
@@ -731,7 +1279,13 @@ function removeNode(id) {
 async function loadKeys(keys) {
   let first = "";
   const queue = [...keys];
-  const worker = async () => { while (queue.length) { try { await loadDay(queue.shift()); } catch (e) { if (!first) first = e.message; } } };
+  const worker = async () => {
+    while (queue.length) {
+      const k = queue.shift();
+      try { await loadDay(k); }
+      catch (e) { if ((k === sel || !/No saved copy/.test(e.message || "")) && !first) first = e.message; }
+    }
+  };
   await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
   return first;
 }
@@ -753,13 +1307,16 @@ async function loadWeek(force) {
   }
   if (inbox) { try { await loadInbox(); if (t === loadToken) draw(); } catch (e) { /* the button shows ? */ } }
   if (notesLoc && wf.notes && !(currentNote && currentNote.id)) { try { await loadNotes(); } catch (e) { /* the button shows … */ } }     // for the Notes count (not while a note is open)
-  if (!showLate && !showSoon) return;
-  if (!force && extrasReady && Date.now() - extrasAt < 60000) return;
+  if (listsLoc && wf.notes) { try { await loadLists(); } catch (e) { /* the button shows … */ } }
+  const finishOffline = () => { if (!usingCache) fillOfflineWindow().catch(() => {}).then(() => { if (offQueue.length) flushQueue(); }); else if (offQueue.length) flushQueue(); };
+  if (!showLate && !showSoon) { finishOffline(); return; }
+  if (!force && extrasReady && Date.now() - extrasAt < 60000) { finishOffline(); return; }
   const wk = new Set(weekKeys()), need = [...(showLate ? lateKeys() : []), ...(showSoon ? soonKeys() : [])].filter((k) => !wk.has(k));
   const e2 = await loadKeys(need); if (t !== loadToken) return;
   if (mode !== "off") { for (const k of need) { await loadNest(k, true); if (t !== loadToken) return; } }
   if (e2 && !e) err(e2);
   extrasReady = true; extrasAt = Date.now(); draw();
+  finishOffline();
 }
 const isHead = (n) => /^h[1-3]$/.test(typeOf(n));
 // every child of each heading in the Inbox, whatever its type
@@ -786,13 +1343,14 @@ async function reloadDays(keys) {
   if (inbox && keys.includes(inbox.id)) await loadSections();
   if (zoom.length) await loadZoom();
   draw();
+  if (!usingCache) for (const k of [...new Set(keys.filter(Boolean))]) if (ISO_DAY.test(k)) rememberDay(k);
 }
 const dayText = (k) => keyToDate(k).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 /* ---------- drawing ---------- */
 const openCount = (k) => (cache[k] || []).filter((n) => !n.completedAt).length +
   (mode === "off" ? 0 : (bullets[k] || []).reduce((a, b) => a + ((nest[b.id] && nest[b.id].todos) || []).filter((n) => !n.completedAt).length, 0));
-function draw() { drawView(); updateTodayBtn(); updateUnlockBar(); if (pass !== null && pendingTok.size) runDecrypt(); }
+function draw() { drawView(); updateTodayBtn(); updateUnlockBar(); paintOffNote(); if (pass !== null && pendingTok.size) runDecrypt(); }
 function updateTodayBtn() {
   const t = today(), btn = $("today");
   const mon = t.toLocaleDateString(undefined, { month: "short" }).slice(0, 3).toUpperCase();
@@ -938,35 +1496,45 @@ function openNote(k, n) {
     setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 50);
   });
 }
-// Phosphor Icons (MIT), "note": the same icon as the all-day note on the board.
-const NOTE_ICON = '<svg viewBox="0 0 256 256" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M88,96a8,8,0,0,1,8-8h64a8,8,0,0,1,0,16H96A8,8,0,0,1,88,96Zm8,40h64a8,8,0,0,0,0-16H96a8,8,0,0,0,0,16Zm32,16H96a8,8,0,0,0,0,16h32a8,8,0,0,0,0-16ZM224,48V156.69A15.86,15.86,0,0,1,219.31,168L168,219.31A15.86,15.86,0,0,1,156.69,224H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32H208A16,16,0,0,1,224,48ZM48,208H152V160a8,8,0,0,1,8-8h48V48H48Zm120-40v28.7L196.69,168Z"/></svg>';
 function notesBand(k) {
   if (!(k in dayNotes)) { dayNotes[k] = []; loadNotesFor(k).then(draw).catch(() => {}); }
   const wrap = document.createElement("div"); wrap.className = "nbwrap";
   const box = document.createElement("div"); box.className = "notes"; box.setAttribute("aria-label", "All-day notes");      // only the day's notes are in the amber box
-  const clbox = document.createElement("div"); clbox.className = "clbox"; clbox.setAttribute("aria-label", "Checklists");
   for (const n of dayNotes[k] || []) {
     const d = document.createElement("div"); d.className = "nl"; linkTags(d, dropMeta(shown(n.name)) || "(empty)");
     d.onclick = () => { if (plainEditable(n)) openNote(k, n); else toast("Encrypted notes are edited on the desktop page."); };
     box.appendChild(d);
   }
-  for (const c of (allOf[k] || []).filter(isChecklist)) {
-    const d = document.createElement("div"); d.className = "nl cl"; const pr = clProg[c.id];
-    const ti = document.createElement("span"); ti.className = "cl-t"; ti.textContent = "☑ " + (dropMeta(shown(c.name)) || "(checklist)");
-    const ct = document.createElement("span"); ct.className = "cl-n"; ct.textContent = pr ? `${pr.done}/${pr.total}` : "";
-    const ch = document.createElement("span"); ch.className = "cl-c"; ch.textContent = "›"; ch.setAttribute("aria-hidden", "true");
-    d.append(ti, ct, ch); d.setAttribute("aria-label", "Open checklist " + (dropMeta(shown(c.name)) || "") + (pr ? `, ${pr.done} of ${pr.total} done` : ""));
-    d.onclick = () => zoomInto(c); clbox.appendChild(d);
-  }
-  const cl = document.createElement("button"); cl.type = "button"; cl.className = "na"; cl.innerHTML = `<span>${wf.notes ? "☑ Checklist" : "☑ Checklist · off in Settings"}</span>`;
-  cl.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } openChecklist(k); }; if (!wf.notes) { cl.style.opacity = ".5"; cl.title = wfHint; }
-  const a = document.createElement("button"); a.type = "button"; a.className = "na"; a.innerHTML = NOTE_ICON + `<span>${wf.notes ? "All-day note" : "All-day note · off in Settings"}</span>`; a.setAttribute("aria-label", "Add an all-day note"); a.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } openNote(k, null); }; if (!wf.notes) { a.style.opacity = ".5"; a.title = wfHint; } const nab = document.createElement("div"); nab.className = "nabar"; nab.append(a, cl); if (box.children.length) wrap.appendChild(box); if (clbox.children.length) wrap.appendChild(clbox); wrap.appendChild(nab);
+  if (!box.children.length) return null;
+  wrap.appendChild(box);
   return wrap;
 }
-// A checklist is a bullet marked "!list" on the day; opening it shows its tick boxes and lets you add items.
-function openChecklist(k) {
+function dayChecklists(k) {
+  const local = (allOf[k] || []).filter(isChecklist);
+  const pinned = listsCache.filter((c) => listDay(c) === k && !local.some((n) => n.id === c.id));
+  return local.concat(pinned);
+}
+function checklistRow(c) {
+  const d = document.createElement("div"); d.className = "nl cl"; const pr = clProg[c.id];
+  const ti = document.createElement("span"); ti.className = "cl-t"; ti.textContent = "☑ " + (dropMeta(shown(c.name)) || "(checklist)");
+  const ct = document.createElement("span"); ct.className = "cl-n"; ct.textContent = pr ? `${pr.done}/${pr.total}` : "";
+  const ch = document.createElement("span"); ch.className = "cl-c"; ch.textContent = "›"; ch.setAttribute("aria-hidden", "true");
+  d.append(ti, ct, ch); d.setAttribute("aria-label", "Open checklist " + (dropMeta(shown(c.name)) || "") + (pr ? `, ${pr.done} of ${pr.total} done` : ""));
+  d.onclick = () => zoomInto(c);
+  return d;
+}
+function checklistBand(k) {
+  const items = dayChecklists(k);
+  if (!items.length) return null;
+  const clbox = document.createElement("div"); clbox.className = "clbox"; clbox.setAttribute("aria-label", "Checklists");
+  for (const c of items) clbox.appendChild(checklistRow(c));
+  return clbox;
+}
+// A checklist is a !list bullet under the Checklists location. Show on a day puts that same list on one day.
+function openChecklist() {
+  if (!listsLoc) return;
   openSheet((s) => {
-    head(s, "New checklist", dayText(k));
+    head(s, "New checklist");
     const ta = document.createElement("textarea"); ta.placeholder = "Name of the checklist"; ta.rows = 1; s.appendChild(ta);
     const row = document.createElement("div"); row.className = "row";
     const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.onclick = closeSheet;
@@ -976,14 +1544,268 @@ function openChecklist(k) {
       if (!v) { closeSheet(); return; }
       g.disabled = true;
       try {
-        const r = await call("POST", "/nodes", { parent_id: k, name: escapeMarkup(v) + " !list", layoutMode: "bullets", position: "bottom" });
-        const node = { id: r.item_id, parent_id: k, name: escapeMarkup(v) + " !list", note: "", priority: 1e9, data: { layoutMode: "bullets" }, completedAt: null };
-        (allOf[k] = allOf[k] || []).push(node); err(""); closeSheet(); draw(); zoomInto(node);
+        const name = escapeMarkup(v) + " !list";
+        const r = await call("POST", "/nodes", { parent_id: listsLoc.id, name, layoutMode: "bullets", position: "bottom" });
+        const node = { id: r.item_id, parent_id: listsLoc.id, name, note: "", priority: 1e9, data: { layoutMode: "bullets" }, completedAt: null };
+        listsCache.push(node); clProg[node.id] = { done: 0, total: 0 }; err(""); closeSheet(); draw(); zoomInto(node);
       } catch (e) { err(e.message); closeSheet(); }
     };
     row.append(c, g); s.appendChild(row);
     setTimeout(() => ta.focus(), 50);
   });
+}
+function libraryList(id) { return listsCache.find((c) => c.id === id) || null; }
+function openListDay(n) {
+  openSheet((s) => {
+    const cur = listDay(n);
+    head(s, "Show on a day", (dropMeta(shown(n.name)) || "Checklist") + (cur ? " · " + dayText(cur) : ""));
+    const setDay = async (day) => {
+      closeSheet();
+      const old = n.name, next = withMarker(old, DAYPIN_RE, day ? "!d" + day : "");
+      try { await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; const z = zoom.find((x) => x.id === n.id); if (z) z.name = next; err(""); draw(); }
+      catch (e) { err(e.message); }
+    };
+    const t0 = today();
+    for (const [label, d] of [["Today", t0], ["Tomorrow", addDays(t0, 1)], ["Next Monday", addDays(mondayOf(t0), 7)]]) sbtn(s, `${label} · ${d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`, () => setDay(key(d)));
+    const di = document.createElement("input"); di.type = "date"; di.value = cur || key(t0); s.appendChild(di);
+    const row = document.createElement("div"); row.className = "row";
+    const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.onclick = closeSheet;
+    const g = document.createElement("button"); g.type = "button"; g.className = "go"; g.textContent = "Show on this date";
+    g.onclick = () => { if (!ISO_DAY.test(di.value)) return; setDay(di.value); };
+    row.append(c, g); s.appendChild(row);
+    if (cur) sbtn(s, "Not on a day", () => setDay(""), "danger");
+  });
+}
+function openRenameList(n) {
+  openSheet((s) => {
+    head(s, "Rename checklist");
+    const ta = document.createElement("textarea"); ta.rows = 1; ta.value = dropMeta(shown(n.name)); s.appendChild(ta);
+    const row = document.createElement("div"); row.className = "row";
+    const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.onclick = closeSheet;
+    const g = document.createElement("button"); g.type = "button"; g.className = "go"; g.textContent = "Save";
+    g.onclick = async () => {
+      const v = ta.value.replace(/\s*\n\s*/g, " ").trim();
+      if (!v) { closeSheet(); return; }
+      g.disabled = true;
+      const day = listDay(n), next = escapeMarkup(v) + " !list" + (day ? " !d" + day : "");
+      try { await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; const z = zoom.find((x) => x.id === n.id); if (z) z.name = next; err(""); closeSheet(); draw(); }
+      catch (e) { err(e.message); closeSheet(); }
+    };
+    row.append(c, g); s.appendChild(row);
+    setTimeout(() => ta.focus(), 50);
+  });
+}
+function openListMenu(n) {
+  openSheet((s) => {
+    head(s, dropMeta(shown(n.name)) || "Checklist", listDay(n) ? "On " + dayText(listDay(n)) : "Not on a day");
+    sbtn(s, "Show on a day…", () => openListDay(n));
+    sbtn(s, "✎ Rename", () => openRenameList(n));
+    sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
+    sbtn(s, "Close", closeSheet, "cancel");
+  });
+}
+async function loadLists() {
+  if (!listsLoc) { listsCache = []; listsLoaded = false; return; }
+  const data = await call("GET", `/nodes?parent_id=${listsLoc.id}`);
+  if (data === null) { listsCache = []; listsLoaded = true; draw(); return; }
+  listsCache = ((data && data.nodes) || []).filter(isChecklist).sort((a, b) => a.priority - b.priority);
+  await Promise.all(listsCache.map(async (c) => {
+    try { const d = await call("GET", `/nodes?parent_id=${c.id}`), tasks = ((d && d.nodes) || []).filter((x) => x.data && x.data.layoutMode === "todo"); clProg[c.id] = { done: tasks.filter((x) => x.completedAt).length, total: tasks.length }; } catch (e) { /* no count */ }
+  }));
+  listsLoaded = true;
+  draw();
+}
+function drawListsList(list) {
+  if (!listsLoaded) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Loading…"; list.appendChild(m); return; }
+  const newBtn = document.createElement("button"); newBtn.type = "button"; newBtn.className = "bulk"; newBtn.textContent = "＋ New checklist";
+  newBtn.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } openChecklist(); };
+  list.appendChild(newBtn);
+  if (!listsCache.length) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "No checklists yet"; list.appendChild(m); return; }
+  const box = document.createElement("div"); box.className = "clbox"; box.setAttribute("aria-label", "Checklists");
+  for (const c of listsCache) {
+    const row = checklistRow(c);
+    const day = listDay(c);
+    if (day) { const tag = document.createElement("span"); tag.className = "cl-n"; tag.textContent = dayText(day); row.insertBefore(tag, row.lastChild); }
+    const more = document.createElement("button"); more.type = "button"; more.className = "more"; more.textContent = "⋯"; more.setAttribute("aria-label", "Checklist options");
+    more.onclick = (ev) => { ev.stopPropagation(); openListMenu(c); };
+    row.appendChild(more);
+    box.appendChild(row);
+  }
+  list.appendChild(box);
+}
+/* ---------- Calendar agenda: read-only meetings and free time from an iCal feed ----------
+   The server reads the feed (the desktop board's Settings > Calendar) and answers /calendar with events. Nothing is written back
+   to the calendar or into WorkFlowy. The agenda sits under the day's notes: a summary line, all-day events, and (opened) the day in time order. */
+let calShow = store.get("m.cal", "1") === "1", calAgendaOpen = store.get("m.calOpen", "0") === "1";
+const CAL = { on: false, status: "unknown", hours: null, cals: [], days: {}, loaded: {}, error: "", pending: new Set(), offUntil: 0 };
+const CAL_STALE_MS = 10 * 60 * 1000;
+function calHours() {                                      // the server's hours (shared with the desktop and the assistant); this phone's own copy until they arrive
+  if (CAL.hours && CAL.hours.to > CAL.hours.from) return [CAL.hours.from, CAL.hours.to];
+  let a = 8, b = 18; const x = parseInt(store.get("m.calFrom", "8"), 10), y = parseInt(store.get("m.calTo", "18"), 10);
+  if (x >= 0 && x < 24) a = x; if (y > 0 && y <= 24) b = y;
+  return b > a ? [a, b] : [8, 18];
+}
+const calTime = (m) => { const h = Math.floor(m / 60) % 24, mi = m % 60; return (h % 12 || 12) + (mi ? ":" + pad(mi) : "") + (h < 12 ? " AM" : " PM"); };
+const calAddDay = (k, n) => key(addDays(keyToDate(k), n));
+function calSplit(ev) {                                   // a timed event as one piece per local day, in minutes since that day's midnight
+  const out = [], end = Math.max(ev.end, ev.start + 15 * 60000);
+  let d = new Date(ev.start); d.setHours(0, 0, 0, 0);
+  for (let guard = 0; guard < 14 && d.getTime() < end; guard++) {
+    const next = new Date(d); next.setDate(next.getDate() + 1);
+    const s = Math.max(ev.start, d.getTime()), e = Math.min(end, next.getTime());
+    if (e > s) { const sd = new Date(s), ed = new Date(e); out.push({ k: key(d), s: sd.getHours() * 60 + sd.getMinutes(), e: e >= next.getTime() ? 1440 : ed.getHours() * 60 + ed.getMinutes() }); }
+    d = next;
+  }
+  return out;
+}
+function calBuild(events, from, to) {
+  const by = {}; for (const c of CAL.cals) by[c.id] = c;
+  for (let k = from, g = 0; k <= to && g < 70; k = calAddDay(k, 1), g++) { CAL.days[k] = { all: [], timed: [] }; CAL.loaded[k] = Date.now(); }
+  for (const ev of events) {
+    const c = by[ev.cal] || {}, base = { id: ev.id, title: ev.title, loc: ev.loc || "", busy: ev.busy !== false, color: c.color || "#4285f4", cal: c.name || "" };
+    if (ev.allDay) { for (let k = ev.startKey, g = 0; k <= ev.endKey && g < 70; k = calAddDay(k, 1), g++) if (CAL.days[k] && k >= from && k <= to) CAL.days[k].all.push(base); }
+    else for (const seg of calSplit(ev)) if (CAL.days[seg.k] && seg.k >= from && seg.k <= to) CAL.days[seg.k].timed.push({ ...base, s: seg.s, e: seg.e });
+  }
+  for (let k = from, g = 0; k <= to && g < 70; k = calAddDay(k, 1), g++) CAL.days[k].timed.sort((a, b) => a.s - b.s || a.e - b.e);
+}
+async function calEnsure(keys, done, force) {             // fetch the days that are missing or older than ten minutes, then call done
+  if (!force && Date.now() < CAL.offUntil) return;
+  if (usingCache || navigator.onLine === false) return;   // the saved copy has no calendar
+  const need = keys.filter((k) => force || !CAL.loaded[k] || Date.now() - CAL.loaded[k] > CAL_STALE_MS);
+  if (!need.length) return;
+  need.sort(); const from = need[0]; let to = need[need.length - 1];
+  if ((keyToDate(to) - keyToDate(from)) / 864e5 > 60) to = calAddDay(from, 60);
+  const id = from + ">" + to; if (CAL.pending.has(id)) return;
+  CAL.pending.add(id);
+  try {
+    const j = await getJson(`/calendar?from=${from}&to=${to}${force ? "&refresh=1" : ""}`);
+    CAL.cals = j.calendars || []; if (j.hours) { if (!CAL.hours || CAL.hours.from !== j.hours.from || CAL.hours.to !== j.hours.to) { CAL.hours = j.hours; store.set("m.calFrom", String(j.hours.from)); store.set("m.calTo", String(j.hours.to)); } }
+    CAL.status = j.on ? "on" : "off";
+    if (!j.on) { CAL.on = false; CAL.days = {}; CAL.loaded = {}; CAL.offUntil = Date.now() + 5 * 60 * 1000; CAL.error = ""; }
+    else { CAL.on = true; CAL.offUntil = 0; calBuild(j.events || [], from, to); const bad = CAL.cals.filter((c) => !c.ok); CAL.error = bad.length ? bad.map((c) => c.name + ": " + (c.error || "not loaded yet")).join("; ") : ""; }
+  } catch (e) {
+    CAL.error = e.message || "couldn't reach the server"; for (const k of need) CAL.loaded[k] = Date.now() - CAL_STALE_MS + 60000;       // try again in a minute
+  } finally { CAL.pending.delete(id); }
+  if (done) done();
+}
+async function calProbe() {                              // does this server have a calendar? "on", "off" (none added yet), "old" (a server without /calendar) or "error"
+  try {
+    const k = key(today()), res = await fetch(`/calendar?from=${k}&to=${k}`);
+    if (res.status === 401) return CAL.status;
+    if (!res.ok) CAL.status = res.status === 404 ? "old" : "error";
+    else { const j = await res.json().catch(() => null); CAL.status = j && typeof j === "object" ? (j.on ? "on" : "off") : "old"; if (j && j.hours && !CAL.hours) CAL.hours = j.hours; }
+  } catch (e) { CAL.status = "error"; }
+  return CAL.status;
+}
+setInterval(() => { if (!document.hidden && CAL.on && calShow && view === "day") calEnsure(weekKeys(), draw); }, 60000);
+function dayLoad(k, skipId) {                                     // the day's open tasks: time blocks as [start, end] minutes, and the estimate of the tasks with no time
+  const blocks = []; let loose = 0;
+  const add = (t, tb) => { if (t.completedAt || t.id === skipId) return; const e = parseEst(plain(t.name)); if (tb !== undefined && tb < 9999) blocks.push([tb, tb + (e || 30)]); else loose += e; };
+  for (const e of entriesOf(k)) { if (e.kind === "group") for (const t of e.all) add(t); else add(e.n, e.tb); }
+  return { blocks, loose };
+}
+function calDayFree(k) {                                  // minutes of the counted hours that no meeting or time block of yours takes (from now, for today); null when unknown
+  if (!CAL.on || !CAL.loaded[k]) return null;
+  const now = new Date(), today0 = key(now); if (k < today0) return null;
+  const [a, b] = calHours(); let from = a * 60; const to = b * 60;
+  if (k === today0) from = Math.max(from, now.getHours() * 60 + now.getMinutes());
+  const d = CAL.days[k] || { all: [], timed: [] }, load = dayLoad(k), n = d.timed.filter((e) => e.busy).length, left = from > a * 60;      // left: part of today's hours has already passed
+  if (to <= from) return { free: 0, busy: 0, n, from, to, gaps: [], loose: load.loose, over: k === today0 };       // today's hours are over: no free figure
+  if (d.all.some((e) => e.busy)) return { free: 0, busy: to - from, n, from, to, gaps: [], allBusy: true, loose: load.loose, left };
+  const iv = [...d.timed.filter((e) => e.busy).map((e) => [e.s, e.e]), ...load.blocks].map(([s, t]) => [Math.max(s, from), Math.min(t, to)]).filter(([s, t]) => t > s).sort((x, y) => x[0] - y[0]);
+  let used = 0, last = from; const gaps = [];
+  for (const [s, t] of iv) { if (s > last) gaps.push([last, s]); if (t > Math.max(s, last)) { used += t - Math.max(s, last); last = t; } }
+  if (last < to) gaps.push([last, to]);
+  return { free: to - from - used, busy: used, n, from, to, gaps, loose: load.loose, left };
+}
+function gapsFor(k, skipId) {                            // free gaps [start, end] (minutes) in the counted hours: no meeting, no open time block (except skipId's); from now for today
+  const now = new Date(), today0 = key(now); if (!ISO_DAY.test(k) || k < today0) return [];
+  const [a, b] = calHours(); let from = a * 60; const to = b * 60;
+  if (k === today0) from = Math.max(from, now.getHours() * 60 + now.getMinutes());
+  if (to <= from) return [];
+  const d = CAL.on && CAL.loaded[k] ? CAL.days[k] : null;
+  if (d && d.all.some((e) => e.busy)) return [];
+  const iv = [...(d ? d.timed.filter((e) => e.busy).map((e) => [e.s, e.e]) : []), ...dayLoad(k, skipId).blocks].map(([s, t]) => [Math.max(s, from), Math.min(t, to)]).filter(([s, t]) => t > s).sort((x, y) => x[0] - y[0]);
+  const gaps = []; let last = from;
+  for (const [s, t] of iv) { if (s > last) gaps.push([last, s]); last = Math.max(last, t); }
+  if (last < to) gaps.push([last, to]);
+  return gaps.map(([s, t]) => [Math.ceil(s / 5) * 5, t]).filter(([s, t]) => t > s);
+}
+async function placeTask(n, startMin, mins) {            // writes "^time" (and "~length" when it differs from the task's estimate) into the task, with Undo
+  const old = n.name, est = parseEst(plain(old));
+  let name = withMarker(old, TIME_BLOCK_RE, timeBlockToken(Math.floor(startMin / 60), startMin % 60));
+  if (mins !== (est || 30)) name = withMarker(name, EST_RE, estToken(mins));
+  if (name === old) return;
+  try {
+    await call("POST", `/nodes/${n.id}`, { name }); n.name = name; err(""); draw();
+    pushUndo(`Time blocked at ${fmtTime(Math.floor(startMin / 60), startMin % 60)} for ${fmtMins(mins)}`, async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; });
+  } catch (e) { err(e.message); }
+}
+function openPlaceInGap(k, gs, ge) {                      // pick one of the day's tasks that has no time to put at the start of this free gap
+  const start = Math.ceil(gs / 5) * 5, fit = [], long = [];
+  const add = (t) => { if (t.completedAt) return; const m = parseEst(plain(t.name)) || 30; (start + m <= ge ? fit : long).push({ t, m }); };
+  for (const e of entriesOf(k)) { if (e.kind === "group") { for (const t of e.all) if (!parseTimeBlock(plain(t.name))) add(t); } else if (e.tb >= 9999) add(e.n); }
+  openSheet((s) => {
+    head(s, `Place a task at ${calTime(start)}`, `${fmtMins(ge - start)} free, until ${calTime(ge)}`);
+    for (const { t, m } of fit) sbtn(s, `${dropMeta(shown(t.name)) || "(untitled)"} · ${fmtMins(m)}${parseEst(plain(t.name)) ? "" : " (no estimate)"}`, () => { closeSheet(); placeTask(t, start, m); });
+    if (!fit.length) { const e = document.createElement("div"); e.className = "sub"; e.textContent = long.length ? "None of the day's untimed tasks fit this gap." : "No tasks without a time on this day."; s.appendChild(e); }
+    if (long.length) { const e = document.createElement("div"); e.className = "sub"; e.textContent = `${long.length} more ${long.length === 1 ? "is" : "are"} longer than this gap. Use the task's menu, Time block…, to place ${long.length === 1 ? "it" : "them"} anyway.`; s.appendChild(e); }
+    const row = document.createElement("div"); row.className = "row"; const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.onclick = closeSheet; row.appendChild(c); s.appendChild(row);
+  });
+}
+function agendaRows(k, f) {                               // events, timed tasks and free gaps in time order
+  const d = CAL.days[k] || { all: [], timed: [] }, rows = [], busy = d.timed.filter((e) => e.busy);
+  for (const ev of d.timed) rows.push({ kind: "ev", s: ev.s, e: ev.e, ev });
+  for (const e of entriesOf(k)) {
+    if (e.kind === "group" || e.tb >= 9999 || (e.n.completedAt && !showDone)) continue;
+    const dur = parseEst(plain(e.n.name)) || 30;
+    const clash = !e.n.completedAt && busy.some((b) => e.tb < b.e && e.tb + dur > b.s);
+    if (clash) rows.push({ kind: "task", s: e.tb, e: e.tb + dur, n: e.n, done: false, clash });      // only a block that overlaps a meeting; the rest are in the list below
+  }
+  if (f && f.gaps) for (const [s, t] of f.gaps) if (t - s >= 30) rows.push({ kind: "gap", s, e: t });
+  const rank = { gap: 0, ev: 1, task: 2 };
+  return rows.sort((a, b) => a.s - b.s || rank[a.kind] - rank[b.kind]);
+}
+function agendaCard(k) {
+  if (!calShow || !CAL.on || !CAL.loaded[k]) return null;
+  const d = CAL.days[k] || { all: [], timed: [] }, f = calDayFree(k);
+  const meet = d.timed.filter((e) => e.busy).length;
+  if (!meet && !d.all.length && (!f || (f.over && !f.loose))) return null;           // a past day with nothing on it
+  const card = document.createElement("div"); card.className = "agenda" + (calAgendaOpen ? " open" : "");
+  const head = document.createElement("button"); head.type = "button"; head.className = "ahead"; head.setAttribute("aria-expanded", calAgendaOpen ? "true" : "false");
+  const sum = document.createElement("span"); sum.className = "asum";
+  const est = f ? f.loose : 0;
+  const soft = d.timed.length - meet;
+  sum.append("📅 " + (meet ? `${meet} meeting${meet === 1 ? "" : "s"}` : soft ? `${soft} event${soft === 1 ? "" : "s"}, none blocking` : "No meetings"));
+  if (f && f.over && f.loose) { const t = document.createElement("span"); t.textContent = ` · ${fmtMins(f.loose)} unscheduled`; sum.appendChild(t); }
+  if (f && !f.over) { const w = f.left ? "left today" : "free", t = document.createElement("span"); if (est > f.free) t.className = "over"; t.textContent = f.allBusy ? " · Busy all day" : (est ? ` · ${fmtMins(est)} unscheduled · ${fmtMins(f.free)} ${w}` : ` · ${fmtMins(f.free)} ${w}`); sum.appendChild(t); }
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  if (k === key(now)) {
+    const cur = d.timed.find((e) => e.busy && e.s <= nowM && e.e > nowM), nxt = d.timed.find((e) => e.busy && e.s > nowM);
+    const sm = document.createElement("small");
+    if (cur) sm.textContent = `Now: ${cur.title} until ${calTime(cur.e)}`; else if (nxt) sm.textContent = `Next: ${nxt.title} at ${calTime(nxt.s)}`;
+    if (sm.textContent) sum.appendChild(sm);
+  }
+  const car = document.createElement("span"); car.className = "acar"; car.textContent = "›"; car.setAttribute("aria-hidden", "true");
+  head.append(sum, car);
+  head.onclick = () => { calAgendaOpen = !calAgendaOpen; store.set("m.calOpen", calAgendaOpen ? "1" : "0"); draw(); };
+  card.appendChild(head);
+  if (d.all.length) { const box = document.createElement("div"); box.className = "alld"; for (const e of d.all) { const c = document.createElement("span"); c.className = "aev" + (e.busy ? "" : " free"); c.style.setProperty("--evc", e.color); c.textContent = e.title; box.appendChild(c); } card.appendChild(box); }
+  if (calAgendaOpen) {
+    const rows = agendaRows(k, f), box = document.createElement("div"); box.className = "arows";
+    for (const r of rows) {
+      const row = document.createElement("div"), at = document.createElement("span"), body = document.createElement("span");
+      at.className = "at"; body.className = "ab";
+      if (r.kind === "gap") { row.className = "arow gap tap"; row.setAttribute("role", "button"); row.tabIndex = 0; row.onclick = () => openPlaceInGap(k, r.s, r.e); row.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openPlaceInGap(k, r.s, r.e); } }; at.textContent = calTime(r.s); body.textContent = `${fmtMins(r.e - r.s)} free`; body.style.borderLeft = "0"; body.style.paddingLeft = "0"; }
+      else if (r.kind === "ev") { row.className = "arow" + (r.ev.busy ? "" : " free"); body.style.setProperty("--evc", r.ev.color); at.textContent = calTime(r.s); body.textContent = r.ev.title; const sm = document.createElement("small"); sm.textContent = `${fmtMins(r.e - r.s)}${r.ev.loc ? " · " + r.ev.loc : ""}${r.ev.cal ? " · " + r.ev.cal : ""}${r.ev.busy ? "" : " · free"}`; body.appendChild(sm); }
+      else { row.className = "arow task" + (r.done ? " done" : "") + (r.clash ? " clash" : ""); at.textContent = calTime(r.s); body.textContent = dropMeta(shown(r.n.name)) || "(untitled)"; const sm = document.createElement("small"); sm.textContent = fmtMins(r.e - r.s) + (" · ⚠ overlaps a meeting"); body.appendChild(sm); }
+      row.append(at, body); box.appendChild(row);
+    }
+    if (!rows.length) { const e = document.createElement("div"); e.className = "arow gap"; e.textContent = "No meetings to show."; box.appendChild(e); }
+    card.appendChild(box);
+  }
+  if (CAL.error) { const er = document.createElement("div"); er.className = "aerr"; er.textContent = "Calendar problem: " + CAL.error; card.appendChild(er); }
+  return card;
 }
 function drawView() {
   const wk = weekKeys();
@@ -1015,23 +1837,35 @@ function drawView() {
   if (zoom.length) { drawZoom(list); return; }
   if (view === "inbox") { $("dayname").textContent = inbox.name; drawInboxList(list); return; }
   if (view === "notes") { $("dayname").textContent = "Pages"; drawNotesList(list); return; }
+  if (view === "lists") { $("dayname").textContent = "Checklists"; drawListsList(list); return; }
   if (view !== "day") { $("dayname").textContent = view === "late" ? "Past due" : "Upcoming"; drawExtraList(list); return; }
   $("dayname").textContent = keyToDate(sel).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) + (sel === tk ? " · Today" : "");
   { const dn = $("dayname"), kd = sel; dn.textContent += " ›"; dn.classList.add("tap"); dn.setAttribute("role", "button"); dn.setAttribute("tabindex", "0"); dn.setAttribute("aria-label", "Open this day's outline");
     dn.onclick = () => zoomInto({ id: kd, name: dayText(kd) }, { day: kd }); dn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dn.onclick(); } }; }       // tap the heading: the day's whole outline
   $("showDone").checked = showDone;
-  if (!(sel in cache)) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Loading…"; list.appendChild(m); return; }
-  list.appendChild(notesBand(sel));
+  if (calShow) calEnsure(weekKeys(), draw);                 // meetings for the week shown (drawn again when they arrive)
+  if (!(sel in cache)) { const m = document.createElement("div"); m.className = "empty"; m.textContent = usingCache ? "No saved copy of this day." : "Loading…"; list.appendChild(m); paintOffNote(); return; }
+  const notes = notesBand(sel); if (notes) list.appendChild(notes);
+  { const ag = agendaCard(sel); if (ag) list.appendChild(ag); }
   const ents = entriesOf(sel).filter((e) => e.kind !== "task" || showDone || !e.n.completedAt);
-  if (!ents.length) { const m = document.createElement("div"); m.className = "empty"; m.textContent = (cache[sel] || []).length || openCount(sel) ? "All done 🎉" : "Nothing yet"; list.appendChild(m); }
-  for (const e of ents) {
+  const pins = ents.filter((e) => entryBand(e) === 0), rest = ents.filter((e) => entryBand(e) !== 0);
+  const appendEnt = (e) => {
     const el = e.kind === "group" ? groupEl(e) : cardEl(e.n, e.kind === "nested" ? e.b : null);
     if (entryFree(e)) el.dataset.reorder = "1";
     else if (e.tb < 9999 && e.kind !== "nested") el.dataset.lock = "time";
     else el.dataset.lock = e.kind === "nested" ? "nest" : "prio";
     list.appendChild(el);
+  };
+  for (const e of pins) appendEnt(e);
+  const band = checklistBand(sel); if (band) list.appendChild(band);
+  if (!ents.length) {
+    const m = document.createElement("div"); m.className = "empty";
+    m.textContent = (cache[sel] || []).length || openCount(sel) ? "All done 🎉" : band ? "" : "Nothing yet";
+    if (m.textContent) list.appendChild(m);
   }
+  for (const e of rest) appendEnt(e);
   list.scrollTop = keep;
+  paintOffNote();
 }
 // open tasks (top level and under bullets) of the given days, oldest first, with where each one sits
 function openIn(keys) {
@@ -1044,34 +1878,49 @@ function openIn(keys) {
 }
 function drawExtras() {
   const box = $("extras"); box.textContent = "";
-  const mk = (v, label, items) => {
+  const row1 = document.createElement("div"); row1.className = "erow";
+  const row2 = document.createElement("div"); row2.className = "erow";
+  const mk = (parent, v, label, items) => {
     const b = document.createElement("button"); b.type = "button"; b.className = (view === v ? "on" : "") + (v === "late" && items.length ? " hot" : "");
     const c = document.createElement("b"); c.textContent = extrasReady ? String(items.length) : "…";
     b.append(label + " ", c);
     b.onclick = () => { view = view === v ? "day" : v; draw(); };
-    box.appendChild(b);
+    parent.appendChild(b);
   };
   if (view === "late" && !showLate) view = "day";
   if (view === "soon" && !showSoon) view = "day";
   if (view === "inbox" && !inbox) view = "day";
   if (view === "notes" && !notesLoc) view = "day";
-  box.style.display = showLate || showSoon || inbox || notesLoc ? "" : "none";
-  if (showLate) mk("late", "Past due", openIn(lateKeys()));
-  if (showSoon) mk("soon", "Upcoming", openIn(soonKeys()));
+  if (view === "lists" && !listsLoc) view = "day";
+  if (showLate) mk(row1, "late", "Past due", openIn(lateKeys()));
+  if (showSoon) mk(row1, "soon", "Upcoming", openIn(soonKeys()));
   if (inbox) {
     const b = document.createElement("button"); b.type = "button"; b.className = view === "inbox" ? "on" : "";
     const c = document.createElement("b"); c.textContent = inbox.id in allOf ? String(inboxCount()) : "…";
     b.append("📥 " + (inbox.name.length > 12 ? inbox.name.slice(0, 11) + "… " : inbox.name + " "), c);
     b.onclick = () => { view = view === "inbox" ? "day" : "inbox"; draw(); if (view === "inbox") loadInbox().then(draw).catch((e) => err(e.message)); };
-    box.appendChild(b);
+    row1.appendChild(b);
   }
   if (notesLoc) {
     const b = document.createElement("button"); b.type = "button"; b.className = view === "notes" ? "on" : "";
     if (wf.notes) { const c = document.createElement("b"); c.textContent = notesLoaded ? String(Object.keys(notesCache).length) : "…"; b.append("📝 Pages ", c); }
     else { b.textContent = "📝 Pages · off"; b.style.opacity = ".5"; b.title = wfHint; }
     b.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } view = view === "notes" ? "day" : "notes"; draw(); if (view === "notes") loadNotes().catch((e) => err(e.message)); };
-    box.appendChild(b);
+    row2.appendChild(b);
   }
+  if (listsLoc) {
+    const b = document.createElement("button"); b.type = "button"; b.className = view === "lists" ? "on" : "";
+    if (wf.notes) {
+      const c = document.createElement("b");
+      c.textContent = listsLoaded ? String(listsCache.filter((x) => { const p = clProg[x.id]; return p && p.done < p.total; }).length) : "…";
+      b.append("☑ Checklists ", c);
+    } else { b.textContent = "☑ Checklists · off"; b.style.opacity = ".5"; b.title = wfHint; }
+    b.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } view = view === "lists" ? "day" : "lists"; draw(); if (view === "lists") loadLists().catch((e) => err(e.message)); };
+    row2.appendChild(b);
+  }
+  if (row1.children.length) box.appendChild(row1);
+  if (row2.children.length) box.appendChild(row2);
+  box.style.display = box.children.length ? "" : "none";
 }
 // Everything in the Inbox, in outline order: tasks, groups (a bullet or heading holding tasks) and plain lines (bullets, headings, numbered)
 function inboxEntries() {
@@ -1677,7 +2526,7 @@ async function zoomInto(n, meta) {
 function zoomTo(depth) {
   const root = zoom[0], leaving = depth === 0;
   zoom = zoom.slice(0, depth); closeSheet(); err(""); draw();
-  if (leaving) { if (root && root.day) reloadDays([root.day]); else loadWeek(true); }
+  if (leaving) { if (root && root.day) reloadDays([root.day]); else loadWeek(true); if (listsLoc) loadLists().catch(() => {}); }
   else loadZoom().then(draw);
 }
 const zoomParent = () => (zoom.length > 1 ? zoom[zoom.length - 2].id : zoom[0].up);
@@ -1691,6 +2540,8 @@ function drawZoom(list) {
   const dayRoot = zoom[0].id === zoom[0].day;                      // opened from the day heading: the day is the first crumb, so it is not shown twice
   if (!dayRoot) crumb(zoom[0].from, 0, false);
   zoom.forEach((z, i) => { if (!(dayRoot && i === 0)) { const sep = document.createElement("span"); sep.textContent = "›"; bar.appendChild(sep); } const nm = dropMeta(shown(z.name)) || "(untitled)"; crumb(nm.length > 18 ? nm.slice(0, 17) + "…" : nm, i + 1, i === zoom.length - 1); });
+  const lib = libraryList(top.id);
+  if (lib) { const dayBtn = document.createElement("button"); dayBtn.type = "button"; const on = listDay(lib); dayBtn.textContent = on ? "On " + dayText(on) : "Show on a day"; dayBtn.onclick = () => openListDay(lib); bar.appendChild(dayBtn); }
   list.appendChild(bar);
   const kids = zkids[top.id];
   if (!kids) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Loading…"; list.appendChild(m); return; }
@@ -2078,6 +2929,13 @@ function openTimeBlock(n) {
     const g = document.createElement("button"); g.type = "button"; g.className = "go"; g.textContent = "Save"; g.onclick = () => save(false);
     row.append(c, g); s.appendChild(row);
     if (cur) sbtn(s, "Remove time block", () => save(true), "danger");
+    if (w && w.day && ISO_DAY.test(w.day) && w.day >= tk) {         // one-tap suggestions: the starts of the free gaps this task fits in
+      const fits = gapsFor(w.day, n.id).filter(([gs, ge]) => ge - gs >= def), box = document.createElement("div"), cap = document.createElement("div"); cap.className = "sub"; cap.style.marginTop = "10px";
+      cap.textContent = fits.length ? `Suggested starts (a ${fmtMins(def)} block${est ? "" : ", no estimate"}):` : `No free gap of ${fmtMins(def)} in your hours that day.`;
+      box.className = "tbchips";
+      fits.slice(0, 4).forEach(([gs], i) => { const b = document.createElement("button"); b.type = "button"; if (i === 0) b.className = "first"; b.textContent = fmtTime(Math.floor(gs / 60), gs % 60) + (i === 0 ? " · next free" : ""); b.onclick = () => { ti.value = `${pad(Math.floor(gs / 60))}:${pad(gs % 60)}`; save(false); }; box.appendChild(b); });
+      s.insertBefore(cap, where.nextSibling); if (fits.length) s.insertBefore(box, cap.nextSibling);
+    }
   });
 }
 
@@ -2140,7 +2998,7 @@ function openDelete(n) {
     head(s, isTask ? "Delete this task?" : "Delete this?", shown(n.name) + (isTask ? "" : " (anything indented under it is deleted too)"));
     sbtn(s, "Delete", async () => {
       closeSheet();
-      try { await call("DELETE", `/nodes/${n.id}`); removeNode(n.id); err(""); draw(); toast("Deleted"); }
+      try { await call("DELETE", `/nodes/${n.id}`); removeNode(n.id); listsCache = listsCache.filter((x) => x.id !== n.id); err(""); draw(); toast("Deleted"); }
       catch (e) { err(e.message); }
     }, "danger");
     sbtn(s, "Cancel", closeSheet, "cancel");
@@ -2162,7 +3020,7 @@ function openSettings() {
       const r = document.createElement("label"); r.className = "srow";
       const t = document.createElement("span"); t.textContent = title;
       if (sub) { const m = document.createElement("small"); m.textContent = sub; t.appendChild(m); }
-      r.append(t, control); s.appendChild(r);
+      r.append(t, control); s.appendChild(r); return r;
     };
     const check = (val, fn) => { const c = document.createElement("input"); c.type = "checkbox"; c.checked = val; c.onchange = () => fn(c.checked); return c; };
     const pick = (opts, val, fn) => { const c = document.createElement("select"); for (const [v, l] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = l; c.appendChild(o); } c.value = val; c.onchange = () => fn(c.value); return c; };
@@ -2181,6 +3039,46 @@ function openSettings() {
     const am = document.createElement("small"); am.textContent = "Untimed !p1–!p4 first, then the clock. A task with a time stays in the clock.";
     at.appendChild(am); ar.append(at, aboveBox); s.appendChild(ar);
     row("Hide estimates", "Leave the ⏱ chip off tasks (a time block still shows its length)", check(hideEst, (v) => { hideEst = v; store.set("m.hideEst", v ? "1" : "0"); draw(); }));
+    const calBox = check(calShow, (v) => { calShow = v; store.set("m.cal", v ? "1" : "0"); draw(); });
+    const calRow = row("Show calendar agenda", "Checking the calendar…", calBox), calSub = calRow.querySelector("small");
+    let calHrsRow = null;
+    { const [ca, cb] = calHours(), hrs = (from, to) => { const o = []; for (let h = from; h <= to; h++) o.push([String(h), calTime(h * 60) + (h === 24 ? " (midnight)" : "")]); return o; };
+      const wrap = document.createElement("span"); wrap.style.cssText = "display:flex;align-items:center;gap:6px;flex:none";
+      const put = async () => {
+        if (+b2.value <= +a2.value) { toast("The end must be after the start."); return; }
+        CAL.hours = { from: +a2.value, to: +b2.value }; store.set("m.calFrom", a2.value); store.set("m.calTo", b2.value); draw();
+        try { const r = await fetch("/calendar/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hours: CAL.hours }) }); if (!r.ok) throw new Error(); } catch (e) { toast("Kept on this phone only; the server didn't take it."); }
+      };
+      const a2 = pick(hrs(0, 23), String(ca), put), b2 = pick(hrs(1, 24), String(cb), put);
+      wrap.append(a2, " to ", b2);
+      calHrsRow = row("Free time counts", "Only this part of the day counts as free. Shared with the desktop board.", wrap); }
+    const calApply = () => {                                // the calendar is set up on the desktop board; until it is (and the server is 1.6.0), these two rows are switched off
+      if (!calRow.isConnected) return;
+      const st = CAL.status, off = st === "off" || st === "old";
+      calBox.disabled = off; calBox.checked = off ? false : calShow;
+      for (const el of calHrsRow.querySelectorAll("select")) el.disabled = off;
+      calRow.style.opacity = calHrsRow.style.opacity = off ? ".55" : "";
+      calSub.textContent = st === "off" ? "No calendar yet. Add one on the desktop board: Settings, Calendar. Then it shows here."
+        : st === "old" ? "This server needs board 1.6.0 (replace server.js and restart it) before it can show a calendar."
+        : st === "error" ? "Couldn't check the calendar just now. Meetings and free time from the calendar added on the desktop board. Read-only."
+        : st === "on" ? "Meetings and free time from the calendar added on the desktop board. Read-only. This phone only." : "Checking the calendar…";
+    };
+    calApply(); calProbe().then(calApply);
+    const ofr = document.createElement("label"); ofr.className = "srow";
+    const oft = document.createElement("span"); oft.innerHTML = "Make changes offline<small></small>";
+    oft.querySelector("small").textContent = "Check, edit, add, move, and reorder in the saved four weeks. They stay on this phone until they are sent.";
+    const ofc = document.createElement("input"); ofc.type = "checkbox"; ofc.checked = offlineOn;
+    ofc.onchange = async () => {
+      if (!ofc.checked && offQueue.length) {
+        ofc.disabled = true;
+        const ok = await flushQueue({ ask: true });
+        ofc.disabled = false;
+        if (!ok) { ofc.checked = true; return; }
+      }
+      offlineOn = ofc.checked;
+      store.set("m.offline", offlineOn ? "1" : "0");
+    };
+    ofr.append(oft, ofc); s.appendChild(ofr);
     // Inbox: a WorkFlowy node (an Inbox or quick-capture bullet) whose open tasks you can see and sort into days
     const ir = document.createElement("div"); ir.className = "srow"; ir.style.flexWrap = "wrap";
     const it = document.createElement("span"); it.innerHTML = "Inbox<small></small>"; ir.appendChild(it);
@@ -2251,6 +3149,40 @@ function openSettings() {
       nr.append(nli, nab);
     }
     nr.appendChild(nmsg); s.appendChild(nr);
+    const lr = document.createElement("div"); lr.className = "srow"; lr.style.flexWrap = "wrap";
+    const lt = document.createElement("span"); lt.innerHTML = "Checklists location<small></small>"; lr.appendChild(lt);
+    const lmsg = document.createElement("div"); lmsg.className = "sub"; lmsg.style.flexBasis = "100%"; lmsg.style.margin = "0";
+    if (listsLoc) {
+      lt.querySelector("small").textContent = listsLoc.name;
+      lmsg.textContent = "Id: " + listsLoc.id.slice(-12) + " (checklists are stored as children of this node)";
+      const lcp = document.createElement("button"); lcp.type = "button"; lcp.textContent = "Copy id"; lcp.className = "sbtn"; lcp.style.cssText = "width:auto;border:1px solid var(--border);border-radius:8px;padding:8px 12px;";
+      lcp.onclick = async () => { try { await navigator.clipboard.writeText(listsLoc.id); toast("Full id copied"); } catch (e) { lmsg.textContent = "Full id: " + listsLoc.id; } };
+      lr.appendChild(lcp);
+      const lrm = document.createElement("button"); lrm.type = "button"; lrm.textContent = "Remove"; lrm.className = "sbtn danger"; lrm.style.cssText = "width:auto;border:1px solid var(--border);border-radius:8px;padding:8px 12px;";
+      lrm.onclick = () => { listsLoc = null; listsLocGone = true; listsCache = []; listsLoaded = false; store.set("m.listsLoc", "null"); if (view === "lists") view = "day"; closeSheet(); draw(); toast("Checklists location removed"); };
+      lr.appendChild(lrm);
+    } else {
+      lt.querySelector("small").textContent = "Paste a node's link from WorkFlowy";
+      const lli = document.createElement("input"); lli.type = "text"; lli.value = WF_LINK; for (const ev of ["focus", "click", "touchend"]) lli.addEventListener(ev, () => setTimeout(() => { if (lli.value === WF_LINK) try { lli.setSelectionRange(lli.value.length, lli.value.length); } catch (e) { /* not supported */ } }, 0)); lli.placeholder = "Paste a WorkFlowy node link here"; lli.style.cssText = "flex-basis:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);";
+      lli.setAttribute("autocapitalize", "off"); lli.setAttribute("autocorrect", "off");
+      const lab = document.createElement("button"); lab.type = "button"; lab.textContent = "Set location"; lab.className = "sbtn"; lab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
+      lab.onclick = async () => {
+        const id0 = parseNodeLink(lli.value);
+        if (!id0) { lmsg.textContent = "Paste the node's link (it ends in 12 letters and numbers) or its id."; return; }
+        lab.disabled = true; lmsg.textContent = id0.length === 12 ? "Looking the node up…" : "Checking…";
+        try {
+          let id = id0, found = "";
+          if (id0.length === 12) { const r = await getJson("/resolve?short=" + id0); id = r.id; found = r.name || ""; }
+          const data = await call("GET", `/nodes?parent_id=${id}`);
+          if (data === null) throw new Error("WorkFlowy doesn't know that id.");
+          if (!found) { try { const one = await call("GET", `/nodes/${id}`); const nd = one && (one.node || one); found = (nd && nd.name) || ""; } catch (e) { /* falls back to Checklists */ } }
+          listsLoc = { id, name: shown(found).replace(/\s+/g, " ").trim().slice(0, 30) || "Checklists" }; store.set("m.listsLoc", JSON.stringify(listsLoc));
+          closeSheet(); draw(); loadLists().catch(() => {}); toast("Checklists location set");
+        } catch (e) { lmsg.textContent = e.message; lab.disabled = false; }
+      };
+      lr.append(lli, lab);
+    }
+    lr.appendChild(lmsg); s.appendChild(lr);
     row("Week length", "Days across the top", pick([["7", "7 days (Mon–Sun)"], ["7s", "7 days (Sun–Sat)"], ["5", "5 days (Mon–Fri)"]], weekType, (v) => {
       weekType = v; span = v === "5" ? 5 : 7; store.set("m.span", v);
       weekStart = startOf(keyToDate(sel)); draw(); loadWeek();
@@ -2258,29 +3190,37 @@ function openSettings() {
     // Share settings across devices: this switch stays on each device; the choices above are what get shared
     const sr = document.createElement("label"); sr.className = "srow";
     const st = document.createElement("span"); st.innerHTML = "Share settings across my devices<small></small>";
-    st.querySelector("small").textContent = "Week length, Past due, Upcoming, completed tasks, tasks under bullets and Inbox. Collapsed groups stay on each device.";
+    st.querySelector("small").textContent = "Week length, Past due, Upcoming, completed tasks, tasks under bullets, Inbox, Pages and Checklists. Collapsed groups stay on each device. The server remembers this switch, so a home screen update loads these choices again.";
     const sc = document.createElement("input"); sc.type = "checkbox"; sc.checked = sync;
     sr.append(st, sc); s.appendChild(sr);
     const sm = document.createElement("div"); sm.className = "sub"; sm.style.margin = "0 0 8px"; s.appendChild(sm);
     sr.hidden = true; sm.hidden = true;                      // shown only when the server allows sharing (MOBILE_SYNC is not off)
     fetchShared().then((j) => { if (j && j.enabled) { sr.hidden = false; sm.hidden = false; } });
     sc.onchange = async () => {
-      if (!sc.checked) { sync = false; store.set("m.sync", "0"); head2(); return; }
+      if (!sc.checked) {
+        sync = false; store.set("m.sync", "0"); head2();
+        rememberFollow(false).catch(() => toast("Sharing is off on this phone. The server could not save that, so a later update may turn it back on."));
+        return;
+      }
       sm.textContent = "Checking the server…";
       const j = await fetchShared();
       if (!j) { sc.checked = false; sm.textContent = "Couldn't reach the server."; return; }
       if (!j.enabled) { sc.checked = false; sm.textContent = "Sharing is turned off on this server (MOBILE_SYNC=off)."; return; }
       const turnOn = async (useServer) => {
         sync = true; store.set("m.sync", "1");
-        if (useServer) { applyShared(j.settings); syncAt = j.updated || ""; store.set("m.syncAt", syncAt); draw(); loadWeek(true); openSettings(); }
+        if (useServer) {
+          applyShared(j.settings); syncAt = j.updated || ""; store.set("m.syncAt", syncAt);
+          try { await rememberFollow(true); } catch (e) { toast("These settings are on this phone. The server could not remember the switch."); }
+          draw(); loadWeek(true); openSettings();
+        }
         else { await pushShared(true); if (fromSheet) openSettings(); else { sm.textContent = "On. This device's settings are now shared."; head2(); } }
       };
       let fromSheet = false;
       if (j.settings) {
         openSheet((p) => {
-          head(p, "Shared settings found", "Another device already saved settings on the server.");
-          sbtn(p, "Use the shared settings on this device", () => turnOn(true));
-          sbtn(p, "Replace them with this device's settings", () => { fromSheet = true; turnOn(false); });
+          head(p, "This phone has different settings", "Settings are already saved for sharing.");
+          sbtn(p, "Use the saved settings", () => turnOn(true));
+          sbtn(p, "Overwrite the saved settings with this phone", () => { fromSheet = true; turnOn(false); });
           sbtn(p, "Cancel", () => { openSettings(); }, "cancel");
         });
       } else turnOn(false);
@@ -2321,6 +3261,7 @@ function openMainMenu() {
     const serverV = (document.querySelector('meta[name="server-version"]') || {}).content || "";
     head(s, "Week Board", "Phone view · v" + pageV + (serverV && serverV !== pageV ? " · server " + serverV : ""));
     if (view === "day" || view === "inbox") sbtn(s, "＋ Add group…", openAddGroup);
+    if (view === "day" && !zoom.length) sbtn(s, "📝 All-day note", () => { if (!wf.notes) { closeSheet(); toast(wfHint + "."); return; } openNote(sel, null); });
     sbtn(s, "🔍 Search…", () => openSearch(""));
     sbtn(s, "⚙ Settings", openSettings);
     sbtn(s, pass === null ? "🔓 Unlock encryption…" : "🔒 Lock encryption", pass === null ? openUnlock : () => { closeSheet(); lockCrypto("Locked"); });
@@ -2328,8 +3269,11 @@ function openMainMenu() {
     for (const add of window.wbMenu || []) { try { add(s); } catch (e) { console.error("Add-on menu item failed:", e); } }     // add-ons put their own items here (window.wbMenu)
     sbtn(s, "🖥 Open the desktop page", () => { store.set("m.desktop", "1"); location.href = "/?desktop=1"; });
     if (REMOTE) sbtn(s, "Sign out", async () => {                           // local mode has no sign-in, so nothing to sign out of
+      if (offQueue.length && !await flushQueue({ ask: true })) return;       // waiting changes stay on this phone until they are sent
+      try { await fetch("/m/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ follow: false }) }); } catch (e) { /* a shared phone should not pick the choices back up */ }
       try { await fetch("/logout", { method: "POST" }); } catch (e) { /* leave anyway */ }
       try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* blocked: nothing to clear */ }      // shared phone: leave no Inbox, settings or names behind, as the desktop page does
+      try { await idbDeleteDb(); } catch (e) { /* the saved weeks go with the rest */ }
       location.href = "/login";
     });
     sbtn(s, "Close", closeSheet, "cancel");
@@ -2413,7 +3357,7 @@ $("addbar").onsubmit = async (e) => {
 $("prevW").onclick = () => { zoom = []; view = "day"; weekStart = addDays(weekStart, -7); sel = key(weekStart); draw(); loadWeek(); };
 $("nextW").onclick = () => { zoom = []; view = "day"; weekStart = addDays(weekStart, 7); sel = key(weekStart); draw(); loadWeek(); };
 $("today").onclick = () => { zoom = []; view = "day"; weekStart = startOf(today()); sel = key(today()); draw(); loadWeek(); };
-$("reload").onclick = () => { loadWeek(true); };
+$("reload").onclick = () => { loadWeek(true); if (calShow) { CAL.offUntil = 0; calEnsure(weekKeys(), draw, true); } };
 $("menu").onclick = openMainMenu;
 $("showDone").onchange = (e) => { showDone = e.target.checked; store.set("m.showDone", showDone ? "1" : "0"); draw(); };
 document.addEventListener("visibilitychange", async () => {
@@ -2512,11 +3456,8 @@ async function commitReorder(dayKey, ids, id, name) {
   const oldApi = (allOf[dayKey] || []).findIndex((n) => n.id === id);
   try {
     await call("POST", `/nodes/${id}/move`, { parent_id: dayKey, position: wfPos });
-    sortCache[dayKey] = ids.slice();
-    try {
-      const r = await fetch("/sort-order", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parent: dayKey, order: ids }) });
-      if (!r.ok) throw new Error(String(r.status));
-    } catch (e) { err("Moved the task, but the column order was not saved (" + e.message + ")."); }
+    try { await saveSortOrder(dayKey, ids.slice()); }
+    catch (e) { err(e.message || "Moved the task, but the column order was not saved."); }
     await reloadDays([dayKey]);
     pushUndo(`Reordered “${name}” to position ${shown + 1}`, async () => {
       await call("POST", `/nodes/${id}/move`, { parent_id: dayKey, position: oldApi < 0 ? 0 : oldApi });
@@ -2581,12 +3522,15 @@ $("list").addEventListener("touchend", (e) => {
 }, { passive: true });
 
 draw();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/m-sw.js").catch(() => {});
+window.addEventListener("online", () => { if (offQueue.length) flushQueue(); else if (usingCache) { usingCache = false; loadWeek(true); } });
 fetch("/features").then((r) => r.json()).then((j) => {
   if (typeof j.tb === "boolean") wf.tb = j.tb;                                  // read when a task's menu opens, so no redraw needed
   if (typeof j.notes === "boolean" && j.notes !== wf.notes) { wf.notes = j.notes; if (!wf.notes && view === "notes") view = "day"; draw(); }
 }).catch(() => {});
-// when settings are shared, take the server's copy first (waiting at most a moment) so the first load already uses it
-(sync ? Promise.race([pullShared(), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}) : Promise.resolve()).then(() => { draw(); loadWeek(); });
+// Take the server's copy first (waiting at most a moment) when this phone is sharing, or when its switch was lost and the server still says to follow.
+const offReady = offlineLoad().catch(() => {});
+Promise.all([offReady, store.get("m.sync", "") === "0" ? Promise.resolve() : Promise.race([resumeShared(), new Promise((r) => setTimeout(r, 2500))]).catch(() => {})]).then(() => { paintOffNote(); draw(); loadWeek(); });
 </script>
 <!--@addons:script-->
 </body>
