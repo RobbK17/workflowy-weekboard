@@ -277,7 +277,7 @@ const AI_UI = {
       await openItem(id);
     }
     if (viewItem !== id) { searchModal.hidden = true; showError(""); throw new Error("couldn't open that item. Check the id: ids must be copied exactly from a tool result, or search for the item by its text and use that id."); }
-    return `Opened “${aiName((itemNodes[0] && itemNodes[0].name) || "").slice(0, 80) || "(untitled)"}” in the item editor.`;
+    return `Opened "${aiName((itemNodes[0] && itemNodes[0].name) || "").slice(0, 80) || "(untitled)"}" in the item editor.`;
   },
   plan_day(a) {
     const act = String(a.action || "");
@@ -287,6 +287,27 @@ const AI_UI = {
     if (a.date) { const d = aiWhen(a.date); if (!d) throw new Error("date must be YYYY-MM-DD"); day = key(d); }
     if (planMode) { goPlanDay(day || key(todayDate())); } else setPlanMode(true, day);
     return `Plan day is open for ${planDay}.`;
+  },
+  peek_section(a) {
+    const s = String(a.section || "");
+    const pref = { past_due: "showLate", upcoming: "showSoon" }[s];
+    if (!pref) throw new Error("section must be past_due or upcoming");
+    const optId = s === "past_due" ? "optLate" : "optSoon";
+    if (document.getElementById(optId).checked) return `${s === "past_due" ? "Past due" : "Upcoming"} is already pinned (setting is on).`;
+    if (peek[pref]) return `${s === "past_due" ? "Past due" : "Upcoming"} is already peeked.`;
+    setPeek(pref, true, true);
+    return `${s === "past_due" ? "Past due" : "Upcoming"} is now peeked (temporary). Use pin_section to keep it.`;
+  },
+  pin_section(a) {
+    const s = String(a.section || "");
+    const pref = { past_due: "showLate", upcoming: "showSoon" }[s];
+    if (!pref) throw new Error("section must be past_due or upcoming");
+    const optId = s === "past_due" ? "optLate" : "optSoon";
+    const el = document.getElementById(optId);
+    if (el.checked) return `${s === "past_due" ? "Past due" : "Upcoming"} is already pinned.`;
+    peek[pref] = false; peekReexpand = false;
+    el.checked = true; el.onchange();
+    return `${s === "past_due" ? "Past due" : "Upcoming"} is now pinned (setting turned on).`;
   },
 };
 async function aiRunUi(ui, onlyResults) {

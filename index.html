@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.5.9.2">
+<meta name="version" content="1.6.0">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -915,8 +915,45 @@
   #tbDate { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
   .tbArea { display: flex; flex-direction: column; }
   .tbTask.cont { flex: 1; border-radius: 6px 6px 0 0; margin-bottom: -5px; }   /* the negative margins let the block run through the slot gaps, so a 1h task reads as one block */
-  .tbCont { flex: 1; min-height: 32px; background: color-mix(in srgb, var(--accent) 55%, var(--card)); margin: -4px 0 -5px; cursor: grab; }
+  .tbCont { flex: 1; min-height: 32px; background: var(--accent); margin: -4px 0 -5px; cursor: grab; }   /* the same colour as the title bar, so a long block reads as one */
   .tbCont.last { border-radius: 0 0 6px 6px; margin-bottom: 2px; }
+
+  /* Calendar overlay (read-only busy time from an iCal feed) */
+  .calband { margin: 5px 0 3px; display: flex; flex-direction: column; gap: 2px; }
+  .calev { display: block; font-size: 12px; line-height: 1.3; padding: 2px 6px; border-left: 3px solid var(--evc, #4285f4); background: color-mix(in srgb, var(--evc, #4285f4) 16%, transparent); border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .calev.free { opacity: .6; border-left-style: dashed; }
+  .calband .calmore { background: none; border: 0; color: inherit; opacity: .65; font-size: 11.5px; text-decoration: underline; cursor: pointer; padding: 1px 0; text-align: left; }
+  .calfree { font-size: 12px; line-height: 1.3; color: var(--muted); margin: 0 0 3px; }
+  .calfree.over { color: #e5484d; font-weight: 600; }
+  #tbCalBar { flex: none; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  #tbCalBar[hidden] { display: none; }
+  #tbCalBar .tbCalTop { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+  #tbCalBar .tbCalTop .calev { color: var(--text); max-width: 100%; }
+  #tbCalBar .tbCalLine { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  #tbCalBar .tbWarn { color: #e5484d; font-weight: 600; margin-top: 3px; }
+  #tbCalBar .tbCalErr { color: #e5484d; margin-top: 3px; }
+  #tbCalBar .tbCalRef { margin-left: auto; border: none; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 4px; }
+  #tbCalBar .tbCalRef:hover { color: var(--text); }
+  .tbCalCol { flex: none; display: flex; gap: 2px; margin-left: 4px; align-self: stretch; }
+  .tbLane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tbEv { flex: 1; min-height: 32px; box-sizing: border-box; background: color-mix(in srgb, var(--evc, #4285f4) 24%, var(--card)); border-left: 3px solid var(--evc, #4285f4); color: var(--text); font-size: 10.5px; line-height: 1.2; padding: 2px 4px; overflow: hidden; margin: -4px 0 -5px; cursor: default; }
+  .tbEv.s { margin-top: 0; border-radius: 4px 4px 0 0; }
+  .tbEv.e { margin-bottom: 2px; border-radius: 0 0 4px 4px; }
+  .tbEv.s.e { border-radius: 4px; }
+  .tbEv.free { opacity: .55; border-left-style: dashed; }
+  .tbEv .evt { display: block; overflow: hidden; max-height: 3.6em; overflow-wrap: break-word; }
+  .tbTask.tbClash, .tbCont.tbClash { outline: 2px solid #e5484d; outline-offset: -2px; }
+  /* a long block is drawn in pieces; outline only its outer edge so no red line cuts through it */
+  .tbTask.cont.tbClash { outline: none; box-shadow: inset 2px 0 #e5484d, inset -2px 0 #e5484d, inset 0 2px #e5484d; }
+  .tbCont.tbClash { outline: none; box-shadow: inset 2px 0 #e5484d, inset -2px 0 #e5484d; }
+  .tbCont.tbClash.last { box-shadow: inset 2px 0 #e5484d, inset -2px 0 #e5484d, inset 0 -2px #e5484d; }
+  .calrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; margin: 4px 0; border: 1px solid var(--border); border-radius: 8px; max-width: 520px; }
+  .calrow input[type=color] { width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
+  .calrow input[type=text] { flex: 1; min-width: 120px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
+  .calrow .calstat { flex: 1 0 100%; font-size: 12px; color: var(--muted); }
+  .calrow .calstat.bad { color: #e5484d; }
+  #calMsg { font-size: 12px; margin-top: 6px; color: var(--muted); }
+  #calMsg.bad { color: #e5484d; }
   #tbTpl { position: absolute; left: 0; right: 0; bottom: 0; top: 0; z-index: 4; background: var(--card); display: flex; flex-direction: column; }
   #tbTpl[hidden] { display: none; }
   #tbTpl .tpHead { padding: 10px 12px 0; flex-shrink: 0; }
@@ -1095,7 +1132,7 @@
     <button id="kbBtn" aria-pressed="false" title="Your chosen nodes as side-by-side panes (B)" style="display:inline-flex;align-items:center;gap:6px"><svg class="pic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l4.5 2v12L3 18zM7.5 8l4.5-2v12l-4.5 2zM12 6l4.5 2v12L12 18zM16.5 8L21 6v12l-4.5 2z"/></svg> Panes</button>
   </div>
   <div class="footright">
-    <div class="ver" id="ver"><span id="verText">Workflowy Week Board v1.5.9.2</span></div>
+    <div class="ver" id="ver"><span id="verText">Workflowy Week Board v1.6.0</span></div>
   </div>
 </footer>
 
@@ -1111,6 +1148,7 @@
         <button type="button" role="tab" data-sec="kanban">Panes</button>
         <button type="button" role="tab" data-sec="remind">Reminders</button>
         <button type="button" role="tab" data-sec="write">Features</button>
+        <button type="button" role="tab" data-sec="cal">Calendar</button>
         <!--@addons:tab-->
       </nav>
       <div class="set-pane setpane" data-sec="board">
@@ -1166,7 +1204,7 @@
         </div>
         <div id="notesMsg" role="status"></div>
       </div>
-      <label><input type="checkbox" id="optShare"><span>Share these settings between browsers<small id="shareNote">Your layout and options are kept on the server, so every browser you turn this on in shows the same ones.</small></span></label>
+      <label><input type="checkbox" id="optShare"><span>Share these settings between browsers<small id="shareNote">Your layout and options are kept on the server, so every browser you turn this on in shows the same ones. The server remembers this switch, so a browser that lost its saved data loads them again.</small></span></label>
       </div>
       <div class="set-pane setpane" data-sec="write" hidden>
       <div class="srcs"><div class="sh">Choose which features are available<small>Some features write into your WorkFlowy: a time like <b>^9am</b> or an estimate like <b>~30m</b> in a task, template blocks and repeat copies as new tasks, and notes lines. Switch a feature off if you don't want that written. Its buttons stay on screen but greyed out. Anything already in WorkFlowy stays as it is. Saved on the server, so every browser and the phone page follow it.</small></div></div>
@@ -1194,6 +1232,22 @@
       <div class="setrow" id="wfRepNote" hidden><span><small>The server was started with RECURRING=0, so repeating stays off whatever this switch says.</small></span></div>
       <label><input type="checkbox" id="wf_notes"><span>Notes<small>Creates the notes line and new note lines under a day (all-day notes, Daily notes, and Pages on the phone)</small></span></label>
       <label><input type="checkbox" id="wf_mark"><span>Priority, estimate and reminder items<small>Writes <b>!p1</b>, <b>~30m</b> and <b>@2:30pm</b> into a task from the menus. You can still type them yourself.</small></span></label>
+      </div>
+      <div class="set-pane setpane" data-sec="cal" hidden>
+      <div class="srcs"><div class="sh">Calendar (read-only)<small>Show a Google Calendar, or any iCal feed, as busy time. Meetings appear beside your time blocks, all-day events sit at the top of a day, and each day can show how much free time is left for its estimates. Nothing is written back to the calendar, and events are never copied into WorkFlowy. In Google Calendar: Settings, pick the calendar, Integrate calendar, then copy <b>Secret address in iCal format</b>. Treat that address like a password: anyone who has it can read the calendar. It is kept on the server and is never sent to the browser.</small></div></div>
+      <div id="calList"></div>
+      <div class="srcadd" id="calAdd">
+        <label for="calName">Name</label>
+        <input id="calName" type="text" placeholder="e.g. Work" maxlength="40" autocomplete="off" spellcheck="false">
+        <label for="calUrl">Secret iCal address</label>
+        <input id="calUrl" type="text" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off" spellcheck="false">
+        <div style="display:flex;gap:6px;align-items:center"><button id="calAddBtn" type="button">Add calendar</button></div>
+      </div>
+      <div id="calMsg" role="status"></div>
+      <label><input type="checkbox" id="calTitles"><span>Show event titles<small>Off: every event shows as “Busy”. The server hides the titles, so they never reach the page.</small></span></label>
+      <label><input type="checkbox" id="calFreeCb"><span>Show free time on each day<small>Next to a day's estimate: “3h of 5h free”. Counts the hours below, minus meetings; for today only the time still ahead.</small></span></label>
+      <div class="setrow"><span>Free time counts<small>Only this part of the day. Saved in this browser.</small></span><span><select id="calFrom" aria-label="From"></select> to <select id="calTo" aria-label="To"></select></span></div>
+      <div class="setrow"><span>Refresh<small id="calStatus">The server checks the calendar every few minutes.</small></span><button type="button" id="calRefreshBtn">Refresh now</button></div>
       </div>
       <div class="set-pane setpane" data-sec="remind" hidden>
       <label><input type="checkbox" id="optRemind"><span>Reminder popups<small>Show a popup in the board when a task's time arrives</small></span></label>
@@ -1426,6 +1480,7 @@
   </header>
   <div id="tbPool"><h4>Unscheduled</h4></div>
   <div id="tbQuick"></div>
+  <div id="tbCalBar" hidden></div>
   <div id="tbTimeline"></div>
   <div id="tbFoot">
     <div class="tbfn" id="tbFootNote"></div>
@@ -1448,6 +1503,7 @@
 const WF_LINK = "https://workflowy.com/#/";
 function wfPrefill(el) { el.value = WF_LINK; for (const ev of ["focus", "click"]) el.addEventListener(ev, () => setTimeout(() => { if (el.value === WF_LINK) try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} }, 0)); }
 // ---- Shared settings: with "Share these settings between browsers" on, this browser's preference keys are kept on the server (/d/settings) and read back by the others.
+// dsync is "1" or "0" in this browser. A missing value means the browser's saved data was cleared. The server's `follow` flag then loads the shared choices and turns the switch back on.
 const dsync = (() => {
   const KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend"]);
   const ls ={ get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { Storage.prototype.setItem.call(localStorage, k, v); } catch (e) {} }, del: (k) => { try { Storage.prototype.removeItem.call(localStorage, k); } catch (e) {} } };
@@ -1477,6 +1533,16 @@ const dsync = (() => {
     }
     applying = false; return changed;
   }
+  function reloadIf(changed) {
+    if (!changed) return;
+    try { sessionStorage.setItem("dsyncReload", String(Date.now())); } catch (e) {}
+    location.reload();
+  }
+  async function remember(onFollow) {
+    const r = await fetch("/d/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ follow: !!onFollow }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "The server could not remember that switch.");
+  }
   async function pull(force) {
     if (!on()) return;
     if (!force && document.activeElement && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName)) return;     // not while you're typing
@@ -1484,8 +1550,23 @@ const dsync = (() => {
       const r = await fetch("/d/settings"); const j = await r.json().catch(() => null);
       if (!j || !j.enabled || !j.updated || j.updated === ls.get("dsyncAt")) return;
       ls.set("dsyncAt", j.updated);
-      if (apply(j.settings || {})) { try { sessionStorage.setItem("dsyncReload", String(Date.now())); } catch (e) {} location.reload(); }
+      reloadIf(apply(j.settings || {}));
     } catch (e) { /* offline: keep what we have */ }
+  }
+  // This browser still wants sharing, or its copy of the switch is gone and the server still says to follow.
+  async function resume() {
+    const choice = ls.get("dsync");
+    if (choice === "0") return;
+    if (choice === "1") return pull(false);
+    try {
+      const r = await fetch("/d/settings"); const j = await r.json().catch(() => null);
+      if (!j || !j.enabled || j.follow === false || !j.updated || !Object.keys(j.settings || {}).length) return;
+      ls.set("dsync", "1");
+      try { await remember(true); } catch (e) { /* the saved choices still count as on until the switch is turned off */ }
+      ls.set("dsyncAt", j.updated);
+      const box = document.getElementById("optShare"); if (box) box.checked = true;
+      reloadIf(apply(j.settings || {}));
+    } catch (e) { /* offline: keep this browser's own settings */ }
   }
   async function enable() {                                    // returns a message for the note under the switch
     const r = await fetch("/d/settings"); const j = await r.json().catch(() => null);
@@ -1493,16 +1574,17 @@ const dsync = (() => {
     ls.set("dsync", "1");
     if (j.updated && Object.keys(j.settings || {}).length && window.confirm("Other browsers already share their settings.\n\nOK = use those settings here (the page reloads)\nCancel = replace them with this browser's settings")) {
       ls.set("dsyncAt", j.updated);
-      if (apply(j.settings)) location.reload();
+      try { await remember(true); } catch (e) { /* this browser is on; the next save records the switch */ }
+      reloadIf(apply(j.settings));
       return;
     }
     await push();
   }
-  function disable() { ls.del("dsync"); }
+  function disable() { ls.set("dsync", "0"); }
   window.addEventListener("focus", () => pull(false));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(false); });
-  setTimeout(() => pull(false), 1500);
-  return { on, enable, disable, pull };
+  setTimeout(() => resume(), 1500);
+  return { on, enable, disable, pull, remember };
 })();
 const API = "/api/v1";
 const DAY_NAMES = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
@@ -2926,6 +3008,207 @@ async function tbGoDay(k) {                               // show another day in
   try { if (!cache[k]) await loadDay(k); } catch (err) { showError(err.message); }
   if (tbPanelDay === k) renderTimelinePanel();
 }
+/* ---------- Calendar overlay: read-only busy time from an iCal feed ----------
+   The server reads the feed (Settings > Calendar) and answers /calendar with events. They are drawn beside the time blocks,
+   as all-day banners on a day, and as "free time" next to a day's estimate. Nothing is ever written back or into WorkFlowy. */
+const CAL = { on: false, titles: true, cals: [], days: {}, loaded: {}, error: "", pending: new Set(), offUntil: 0 };
+const CAL_STALE_MS = 10 * 60 * 1000, calOpen = new Set();
+const calAddDay = (k, n) => { const d = keyToDate(k); d.setDate(d.getDate() + n); return key(d); };
+function calHours() {                                      // the server's hours (shared with the phone and the assistant); this browser's own copy only until they arrive
+  if (CAL.hours && CAL.hours.to > CAL.hours.from) return [CAL.hours.from, CAL.hours.to];
+  let a = 8, b = 18;
+  try { const x = parseInt(localStorage.getItem("calFrom"), 10), y = parseInt(localStorage.getItem("calTo"), 10); if (x >= 0 && x < 24) a = x; if (y > 0 && y <= 24) b = y; } catch (e) {}
+  return b > a ? [a, b] : [8, 18];
+}
+const calFreeOn = () => { try { return localStorage.getItem("calFree") !== "0"; } catch (e) { return true; } };
+const calTime = (m) => fmtTimeBlock(Math.floor(m / 60) % 24, m % 60);
+const calVisibleKeys = () => [...new Set([...weekDays().map(key), ...fullWeekKeys()])];
+const calRedraw = () => { render(); if (tbPanelDay) renderTimelinePanel(); };
+function calSplit(ev) {                                   // a timed event as one piece per local day, in minutes since that day's midnight
+  const out = [], end = Math.max(ev.end, ev.start + 15 * 60000);
+  let d = new Date(ev.start); d.setHours(0, 0, 0, 0);
+  for (let guard = 0; guard < 14 && d.getTime() < end; guard++) {
+    const next = new Date(d); next.setDate(next.getDate() + 1);
+    const s = Math.max(ev.start, d.getTime()), e = Math.min(end, next.getTime());
+    if (e > s) { const sd = new Date(s), ed = new Date(e); out.push({ k: key(d), s: sd.getHours() * 60 + sd.getMinutes(), e: e >= next.getTime() ? 1440 : ed.getHours() * 60 + ed.getMinutes() }); }
+    d = next;
+  }
+  return out;
+}
+function calBuild(events, from, to) {
+  const by = {}; for (const c of CAL.cals) by[c.id] = c;
+  for (let k = from, g = 0; k <= to && g < 70; k = calAddDay(k, 1), g++) { CAL.days[k] = { all: [], timed: [] }; CAL.loaded[k] = Date.now(); }
+  for (const ev of events) {
+    const c = by[ev.cal] || {}, base = { id: ev.id, title: ev.title, loc: ev.loc || "", busy: ev.busy !== false, color: c.color || "#4285f4", cal: c.name || "" };
+    if (ev.allDay) { for (let k = ev.startKey, g = 0; k <= ev.endKey && g < 70; k = calAddDay(k, 1), g++) if (CAL.days[k] && k >= from && k <= to) CAL.days[k].all.push(base); }
+    else for (const seg of calSplit(ev)) if (CAL.days[seg.k] && seg.k >= from && seg.k <= to) CAL.days[seg.k].timed.push({ ...base, s: seg.s, e: seg.e });
+  }
+  for (let k = from, g = 0; k <= to && g < 70; k = calAddDay(k, 1), g++) CAL.days[k].timed.sort((a, b) => a.s - b.s || a.e - b.e);
+}
+async function calEnsure(keys, done, force) {             // fetch the days that are missing or older than ten minutes, then call done
+  if (!force && Date.now() < CAL.offUntil) return;
+  const need = keys.filter((k) => force || !CAL.loaded[k] || Date.now() - CAL.loaded[k] > CAL_STALE_MS);
+  if (!need.length) return;
+  need.sort(); const from = need[0]; let to = need[need.length - 1];
+  if ((keyToDate(to) - keyToDate(from)) / 864e5 > 60) to = calAddDay(from, 60);
+  const id = from + ">" + to; if (CAL.pending.has(id)) return;
+  CAL.pending.add(id);
+  try {
+    const r = await fetch(`/calendar?from=${from}&to=${to}${force ? "&refresh=1" : ""}`);
+    if (!r.ok) throw new Error(r.status === 401 ? "sign in again" : "the server answered " + r.status);
+    const j = await r.json();
+    CAL.titles = j.titles !== false; CAL.cals = j.calendars || []; if (j.hours) CAL.hours = j.hours;
+    if (!j.on) { CAL.on = false; CAL.days = {}; CAL.loaded = {}; CAL.offUntil = Date.now() + 5 * 60 * 1000; CAL.error = ""; }
+    else { CAL.on = true; CAL.offUntil = 0; calBuild(j.events || [], from, to); const bad = CAL.cals.filter((c) => !c.ok); CAL.error = bad.length ? bad.map((c) => c.name + ": " + (c.error || "not loaded yet")).join("; ") : ""; }
+  } catch (e) {
+    CAL.error = e.message || "couldn't reach the server"; for (const k of need) CAL.loaded[k] = Date.now() - CAL_STALE_MS + 60000;       // try again in a minute
+  } finally { CAL.pending.delete(id); }
+  if (done) done();
+}
+function calReset() { CAL.days = {}; CAL.loaded = {}; CAL.offUntil = 0; CAL.error = ""; calEnsure(calVisibleKeys(), calRedraw); }
+function calRefresh() { CAL.offUntil = 0; return calEnsure([...calVisibleKeys(), ...(tbPanelDay ? [tbPanelDay] : [])], calRedraw, true); }
+setInterval(() => { if (!document.hidden && CAL.on) calEnsure(calVisibleKeys(), calRedraw); }, 60000);
+function calBand(k) {                                     // the day's all-day events, as a band under its title
+  const d = CAL.on && CAL.days[k]; if (!d || !d.all.length) return null;
+  const band = document.createElement("div"); band.className = "calband"; band.dataset.key = k;
+  const open = calOpen.has(k), lim = 2, hide = !open && d.all.length > lim ? d.all.length - lim : 0;
+  for (const e of d.all.slice(0, d.all.length - hide)) { const a = document.createElement("span"); a.className = "calev" + (e.busy ? "" : " free"); a.style.setProperty("--evc", e.color); a.textContent = e.title; a.title = e.title + (e.cal ? "  (" + e.cal + ")" : "") + (e.busy ? "" : "  · shown as free"); band.appendChild(a); }
+  if (hide || (open && d.all.length > lim)) { const m = document.createElement("button"); m.type = "button"; m.className = "calmore"; m.textContent = hide ? `+ ${hide} more` : "Show less"; m.addEventListener("click", () => { if (open) calOpen.delete(k); else calOpen.add(k); render(); }); band.appendChild(m); }
+  return band;
+}
+function calDayLoad(k) {                                  // the day's open tasks: time blocks as [start, end] minutes, and the estimate of the tasks with no time
+  const blocks = []; let loose = 0;
+  const add = (t) => { if (t.completedAt) return; const tb = timeBlockOf(t), e = estOf(t); if (tb) blocks.push([tb.mins, tb.mins + (e || 30)]); else loose += e; };
+  for (const t of cache[k] || []) add(t);
+  if (prefs.nested !== "off") for (const b of dayBullets[k] || []) for (const t of (nest[b.id] && nest[b.id].todos) || []) add(t);
+  return { blocks, loose };
+}
+function calDayFree(k) {                                  // minutes of the counted hours that no meeting or time block of yours takes (from now, for today); null when unknown
+  if (!CAL.on || !CAL.loaded[k]) return null;
+  const now = new Date(), today = key(now); if (k < today) return null;
+  const [a, b] = calHours(); let from = a * 60; const to = b * 60;
+  if (k === today) from = Math.max(from, now.getHours() * 60 + now.getMinutes());
+  const d = CAL.days[k] || { all: [], timed: [] }, load = calDayLoad(k), n = d.timed.filter((e) => e.busy).length, left = from > a * 60;      // left: part of today's hours has already passed
+  if (to <= from) return { free: 0, busy: 0, n, from, to, loose: load.loose, over: k === today };       // today's hours are over: no free figure
+  if (d.all.some((e) => e.busy)) return { free: 0, busy: to - from, n, from, to, allBusy: true, loose: load.loose, left };
+  const iv = [...d.timed.filter((e) => e.busy).map((e) => [e.s, e.e]), ...load.blocks].map(([s, t]) => [Math.max(s, from), Math.min(t, to)]).filter(([s, t]) => t > s).sort((x, y) => x[0] - y[0]);
+  let used = 0, last = from;
+  for (const [s, t] of iv) { const st = Math.max(s, last); if (t > st) { used += t - st; last = t; } }
+  return { free: to - from - used, busy: used, n, from, to, loose: load.loose, left };
+}
+function calPill(k) {                                     // "35m unscheduled · 6h free", on its own line under a day's title
+  if (!calFreeOn()) return null;
+  const f = calDayFree(k); if (!f) return null;
+  if (f.over) { if (!f.loose) return null; const o = document.createElement("div"); o.className = "calfree"; o.textContent = `${fmtMins(f.loose)} unscheduled`; o.title = "The estimates of open tasks with no time. Your hours for today are over, so no free time is shown."; return o; }      // after hours: what is left, with no comparison
+  const sp = document.createElement("div"), est = f.loose, word = f.left ? "left today" : "free"; sp.className = "calfree" + (est > f.free ? " over" : "");
+  sp.textContent = f.allBusy ? "Busy all day" : (est ? `${fmtMins(est)} unscheduled · ${fmtMins(f.free)} ${word}` : `${fmtMins(f.free)} ${word}`);
+  sp.title = (f.allBusy ? "An all-day event is marked busy. " : `${f.left ? "From now (the earlier part of your hours has passed) to " : "Between " + calTime(f.from) + " and "}${calTime(f.to % 1440)}, ${f.n} meeting${f.n === 1 ? "" : "s"} and your time-blocked tasks take ${fmtMins(f.busy)}. `) + (est ? (est > f.free ? `The estimates of tasks with no time (${fmtMins(est)}) are more than the free time.` : `The estimates of tasks with no time (${fmtMins(est)}) fit.`) : "Free time left.");
+  return sp;
+}
+function calPanelDay(k) {                                 // the day's meetings laid out in side-by-side lanes for the time panel
+  const d = CAL.on && CAL.days[k]; if (!d || !d.timed.length) return null;
+  const evs = [], busy = [];
+  for (const e of d.timed) { const s = Math.max(e.s, 300), t = Math.min(e.e, 1380); if (t <= s) continue; evs.push({ ...e, os: e.s, oe: e.e, s, e: t }); if (e.busy) busy.push([s, t]); }
+  if (!evs.length) return null;
+  const lanes = [];
+  for (const e of evs) {
+    let ln = lanes.find((l) => l[l.length - 1].e <= e.s);
+    if (!ln) { if (lanes.length < 3) { ln = []; lanes.push(ln); } else ln = lanes.reduce((p, q) => (p[p.length - 1].e <= q[q.length - 1].e ? p : q)); }
+    ln.push(e);
+  }
+  return { evs, lanes, busy };
+}
+function calSlotCol(cd, slotMins) {
+  const col = document.createElement("div"); col.className = "tbCalCol"; col.style.width = (104 + 24 * (cd.lanes.length - 1)) + "px";
+  for (const lane of cd.lanes) {
+    const ln = document.createElement("div"); ln.className = "tbLane";
+    const ev = lane.find((e) => e.s < slotMins + 30 && e.e > slotMins);
+    if (ev) {
+      const el = document.createElement("div"); el.className = "tbEv" + (ev.s >= slotMins ? " s" : "") + (ev.e <= slotMins + 30 ? " e" : "") + (ev.busy ? "" : " free");
+      el.style.setProperty("--evc", ev.color);
+      el.title = `${calTime(ev.os)} – ${calTime(ev.oe % 1440)}  ${ev.title}${ev.loc ? " · " + ev.loc : ""}${ev.cal ? "  (" + ev.cal + ")" : ""}${ev.busy ? "" : "  · shown as free"}`;
+      if (ev.s >= slotMins) { const t = document.createElement("span"); t.className = "evt"; t.textContent = ev.title; el.appendChild(t); }
+      ln.appendChild(el);
+    }
+    col.appendChild(ln);
+  }
+  return col;
+}
+function renderCalBar(k, clashN) {
+  const bar = document.getElementById("tbCalBar"); if (!bar) return;
+  if (!CAL.on) { bar.hidden = true; return; }
+  const d = CAL.days[k] || { all: [], timed: [] };
+  bar.hidden = false; bar.textContent = "";
+  if (d.all.length) { const top = document.createElement("div"); top.className = "tbCalTop"; for (const e of d.all) { const c = document.createElement("span"); c.className = "calev" + (e.busy ? "" : " free"); c.style.setProperty("--evc", e.color); c.textContent = e.title; c.title = e.cal; top.appendChild(c); } bar.appendChild(top); }
+  const line = document.createElement("div"); line.className = "tbCalLine";
+  const meet = d.timed.filter((e) => e.busy).length, f = calDayFree(k);
+  line.append("📅 " + (meet ? `${meet} meeting${meet === 1 ? "" : "s"}` : "No meetings") + (f && !f.over ? ` · ${fmtMins(f.free)} ${f.left ? "left today" : "free"} (${calTime(f.from)}–${calTime(f.to % 1440)})` : ""));
+  const rf = document.createElement("button"); rf.type = "button"; rf.className = "tbCalRef"; rf.textContent = "↻"; rf.title = "Check the calendar again"; rf.setAttribute("aria-label", "Check the calendar again"); rf.onclick = calRefresh;
+  line.appendChild(rf); bar.appendChild(line);
+  if (clashN) { const w = document.createElement("div"); w.className = "tbWarn"; w.textContent = `⚠ ${clashN} time block${clashN === 1 ? " overlaps" : "s overlap"} a meeting`; bar.appendChild(w); }
+  if (CAL.error) { const er = document.createElement("div"); er.className = "tbCalErr"; er.textContent = "Calendar problem: " + CAL.error; bar.appendChild(er); }
+}
+// Settings > Calendar
+let calCfg = null;
+const calMsg = (t, bad) => { const m = document.getElementById("calMsg"); m.textContent = t || ""; m.classList.toggle("bad", !!bad); };
+async function calCfgLoad() { try { const r = await fetch("/calendar/config"); if (!r.ok) throw new Error(); calCfg = await r.json(); if (calCfg.hours) CAL.hours = calCfg.hours; calCfgDraw(); } catch (e) { calMsg("Couldn't reach the server.", true); } }
+async function calCfgSave(body) {
+  const r = await fetch("/calendar/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Not saved");
+  calCfg = j; calCfgDraw(); calReset(); return j;
+}
+const calMine = () => (calCfg ? calCfg.calendars.filter((c) => !c.env) : []).map((c) => ({ id: c.id, name: c.name, color: c.color, on: c.on }));
+function calCfgDraw() {
+  const list = document.getElementById("calList"); list.textContent = "";
+  document.getElementById("calTitles").checked = calCfg.titles !== false;
+  if (calCfg.hours) { document.getElementById("calFrom").value = String(calCfg.hours.from); document.getElementById("calTo").value = String(calCfg.hours.to); }
+  for (const c of calCfg.calendars) {
+    const row = document.createElement("div"); row.className = "calrow";
+    const col = document.createElement("input"); col.type = "color"; col.value = c.color; col.disabled = !!c.env; col.setAttribute("aria-label", "Colour of " + c.name);
+    const nm = document.createElement("input"); nm.type = "text"; nm.value = c.name; nm.maxLength = 40; nm.disabled = !!c.env; nm.setAttribute("aria-label", "Calendar name");
+    const on = document.createElement("label"); const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = c.on; cb.disabled = !!c.env; on.append(cb, " Show"); on.style.fontSize = "13px";
+    const rm = document.createElement("button"); rm.type = "button"; rm.textContent = "Remove"; rm.hidden = !!c.env;
+    const st = document.createElement("div"); st.className = "calstat" + (c.ok === false ? " bad" : "");
+    st.textContent = (c.env ? "Set by CALENDAR_ICS_URLS on the server · " : "") + c.hint + " · " + (c.ok === false ? "Problem: " + c.error : c.ok ? "Connected" + (c.fetchedAt ? ", checked " + new Date(c.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "") : c.on ? "Not checked yet" : "Hidden");
+    const save = async () => { try { calMsg(""); await calCfgSave({ calendars: calMine().map((x) => (x.id === c.id ? { ...x, name: nm.value.trim() || x.name, color: col.value, on: cb.checked } : x)) }); } catch (e) { calMsg(e.message, true); calCfgDraw(); } };
+    col.onchange = save; nm.onchange = save; cb.onchange = save;
+    rm.onclick = async () => { if (!confirm(`Remove "${c.name}" from the board? The calendar itself is not touched.`)) return; try { await calCfgSave({ calendars: calMine().filter((x) => x.id !== c.id) }); calMsg(`Removed ${c.name}.`); } catch (e) { calMsg(e.message, true); } };
+    row.append(col, nm, on, rm, st); list.appendChild(row);
+  }
+  if (!calCfg.calendars.length) { const e = document.createElement("div"); e.style.cssText = "font-size:13px;color:var(--muted);padding:4px 8px"; e.textContent = "No calendar added yet."; list.appendChild(e); }
+  const used = calCfg.calendars.filter((c) => c.on).length;
+  document.getElementById("calStatus").textContent = `The server checks the calendar every ${calCfg.ttlMin} minutes.` + (used ? "" : " Add a calendar first.");
+}
+document.getElementById("calAddBtn").onclick = async () => {
+  const name = document.getElementById("calName").value.trim(), url = document.getElementById("calUrl").value.trim();
+  if (!url) { calMsg("Paste the calendar's secret iCal address first.", true); return; }
+  const btn = document.getElementById("calAddBtn"); btn.disabled = true; calMsg("Adding…");
+  try {
+    const j = await calCfgSave({ calendars: [...calMine(), { name: name || "Calendar", url }] });
+    const mine = j.calendars.filter((c) => !c.env), added = mine[mine.length - 1];
+    if (added && added.ok === false) calMsg(`Added, but the server couldn't read it: ${added.error}`, true); else { calMsg("Added. Your meetings now show on the board."); document.getElementById("calName").value = ""; document.getElementById("calUrl").value = ""; }
+  } catch (e) { calMsg(e.message, true); }
+  btn.disabled = false;
+};
+document.getElementById("calTitles").onchange = async (e) => { try { await calCfgSave({ titles: e.target.checked }); } catch (err) { calMsg(err.message, true); } };
+document.getElementById("calRefreshBtn").onclick = async () => { calMsg("Checking…"); await calRefresh(); await calCfgLoad(); calMsg(CAL.error ? "Problem: " + CAL.error : "Checked.", !!CAL.error); };
+{
+  const fr = document.getElementById("calFrom"), to = document.getElementById("calTo"), cbx = document.getElementById("calFreeCb"), [a, b] = calHours();
+  for (let h = 0; h < 24; h++) fr.add(new Option(fmtTimeBlock(h, 0), String(h)));
+  for (let h = 1; h <= 24; h++) to.add(new Option(fmtTimeBlock(h % 24, 0) + (h === 24 ? " (midnight)" : ""), String(h)));
+  fr.value = String(a); to.value = String(b); cbx.checked = calFreeOn();
+  const put = async () => {
+    if (Number(to.value) <= Number(fr.value)) { calMsg("The end must be after the start. The last saved hours are used until you fix it.", true); return; }
+    calMsg(""); CAL.hours = { from: Number(fr.value), to: Number(to.value) }; render(); if (tbPanelDay) renderTimelinePanel();
+    try { localStorage.setItem("calFrom", fr.value); localStorage.setItem("calTo", to.value); } catch (e) {}
+    try { await calCfgSave({ hours: CAL.hours }); calMsg("Saved. The phone uses the same hours."); } catch (err) { calMsg("Kept in this browser only: " + err.message, true); }
+  };
+  fr.onchange = put; to.onchange = put;
+  cbx.onchange = () => { try { localStorage.setItem("calFree", cbx.checked ? "1" : "0"); } catch (e) {} render(); };
+  document.querySelector('[data-sec="cal"][role="tab"]').addEventListener("click", calCfgLoad);
+}
+
 function openTimelinePanel(k) {
   if (!wfGate("tb")) return;
   tbPull(); tbWfPull();
@@ -3015,6 +3298,7 @@ function closeTimelinePanel(force) {
 
 function renderTimelinePanel() {
   if (!tbPanelDay) return;
+  calEnsure([tbPanelDay], calRedraw);                       // meetings for this day, when the calendar is on
   { const dw = document.getElementById("tbDow"); if (dw) dw.textContent = keyToDate(tbPanelDay).toLocaleDateString(undefined, { weekday: "short" }); }
   const pool = document.getElementById("tbPool");
   const timeline = document.getElementById("tbTimeline");
@@ -3055,6 +3339,10 @@ function renderTimelinePanel() {
   // Timeline grid (30-min slots). It covers working hours, and stretches to include a task scheduled before or after them.
   let lo = TB_WORK_START, hi = TB_WORK_END;
   for (const sc of scheduled) { lo = Math.min(lo, Math.floor(sc.tb.mins / 60)); hi = Math.max(hi, Math.min(24, Math.ceil((sc.tb.mins + sc.dur) / 60))); }
+  const cd = calPanelDay(tbPanelDay);                       // meetings as lanes beside the blocks; blocks that overlap one get a red outline
+  if (cd) for (const ev of cd.evs) { lo = Math.min(lo, Math.floor(ev.s / 60)); hi = Math.max(hi, Math.ceil(ev.e / 60)); }
+  const clash = (tb, dur) => !!cd && cd.busy.some(([s, e]) => tb.mins < e && tb.mins + dur > s);
+  const clashN = scheduled.filter((x) => !x.done && clash(x.tb, x.dur)).length;
   const setTime = async (id, token, durToken) => {          // schedule or move: the old ^marker is replaced, not repeated
     const node = tbViewTasks(tbPanelDay).find((n) => n.id === id);
     if (!node) return;
@@ -3077,7 +3365,7 @@ function renderTimelinePanel() {
 
       // Tasks scheduled in this half hour (so ^9:15am shows in the 9:00 slot, with its exact time)
       const slotMins = h * 60 + mi;
-      const here = scheduled.filter((s2) => s2.tb.mins >= slotMins && s2.tb.mins < slotMins + 30);
+      const here = scheduled.filter((s2) => s2.tb.mins >= slotMins && s2.tb.mins < slotMins + 30).sort((x, y) => x.tb.mins - y.tb.mins);      // earliest start first within the half hour
       for (const { n, tb, dur, done } of here) {
         const task = document.createElement("div");
         task.className = "tbTask";
@@ -3103,6 +3391,7 @@ function renderTimelinePanel() {
         task.draggable = !done && !isPlan;                     // drag to another time to move it
         task.addEventListener("dragstart", (e) => { e.dataTransfer.setData("application/x-timeblock", JSON.stringify({ id: n.id, name: shortName(n) })); });
         task.title = fmtTimeBlock(tb.h, tb.mi) + " – " + fmtTimeBlock(Math.floor((tb.mins + dur) / 60), (tb.mins + dur) % 60);
+        if (!done && clash(tb, dur)) { task.classList.add("tbClash"); task.title += "  ⚠ overlaps a meeting"; }
         if (tb.mins + dur > slotMins + 30) task.classList.add("cont");     // runs on into the next slot(s)
         else if (!done && !n._planned) addResizeHandle(task, n, tb, dur);
         task.addEventListener("click", () => openTbEdit(n));
@@ -3115,6 +3404,7 @@ function renderTimelinePanel() {
         bar.className = "tbCont" + (tb.mins + dur <= slotMins + 30 ? " last" : "");
         bar.draggable = !done && !n._planned; if (done) bar.classList.add("done"); if (n._planned) bar.classList.add("tbPlan"); else if (n._new || n._orig) bar.classList.add("tbEdited");
         bar.title = dropMeta(shownVisible(n.name)).slice(0, 40) + ": " + fmtTimeBlock(tb.h, tb.mi) + " – " + fmtTimeBlock(Math.floor((tb.mins + dur) / 60), (tb.mins + dur) % 60);
+        if (!done && clash(tb, dur)) { bar.classList.add("tbClash"); bar.title += "  ⚠ overlaps a meeting"; }
         bar.addEventListener("dragstart", (e) => { e.dataTransfer.setData("application/x-timeblock", JSON.stringify({ id: n.id, name: shortName(n) })); });
         bar.addEventListener("click", () => openTbEdit(n));
         if (!done && !n._planned && tb.mins + dur <= slotMins + 30) addResizeHandle(bar, n, tb, dur);
@@ -3151,9 +3441,11 @@ function renderTimelinePanel() {
       });
 
       slot.append(time, area);
+      if (cd) slot.append(calSlotCol(cd, slotMins));
       timeline.appendChild(slot);
     }
   }
+  renderCalBar(tbPanelDay, clashN);
 }
 // The ▶ NOW badge follows the clock without redrawing the board (so nothing being typed is disturbed).
 function tickTimeBlocks() {
@@ -3181,6 +3473,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tbPanelD
 function render() {
   if (deferRedraw("render", render)) return;
   const days = weekDays();
+  calEnsure(calVisibleKeys(), calRedraw);                  // meetings for the days shown (the board draws what it has now and again when they arrive)
   const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const last = days[days.length - 1];
   document.getElementById("range").textContent = `${fmt(days[0])} – ${fmt(last)}, ${last.getFullYear()}`;
@@ -3229,6 +3522,8 @@ function render() {
       head.querySelector(".daytools").appendChild(tbBtn);
     }
     { const band = allDayBand(k); if (band) head.appendChild(band); }
+    { const cb = calBand(k); if (cb) head.appendChild(cb); }
+    { const pill = calPill(k, estFor(k).mins); if (pill) head.querySelector("h2").after(pill); }
     col.append(head, list);
 
     /* ---------- Drag / drop: cross-column move + same-column reorder ---------- */
@@ -3253,7 +3548,7 @@ function render() {
       list.querySelectorAll(".drag-over-above, .drag-over-below").forEach(el => el.classList.remove("drag-over-above", "drag-over-below"));
       let data; try { data = JSON.parse(e.dataTransfer.getData("text/plain") || "{}"); } catch { return; }
       const { id, from, name, reorder } = data;
-      if (!id) return;
+      if (!id || (reorder && !from)) return;   // a Panes ⠿ drag has no day; it only reorders inside its column
 
       // Same-column reorder (grip handle was used). Time-blocked and pinned cards stay put.
       if (reorder && from === k) {
@@ -3289,6 +3584,8 @@ function render() {
         secHead.innerHTML = `<h2>${dn(k)} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}${open} open${(() => { const t = estFor(k); return t.mins ? ` · <b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
         secHead.appendChild(dayTools(k));
         { const band = allDayBand(k); if (band) secHead.appendChild(band); }
+        { const cb = calBand(k); if (cb) secHead.appendChild(cb); }
+        { const pill = calPill(k, estFor(k).mins); if (pill) secHead.querySelector("h2").after(pill); }
         sec.appendChild(secHead);
         if (!ents.length) { const em = document.createElement("div"); em.className = "empty"; em.textContent = (cache[k] || []).length ? "All done 🎉" : "Nothing yet"; sec.appendChild(em); }
         for (const e of ents) sec.appendChild(entryEl(e, false));
@@ -3312,7 +3609,7 @@ function render() {
           sec.querySelectorAll(".drag-over-above, .drag-over-below").forEach(el => el.classList.remove("drag-over-above", "drag-over-below"));
           let data; try { data = JSON.parse(e.dataTransfer.getData("text/plain") || "{}"); } catch { return; }
           const { id, from, name, reorder } = data;
-          if (!id) return;
+          if (!id || (reorder && !from)) return;   // a Panes ⠿ drag has no day; it only reorders inside its column
           if (reorder && from === k) {
             const targetEl = e.target.closest(".card[data-id], .grp[data-id]");
             const above = targetEl ? e.clientY < targetEl.getBoundingClientRect().top + targetEl.getBoundingClientRect().height / 2 : false;
@@ -5515,6 +5812,7 @@ if (document.querySelector('meta[name="remote"]').content === "1") {
   out.href = "#"; out.textContent = "Sign out"; out.style.cssText = "cursor:pointer;color:inherit;font-weight:400;text-decoration:underline";
   out.onclick = async (e) => {
     e.preventDefault();
+    try { await fetch("/d/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ follow: false }) }); } catch (err) { /* a shared computer should not pick the choices back up */ }
     try { await fetch("/logout", { method: "POST" }); } catch (err) { /* leave anyway */ }
     // Shared computer: don't leave your draft, notes name or settings behind in this browser.
     try { localStorage.clear(); sessionStorage.clear(); } catch (err) { /* blocked: nothing to clear */ }
@@ -5936,7 +6234,11 @@ document.getElementById("remPushTest").onclick = async (ev) => {
   const row = el.closest("label"); row.hidden = true;                  // only offered when the server allows sharing (MOBILE_SYNC is not off)
   fetch("/d/settings").then((r) => r.json()).then((j) => { if (j && j.enabled) row.hidden = false; }).catch(() => {});
   el.onchange = async () => {
-    if (!el.checked) { dsync.disable(); note.textContent = base; return; }
+    if (!el.checked) {
+      dsync.disable(); note.textContent = base;
+      dsync.remember(false).catch(() => { note.textContent = "Off in this browser. The server could not save that, so a later visit may turn it back on."; });
+      return;
+    }
     try { await dsync.enable(); note.textContent = base; }
     catch (e) { el.checked = false; dsync.disable(); note.textContent = e.message; }
   }; }
@@ -6618,6 +6920,7 @@ const kbGroupOn = (col) => kbGroup[col.id] === undefined ? col.id === "None" : !
 let kbHeadShut = new Set(); try { kbHeadShut = new Set(JSON.parse(localStorage.getItem("kbHeadShut") || "[]")); } catch (e) {}
 const kbSaveHeadShut = () => { try { localStorage.setItem("kbHeadShut", JSON.stringify([...kbHeadShut])); } catch (e) {} };   // H1 groups you have closed (they start open)
 const kbVirt = new Set();                                                                              // lines drawn under a heading that are not really inside it
+let kbReorder = null;                                                                                  // a ⠿ drag that reorders a line among its siblings, while a Panes column is editing
 // Display only: in the Outline view, each H1 heading shows the lines that follow it (up to the next H1) indented beneath it. Nothing in WorkFlowy changes.
 function kbGroupTree(col, tree) {
   kbVirt.clear();
@@ -6849,9 +7152,9 @@ function kbToggle(id) { if (kbShut.has(id)) kbShut.delete(id); else kbShut.add(i
 function kbColEl(col, idx) {
   const st = kbData[col.id] || {}, c = kbCount(col), shut = kbShut.has(col.id), view = kbView(col), cal = col.kind === "calendar";
   const el = document.createElement("div"); el.className = "kcol" + (kbEditOn(col) ? " editing" : "") + (kbMaxId === col.id ? " kmax" : "") + (shut ? " shut" : "") + (view === "outline" || view === "calendar" ? " wide" : ""); el.dataset.id = col.id;
-  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragover", (e) => { if (kbReorder) { e.preventDefault(); return; } e.preventDefault(); el.classList.add("over"); });
   el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("over"); });
-  el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("over"); kbDrop(e, col); });
+  el.addEventListener("drop", (e) => { if (kbReorder) { e.preventDefault(); kbReorder = null; return; } e.preventDefault(); el.classList.remove("over"); kbDrop(e, col); });
   if (shut) {
     el.title = "Click to open this column";
     const a = document.createElement("button"); a.type = "button"; a.textContent = "▸"; a.setAttribute("aria-label", "Open column"); a.style.cssText = "border:none;background:none;color:var(--text);cursor:pointer;font-size:14px;";
@@ -6897,7 +7200,7 @@ function kbColEl(col, idx) {
   if (!cal) {
     const ed = document.createElement("button"); ed.type = "button"; ed.className = "kfb" + (kbEditOn(col) ? " on" : "");
     ed.innerHTML = kbModeIcon(kbEditOn(col));
-    ed.title = kbEditOn(col) ? "Editing: click anywhere to type, Enter for a new line, Tab to indent. Click here to switch to reading." : "Reading: lines open in the pop-up editor. Click here to switch to editing."; ed.setAttribute("aria-label", "Edit like a text editor"); ed.setAttribute("aria-pressed", kbEditOn(col) ? "true" : "false");
+    ed.title = kbEditOn(col) ? "Editing: click anywhere to type, Enter for a new line, Tab to indent. Drag ⠿ to reorder a line within its level. Click here to switch to reading." : "Reading: lines open in the pop-up editor. Click here to switch to editing."; ed.setAttribute("aria-label", "Edit like a text editor"); ed.setAttribute("aria-pressed", kbEditOn(col) ? "true" : "false");
     ed.onclick = (ev) => { ev.stopPropagation(); kbSetEdit(col, !kbEditOn(col)); }; h.appendChild(ed);
   }
   if (view !== "cards" || kbEditOn(col)) for (const [label, title, on] of [["⊞", "Expand all lines", true], ["⊟", "Collapse all lines", false]]) {
@@ -7242,7 +7545,8 @@ function kbWalk(cont, all, level, parent, grandId, ctx) {
   }
   vis.forEach((n, i) => {
     if (kbIsTable(n)) {
-      const sibT = { real: parent ? (parent.children || all) : (ctx.top || all), parentId: parent ? parent.id : ctx.rootId, virt: false };
+      const sibT = { real: parent ? (parent.children || all) : (ctx.top || all), parentId: parent ? parent.id : ctx.rootId, virt: false, rkey: "", end: "" };
+      sibT.rkey = "p:" + (sibT.parentId || "");
       cont.appendChild(kbLine(n, level, i > 0 ? vis[i - 1] : null, parent && grandId ? { parent, grandId } : null, "", ctx, sibT));
       cont.appendChild(kbTableGrid(n, level, ctx));
       return;
@@ -7250,7 +7554,12 @@ function kbWalk(cont, all, level, parent, grandId, ctx) {
     const kids = (n.children || []).concat(n._g || []), hasKids = kids.some((x) => !kbHidden(x)), virt = kbVirt.has(n.id);
     const closed = hasKids && (n._g ? kbHeadShut.has(n.id) : !kbOpenSet.has(n.id)) && kbAddingFor !== n.id;
     const prev = i > 0 && (!virt || kbVirt.has(vis[i - 1].id)) ? vis[i - 1] : null;           // a line drawn under a heading can only be indented under another such line
-    const sib = { real: virt || !parent ? (ctx.top || all) : (parent.children || all), parentId: virt || !parent ? ctx.rootId : parent.id, virt };
+    const sib = { real: virt || !parent ? (ctx.top || all) : (parent.children || all), parentId: virt || !parent ? ctx.rootId : parent.id, virt, rkey: "", end: "" };
+    if (virt && parent && parent._g) {
+      sib.rkey = "v:" + parent.id;                                                            // lines drawn under a heading stay inside that heading
+      const top = ctx.top || [], last = parent._g[parent._g.length - 1], at = top.findIndex((x) => x.id === last.id);
+      sib.end = at >= 0 && top[at + 1] ? top[at + 1].id : "";
+    } else sib.rkey = "p:" + (sib.parentId || "");
     cont.appendChild(kbLine(n, level, prev, !virt && parent && grandId ? { parent, grandId } : null, hasKids ? (closed ? "closed" : "open") : "", ctx, sib));
     if (hasKids && !closed) kbWalk(cont, kids, level + 1, n, parent ? parent.id : ctx.rootId, ctx);
     if (kbAddingFor === n.id) cont.appendChild(kbAddRow(ctx, n.id, level + 1));
@@ -7917,6 +8226,25 @@ async function kbOutdent(n, parent, grandId, ctx) {        // as the Daily page:
   });
   await ctx.reload();
 }
+// Where a reordered line lands among every sibling, including ones hidden by Hide completed.
+// visualIds is the new on-screen order of this level. endId is the first sibling after a heading's drawn group.
+function kbSiblingIndex(real, visualIds, id, endId) {
+  const sibs = (real || []).slice().sort((a, b) => (a.priority || 0) - (b.priority || 0)).map((n) => n.id).filter((s) => s !== id);
+  const at = visualIds.indexOf(id);
+  if (at < 0) return sibs.length;
+  for (let i = at + 1; i < visualIds.length; i++) { const j = sibs.indexOf(visualIds[i]); if (j >= 0) return j; }
+  if (endId) { const j = sibs.indexOf(endId); if (j >= 0) return j; }
+  return sibs.length;
+}
+function kbSiblingList(colId, parentId) {
+  const st = kbData[colId] || {}, cal = kbCal[colId];
+  const walk = (list) => { if (!list) return null; for (const n of list) { if (n.id === parentId) return n.children || []; const hit = walk(n.children); if (hit) return hit; } return null; };
+  if (parentId === colId) return st.tree || st.cards || [];
+  const zt = kbZoomTop({ id: colId }); if (zt && zt.id === parentId && st.tree) return st.tree;
+  if (cal && cal.sel === parentId) return cal.tree || [];
+  if (st.lanes && st.lanes[parentId]) return st.lanes[parentId];
+  return walk(st.tree) || walk(st.cards) || (st.lanes && Object.keys(st.lanes).map((id) => walk(st.lanes[id])).find(Boolean)) || (cal && walk(cal.tree)) || [];
+}
 function kbLine(n, level, prev, out, fold, ctx, sib) {
   const mode = kbType(n), row = document.createElement("div"), zoomable = ctx.col.kind !== "calendar" && kbView(ctx.col) === "outline";
   row.className = "pl" + (mode === "todo" && n.completedAt ? " done" : "") + (/^h[1-3]$/.test(mode) ? " h" : "") + (kbSel.ids.includes(n.id) ? " sel" : ""); row.style.paddingLeft = level * 28 + "px"; row.dataset.id = n.id;
@@ -7932,6 +8260,64 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
     grip.addEventListener("mousedown", () => { row.draggable = true; });
     grip.addEventListener("touchstart", () => { row.draggable = true; }, { passive: true });
     row.appendChild(grip);
+  } else if (ctx.col && ctx.col.id !== "_page" && ctx.col.id !== "_item" && kbEditOn(ctx.col) && sib && sib.parentId && !n.pending) {
+    // Panes, while editing: the handle moves this line among the lines that share its parent. Dragging the line itself still changes its parent.
+    row.dataset.rkey = sib.rkey; row.dataset.rparent = sib.parentId; row.dataset.rcol = ctx.col.id; if (sib.end) row.dataset.rend = sib.end;
+    const grip = document.createElement("button");
+    grip.type = "button"; grip.className = "grip"; grip.textContent = "⠿"; grip.title = "Drag to move up or down within this level"; grip.setAttribute("aria-label", grip.title);
+    const arm = (e) => {
+      row.draggable = true; row.dataset.reorder = "1";
+      const up = () => { if (!kbReorder) { row.draggable = false; delete row.dataset.reorder; } };
+      window.addEventListener(e.type === "touchstart" ? "touchend" : "mouseup", up, { once: true });
+    };
+    grip.addEventListener("mousedown", arm);
+    grip.addEventListener("touchstart", arm, { passive: true });
+    row.appendChild(grip);
+    row.addEventListener("dragstart", (e) => {
+      if (row.dataset.reorder !== "1") return;
+      kbReorder = { id: n.id, key: sib.rkey, parentId: sib.parentId, end: sib.end || "", name: (shownVisible(n.name) || "line").replace(/\s+/g, " ").trim().slice(0, 40) || "line" };
+      row.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", JSON.stringify({ reorder: true, id: n.id }));
+      e.stopPropagation();
+    });
+    row.addEventListener("dragend", () => {
+      row.classList.remove("dragging"); row.draggable = false; delete row.dataset.reorder;
+      setTimeout(() => { kbReorder = null; document.querySelectorAll(".pl.drag-over-above, .pl.drag-over-below").forEach((el) => el.classList.remove("drag-over-above", "drag-over-below")); }, 0);
+    });
+    row.addEventListener("dragover", (e) => {
+      if (!kbReorder) return;
+      e.preventDefault(); e.stopPropagation();
+      document.querySelectorAll(".pl.drag-over-above, .pl.drag-over-below").forEach((el) => el.classList.remove("drag-over-above", "drag-over-below"));
+      if (row.dataset.rkey !== kbReorder.key || row.dataset.id === kbReorder.id) return;
+      const mid = row.getBoundingClientRect();
+      row.classList.add(e.clientY < mid.top + mid.height / 2 ? "drag-over-above" : "drag-over-below");
+    });
+    row.addEventListener("dragleave", () => row.classList.remove("drag-over-above", "drag-over-below"));
+    row.addEventListener("drop", async (e) => {
+      if (!kbReorder) return;
+      e.preventDefault(); e.stopPropagation();
+      const info = kbReorder; kbReorder = null;
+      document.querySelectorAll(".pl.drag-over-above, .pl.drag-over-below").forEach((el) => el.classList.remove("drag-over-above", "drag-over-below"));
+      if (row.dataset.rkey !== info.key || row.dataset.id === info.id) return;
+      const above = e.clientY < row.getBoundingClientRect().top + row.getBoundingClientRect().height / 2;
+      const mates = [...row.parentElement.querySelectorAll(".pl[data-rkey]")].filter((r) => r.dataset.rkey === info.key);
+      const ids = mates.map((r) => r.dataset.id);
+      const from = ids.indexOf(info.id); if (from < 0) return;
+      ids.splice(from, 1);
+      let to = ids.indexOf(row.dataset.id); if (to < 0) return;
+      if (!above) to++;
+      ids.splice(to, 0, info.id);
+      const real = kbSiblingList(row.dataset.rcol, info.parentId);
+      const old = (real || []).slice().sort((a, b) => (a.priority || 0) - (b.priority || 0)).findIndex((x) => x.id === info.id);
+      const pos = kbSiblingIndex(real, ids, info.id, info.end);
+      if (old < 0 || pos === old) return;
+      try {
+        await call("POST", `/nodes/${info.id}/move`, { parent_id: info.parentId, position: pos });
+        pushUndo(`Reordered “${info.name}”`, async () => { await call("POST", `/nodes/${info.id}/move`, { parent_id: info.parentId, position: old }); await ctx.reload(); });
+        await ctx.reload();
+      } catch (err) { showError("Reorder failed: " + err.message); }
+    });
   }
   if (mode === "todo") {
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!n.completedAt; cb.disabled = !!n.pending; cb.setAttribute("aria-label", "Done");
@@ -8047,6 +8433,7 @@ function kbCalBody(col) {
 async function kbDrop(e, col, laneId, laneLabel) {
   document.body.classList.remove("kbdrag");
   let it; try { it = JSON.parse(e.dataTransfer.getData("text/plain") || "{}"); } catch (x) { return; }
+  if (it && it.reorder) return;   // the ⠿ handle reorders within a level; it does not change the parent
   const isK = kbView(col) === "kanban", kl = isK ? kbSelLane(col) : null;
   const dest = laneId || (col.kind === "calendar" ? kbCalState(col).sel : isK ? (kl ? kl.id : col.id) : col.id);
   const reloadAll = async () => { const set = new Set([col]); const f = kbCols.find((c) => c.id === it.from); if (f) set.add(f); kbCols.forEach((c) => { if (kbView(c) === "kanban") set.add(c); }); await Promise.all([...set].map((c) => kbLoadOne(c))); kbRender(); };
@@ -8683,7 +9070,7 @@ inboxBtn.addEventListener("dragleave", () => inboxBtn.classList.remove("over"));
 inboxBtn.addEventListener("drop", async (e) => {
   e.preventDefault(); inboxBtn.classList.remove("over");
   let it; try { it = JSON.parse(e.dataTransfer.getData("text/plain") || "{}"); } catch (x) { return; }
-  if (!inboxNode || !it.id || it.from === inboxNode.id) return;
+  if (it.reorder || !inboxNode || !it.id || it.from === inboxNode.id) return;
   const dest = inboxNode.id, name = it.name || "item";
   await act(async () => {
     await call("POST", `/nodes/${it.id}/move`, { parent_id: dest, position: "bottom" });

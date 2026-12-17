@@ -1,0 +1,1848 @@
+/* Document view (the "docview" add-on): two views — Columns and Outline — of one node of your outline, the document.
+   Auto Columns: Miller columns; the first column is the document's children (or the line you zoomed into), and selecting
+   a line opens the next column with what is inside it. Outline: the same document as an indented tree you expand and
+   collapse (remembered per browser). Both views share the document, the zoom, the selected line, the Details pane,
+   editing, notes and undo; the toolbar switch or Shift+V flips between them.
+
+   Opening Document view asks which node is the document: recent documents, the top level of your outline, a search of the
+   whole outline, or a pasted WorkFlowy link. The last document is highlighted, so Enter opens it again.
+
+   Keys (while the panel is open): ↑ ↓ move, → or Enter go in, ← or Backspace go back out, Home / End, Page Up / Down,
+   Shift+F focus on the selected line, Shift+U focus one level up, Shift+O open it in WorkFlowy, Shift+D choose another document,
+   typing jumps to a line,
+   Esc closes. Mouse: click selects, double-click focuses.
+
+   Only reads. Everything comes through wbOutline.store. */
+(function () {
+  "use strict";
+  const ol = window.wbOutline;
+  if (!ol || !ol.store || !ol.render) return;
+  const { store, render, TOP } = ol;
+  const edit = ol.edit;
+  const $ = (id) => document.getElementById(id);
+  const TOP_ID = "None";                                          // the whole outline ("Home")
+  const panel = $("olPanel"), btn = $("olBtn"), colsEl = $("olCols"), crumbsEl = $("olCrumbs"), statusEl = $("olStatus");
+  const detailEl = $("olDetail"), hideDoneEl = $("olHideDone"), detailsEl = $("olShowDetails");
+  const pickEl = $("olPick"), pickQ = $("olPickQ"), pickList = $("olPickList"), pickMsg = $("olPickMsg"), docBtn = $("olDocBtn");
+  const outEl = $("olOutline"), manEl = $("olManual"), viewBtns = [...document.querySelectorAll("#olViewSw button")];
+  if (!panel || !btn || !colsEl || !pickEl) return;
+
+  const lsGet = (k, d) => { try { const v = localStorage.getItem("ol." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem("ol." + k, JSON.stringify(v)); } catch (e) { /* private window */ } };
+  const ssGet = (k, d) => { try { const v = sessionStorage.getItem("ol." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const ssSet = (k, v) => { try { sessionStorage.setItem("ol." + k, JSON.stringify(v)); } catch (e) { /* ok */ } };
+
+  /* State: doc is the document (the node chosen when Columns opened). root is the node whose children make column 0:
+     the document itself or a line inside it you focused on. sel[i] is the id selected in column i; ac is the active column. */
+  let doc = lsGet("doc", null);
+  let root = doc ? lsGet("root", doc) : null;
+  let recent = (lsGet("recent", []) || []).filter((d) => d && typeof d.id === "string" && typeof d.name === "string").slice(0, 8);
+  let sel = ssGet("sel", []);
+  let ac = Math.max(0, Math.min(ssGet("ac", 0), sel.length ? sel.length - 1 : 0));
+  let hideDone = !!lsGet("hideDone", false);
+  let showDetails = lsGet("details", true) !== false;
+  if (hideDoneEl) hideDoneEl.checked = hideDone;
+  if (detailsEl) detailsEl.checked = showDetails;
+  /* Outline state: osel is the selected line; expanded holds the lines you expanded (remembered in this browser). */
+  // mode: "columns" (Auto columns), "manual" (Manual columns: the tree laid out left to right) or "outline" (the tree indented)
+  let mode = ["outline", "manual", "writer"].includes(lsGet("view", "columns")) && outEl ? lsGet("view", "columns") : "columns";
+  // the views that select one line of the tree (osel) rather than columns; Writer shows the tree as text, everything open
+  const isTree = () => mode === "outline" || mode === "manual" || mode === "writer";
+  const W = () => (ol._dv && ol._dv.writer) || null;             // the Writer view (writer.js), once it has loaded
+  let osel = ssGet("osel", null);
+  const expanded = new Set((lsGet("exp", []) || []).filter((x) => typeof x === "string").slice(-3000));
+  const saveExp = () => lsSet("exp", [...expanded].slice(-3000));
+  const save = () => { lsSet("doc", doc); lsSet("root", root); ssSet("sel", sel); ssSet("ac", ac); ssSet("osel", osel); };
+
+  // A line's name for titles and breadcrumbs: table rows (no text of their own) use their label, e.g. "Week 1".
+  const nameOf = (id, raw) => {
+    if (id === TOP) return "Home";
+    const n = store.node(id), e = store.peek(id);
+    return (n && n.label) || (e && e.label) || render.plain(raw != null ? raw : (n && n.name) || (e && e.name) || "") || "(empty)";
+  };
+  const visible = (entry) => (entry ? (hideDone ? entry.children.filter((c) => !c.completedAt) : entry.children) : []);
+  const hasKids = (c) => c && (c.childCount == null || c.childCount > 0);
+  // The parent of column i: root for column 0, then whatever is selected in the column before.
+  const parentOf = (i) => (i === 0 ? root : sel[i - 1]);
+
+  /* ---------- drawing ---------- */
+  /* Column width: 280px when there's room; when the columns shown don't quite fit, they narrow (down to 240px) so
+     they fill the window instead of leaving most of a column empty. Beyond that they stay 240px and scroll. */
+  const COL_MAX = 280, COL_MIN = 240;
+  function sizeCols() {
+    const n = colsEl.children.length, W = colsEl.clientWidth;
+    let w = COL_MAX;
+    if (n && n * (COL_MAX + 1) > W) w = Math.max(COL_MIN, Math.floor(W / n) - 1);
+    colsEl.style.setProperty("--olcw", w + "px");
+  }
+  let revealLeft = false;                 // set by a zoom out: the next draw scrolls the new column on the left into view
+  const colCache = new Map();          // parent id -> { el, list, stamp }
+  function rowEl(c, i) {
+    const r = document.createElement("div");
+    r.className = "olrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "");
+    r.id = "olr-" + i + "-" + c.id;
+    r.setAttribute("role", "option");
+    r.dataset.id = c.id;
+    r.dataset.col = i;
+    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = render.glyph(c);
+    const t = document.createElement("span"); t.className = "olt";
+    if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; r.classList.add("oltrow"); if (c.label === "Header") r.classList.add("olthead"); }
+    else t.append(render.name(c.name));
+    if (c.cellLabel) { const l = document.createElement("span"); l.className = "olcl"; l.textContent = c.cellLabel + ":"; r.append(g, l, t); }
+    else r.append(g, t);
+    if (c.note) { const n = document.createElement("span"); n.className = "olnote"; n.title = "Has a note"; n.setAttribute("aria-label", "has a note"); n.textContent = "≡"; r.append(n); }
+    if (hasKids(c)) {
+      const k = document.createElement("span"); k.className = "olk";
+      k.textContent = (c.childCount == null ? "" : c.childCount + " ") + "›";
+      k.setAttribute("aria-label", c.childCount == null ? "has items inside" : c.childCount + " inside");
+      r.append(k);
+    }
+    return r;
+  }
+  function columnEl(i, parentId) {
+    const entry = store.peek(parentId);
+    const stamp = entry ? entry.at + "|" + (entry.v || 0) + "|" + hideDone : "loading";
+    const cached = colCache.get(parentId);
+    if (cached && cached.stamp === stamp) { cached.list.dataset.col = i; for (const r of cached.list.children) if (r.dataset.id) { r.dataset.col = i; r.id = "olr-" + i + "-" + r.dataset.id; } return cached.el; }
+    const el = document.createElement("section");
+    el.className = "olcol";
+    const head = document.createElement("div"); head.className = "olch";
+    const list = document.createElement("div"); list.className = "olist"; list.setAttribute("role", "listbox"); list.tabIndex = -1; list.dataset.col = i;
+    el.append(head, list);
+    if (!entry) {
+      head.textContent = nameOf(parentId);
+      const w = document.createElement("div"); w.className = "olmsg"; w.textContent = "Loading…"; list.append(w);
+      store.load(parentId).then(draw, (e) => { w.textContent = "Couldn't load this: " + e.message; w.classList.add("bad"); });
+    } else {
+      head.textContent = entry.id === TOP ? "Home" : entry.label || render.plain(entry.name) || "(empty)";
+      list.setAttribute("aria-label", head.textContent);
+      const kids = visible(entry);
+      kids.forEach((c) => list.append(rowEl(c, i)));
+      if (!kids.length) { const m = document.createElement("div"); m.className = "olmsg"; m.textContent = entry.children.length ? "Only completed items here (hidden)." : "Nothing inside."; list.append(m); }
+      if (entry.truncated) { const m = document.createElement("div"); m.className = "olmsg"; m.textContent = `Showing the first ${entry.children.length} of ${entry.truncated}.`; list.append(m); }
+      if (entry.source === "live") { const m = document.createElement("div"); m.className = "olmsg"; m.textContent = "Read live from WorkFlowy (not in the server's copy yet)."; list.append(m); }
+      if (edit && !entry.truncated) {
+        const add = document.createElement("button"); add.type = "button"; add.className = "oladd"; add.textContent = "+ Add a line";
+        add.title = "Add a line at the end of this column"; add.dataset.col = i;
+        list.append(add);
+      }
+    }
+    colCache.set(parentId, { el, list, stamp });
+    return el;
+  }
+
+  // Keeps sel consistent with what is loaded. sel holds one id per column up to the active one; a selection that
+  // disappeared (completed and hidden, moved, deleted) falls back to the column's first line.
+  // sel can run past the active column: Shift+U keeps the columns you walked back from open on the right
+  // ("kept" columns). Arrow keys and clicks close them again (they set sel.length themselves).
+  function settle() {
+    for (let i = 0; i < Math.max(sel.length, ac + 1); i++) {        // at least up to the active column, which always has a line
+      const entry = store.peek(parentOf(i));
+      if (!entry) break;                                             // still loading: its column says so
+      const kids = visible(entry);
+      if (!kids.length) { if (i === 0) { sel = []; ac = 0; } else { sel.length = i; ac = Math.min(ac, i - 1); } break; }
+      const c = kids.find((x) => x.id === sel[i]);
+      if (!c) {
+        if (i > ac) { sel.length = i; break; }                       // a kept column whose line went away: drop it and what follows
+        sel[i] = kids[0].id; sel.length = i + 1; ac = i; break;
+      }
+      if (i < sel.length - 1 && !hasKids(c)) { sel.length = i + 1; ac = Math.min(ac, i); break; }
+    }
+    if (!sel.length) ac = 0; else ac = Math.min(ac, sel.length - 1);
+  }
+
+  function draw() {
+    if (panel.hidden || !doc || !pickEl.hidden) return;
+    panel.classList.toggle("nodetail", !showDetails);              // first, so the width below is the real one
+    panel.classList.toggle("outline", mode === "outline");
+    panel.classList.toggle("manual", mode === "manual");
+    panel.classList.toggle("writer", mode === "writer");
+    viewBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === mode)));
+    if (mode === "writer") { if (W()) W().draw(); drawCrumbs(); drawDetail(); drawStatus(); save(); return; }
+    if (isTree()) { oDraw(); drawCrumbs(); drawDetail(); drawStatus(); save(); return; }
+    settle();
+    const want = [];
+    for (let i = 0; i < Math.max(sel.length, 1); i++) want.push(parentOf(i));
+    const cur = current();
+    const lastId = sel[sel.length - 1], last = lastId && store.node(lastId);
+    if (last && (hasKids(last) || openEmpty === lastId)) want.push(lastId);   // the preview column (or an empty one → opened)
+    const seen = new Set(), pids = [];
+    for (const pid of want) { if (!pid || seen.has(pid)) break; seen.add(pid); pids.push(pid); }   // a loop (mirrors): never show a node twice
+    // Kept columns (right of the selected line's preview) show only while they fit; the path is remembered, so more
+    // room (Details off, a wider window) brings them back. Columns may narrow to COL_MIN to fit.
+    const room = Math.max(1, Math.floor((colsEl.clientWidth + 1) / (COL_MIN + 1)));
+    if (pids.length > room) pids.length = Math.max(room, Math.min(pids.length, ac + 2));
+    const els = pids.map((pid, i) => columnEl(i, pid));
+    if (colsEl.children.length !== els.length || els.some((e, k) => colsEl.children[k] !== e)) colsEl.replaceChildren(...els);
+    if (colCache.size > 60) for (const [pid, c] of colCache) if (!els.includes(c.el)) colCache.delete(pid);
+    sizeCols();
+    mark();
+    restoreEditor();
+    drawCrumbs();
+    drawDetail();
+    drawStatus();
+    if (cur && hasKids(cur)) {                                       // what → would open next is usually already there; warm the line below too
+      const entry = store.peek(parentOf(ac)), kids = visible(entry), k = kids.findIndex((x) => x.id === cur.id);
+      for (const n of [kids[k + 1], kids[k - 1]]) if (n && hasKids(n)) store.prefetch(n.id);
+    }
+    save();
+  }
+
+  function current() {
+    if (isTree()) return osel ? store.node(osel) || null : null;
+    const entry = store.peek(parentOf(ac));
+    return entry ? entry.children.find((c) => c.id === sel[ac]) : null;
+  }
+
+  function mark() {
+    for (const r of colsEl.querySelectorAll(".olrow.sel")) { r.classList.remove("sel", "act"); r.setAttribute("aria-selected", "false"); }
+    [...colsEl.querySelectorAll(".olist")].forEach((list, i) => {
+      const r = sel[i] ? list.querySelector(`.olrow[data-id="${CSS.escape(sel[i])}"]`) : null;
+      list.classList.toggle("active", i === ac);
+      if (!r) { list.removeAttribute("aria-activedescendant"); return; }
+      r.classList.add("sel"); if (i === ac) r.classList.add("act");
+      r.setAttribute("aria-selected", "true");
+      list.setAttribute("aria-activedescendant", r.id);
+      const lr = list.getBoundingClientRect(), rr = r.getBoundingClientRect();
+      if (rr.top < lr.top || rr.bottom > lr.bottom) r.scrollIntoView({ block: "nearest" });
+    });
+    const active = colsEl.querySelectorAll(".olcol")[ac];
+    if (active && revealLeft) { colsEl.scrollLeft = 0; }
+    const reveal = revealLeft; revealLeft = false;
+    if (active) {
+      const want = reveal ? active : colsEl.querySelectorAll(".olcol")[Math.min(ac + 1, colsEl.children.length - 1)] || active;
+      const cr = colsEl.getBoundingClientRect(), wr = want.getBoundingClientRect(), ar = active.getBoundingClientRect();
+      if (wr.right > cr.right) colsEl.scrollLeft += wr.right - cr.right + 8;
+      if (ar.left < cr.left) colsEl.scrollLeft -= cr.left - ar.left + 8;
+      const list = active.querySelector(".olist");
+      if (list && panel.contains(document.activeElement) && document.activeElement !== list && !document.activeElement.matches("input, select, textarea, button, a")) list.focus({ preventScroll: true });
+    }
+  }
+
+  /* Breadcrumbs: one line, on their own row. Each crumb is capped in width (full name on hover); when the trail still
+     doesn't fit, crumbs after the document fold into a "…" menu, oldest first, until it does. The document and the
+     selected line always stay. */
+  let crumbTrail = [], crumbMenu = null;
+  function drawCrumbs() {
+    const docEntry = store.peek(doc), rootEntry = store.peek(root);
+    const nm = (e, id) => nameOf(id);
+    const trail = [{ id: doc, name: nm(docEntry, doc) }];
+    docBtn.textContent = trail[0].name; docBtn.title = "Document: " + trail[0].name + ". Choose another (Shift+D)";
+    if (root !== doc) {
+      const path = rootEntry ? rootEntry.path : [];
+      const at = doc === TOP ? -1 : path.findIndex((p) => p.id === doc);
+      for (const p of path.slice(at + 1)) trail.push({ id: p.id, name: nameOf(p.id, p.name) });
+      trail.push({ id: root, name: nm(rootEntry, root) });
+    }
+    const focusEnd = trail.length;                                // then the path to the selected line, one crumb per level
+    const path = isTree() ? oPath() : sel.slice(0, ac + 1);
+    path.forEach((id, i) => trail.push({ id, name: nameOf(id), col: i }));
+    trail.forEach((t, k) => {
+      if (k === trail.length - 1) return;
+      if (t.col != null) { t.tip = "Go back to " + t.name; t.go = () => { if (isTree()) { osel = t.id; draw(); } else { ac = t.col; sel.length = t.col + 1; draw(); } }; }
+      else if (k === focusEnd - 1) { t.tip = "Back to the first level: " + t.name; t.go = () => { if (isTree()) { osel = path[0] || osel; draw(); } else { ac = 0; sel.length = Math.min(sel.length, 1); draw(); } }; }
+      else { t.tip = "Zoom out to " + t.name; t.go = () => zoomOut(t.id); }
+    });
+    crumbTrail = trail;
+    fitCrumbs();
+  }
+  function crumbEl(t, last) {
+    if (last) { const b = document.createElement("strong"); b.className = "olcur"; b.textContent = t.name; b.title = t.name; b.setAttribute("aria-current", "location"); return b; }
+    const b = document.createElement("button"); b.type = "button"; b.className = "olcrumb";
+    b.textContent = t.name; b.title = t.tip; b.onclick = t.go;
+    return b;
+  }
+  const sep = () => { const s = document.createElement("span"); s.className = "olsep"; s.setAttribute("aria-hidden", "true"); s.textContent = "›"; return s; };
+  function renderCrumbs(fold) {                                   // fold: how many crumbs after the document go into "…"
+    closeCrumbMenu();
+    const t = crumbTrail, out = [crumbEl(t[0], t.length === 1)];
+    if (fold > 0) {
+      const hidden = t.slice(1, 1 + fold);
+      const more = document.createElement("button"); more.type = "button"; more.className = "olcrumb olmore"; more.textContent = "…";
+      more.title = "Show " + hidden.length + " more: " + hidden.map((h) => h.name).join(" › ");
+      more.setAttribute("aria-label", "Show " + hidden.length + " hidden levels"); more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-expanded", "false");
+      more.onclick = (e) => { e.stopPropagation(); crumbMenu ? closeCrumbMenu() : openCrumbMenu(more, hidden); };
+      out.push(sep(), more);
+    }
+    for (let k = 1 + fold; k < t.length; k++) out.push(sep(), crumbEl(t[k], k === t.length - 1));
+    crumbsEl.replaceChildren(...out);
+  }
+  function fitCrumbs() {
+    const n = crumbTrail.length;
+    renderCrumbs(0);
+    // fold more until it fits; at most everything between the document and the selected line
+    // the selected line counts as not fitting while it is squeezed below its own cap: older crumbs fold first
+    const tight = () => {
+      if (crumbsEl.scrollWidth > crumbsEl.clientWidth + 1) return true;
+      const cur = crumbsEl.querySelector(".olcur");
+      return !!cur && cur.clientWidth + 1 < Math.min(cur.scrollWidth, parseFloat(getComputedStyle(cur).maxWidth) || Infinity);
+    };
+    for (let fold = 1; fold <= n - 2 && tight(); fold++) renderCrumbs(fold);
+  }
+  function openCrumbMenu(anchor, items) {
+    const m = document.createElement("div"); m.className = "olcmenu"; m.setAttribute("role", "menu");
+    items.forEach((t, k) => {
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem");
+      b.style.paddingLeft = 10 + Math.min(k, 8) * 12 + "px";
+      b.textContent = t.name; b.title = t.tip;
+      b.onclick = () => { closeCrumbMenu(); t.go(); };
+      m.append(b);
+    });
+    crumbRow.append(m);
+    const ar = anchor.getBoundingClientRect(), rr = crumbRow.getBoundingClientRect();
+    m.style.left = Math.max(0, ar.left - rr.left) + "px";
+    anchor.setAttribute("aria-expanded", "true");
+    crumbMenu = { m, anchor };
+    m.querySelector("button").focus();
+  }
+  function closeCrumbMenu() {
+    if (!crumbMenu) return;
+    crumbMenu.anchor.setAttribute("aria-expanded", "false");
+    crumbMenu.m.remove(); crumbMenu = null;
+  }
+  const crumbRow = crumbsEl.parentElement;
+  document.addEventListener("click", (e) => { if (crumbMenu && !crumbMenu.m.contains(e.target)) closeCrumbMenu(); });
+  crumbRow.addEventListener("keydown", (e) => {
+    if (!crumbMenu) return;
+    const items = [...crumbMenu.m.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); const a = crumbMenu.anchor; closeCrumbMenu(); a.focus(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus(); }
+  }, true);
+  let fitTimer = null;
+  try { new ResizeObserver(() => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (!panel.hidden && crumbTrail.length) fitCrumbs(); }, 60); }).observe(crumbRow); } catch (e) { /* older browser: fits on the next move */ }
+
+  /* Details pane: a "Details" header, the line's name with its type, a status row, then labelled sections: Note
+     (shown with the Markdown add-on's renderer when it is on, otherwise as text with clickable links; Shift+Enter or
+     Edit changes it), Table (when the line belongs to one), and the actions. */
+  const TYPE_NAMES = { bullets: "Bullet", todo: "Task", h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", "quote-block": "Quote", "code-block": "Code", table: "Table", board: "Board", p: "Paragraph" };
+  let noteEditing = null;              // { id, ta, timer }
+  function typeOf(c) {
+    if (c.label && !render.plain(c.name).trim()) return c.label === "Header" ? "Table header" : "Table row";
+    if (c.cellLabel) return "Table cell";
+    return TYPE_NAMES[c.layoutMode] || "Bullet";
+  }
+  function when(sec) {
+    if (!sec || (sec < 1e11 ? sec : sec / 1000) < 946684800) return "";   // missing or before 2000: not a real date
+    const d = new Date(sec > 1e11 ? sec : sec * 1000), now = new Date();
+    const date = d.toLocaleDateString(undefined, d.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+    const sameDay = d.toDateString() === now.toDateString();
+    return sameDay ? "today, " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : date;
+  }
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function section(title, extra) {
+    const sec = el("section", "olsec"), h = el("div", "olsech");
+    h.append(el("span", null, title));
+    if (extra) h.append(extra);
+    sec.append(h);
+    return sec;
+  }
+  // A note as text: Markdown (through the Markdown add-on, when it is on) or plain text with clickable web links.
+  function noteView(raw) {
+    const text = edit.shown(raw || "");                    // encrypted text shows as 🔒
+    const box = el("div", "olnotebody");
+    if (window.wbMd && window.wbMd.settings && window.wbMd.settings.enabled) { box.classList.add("nt-view"); window.wbMd.render(text, box); return box; }
+    for (const part of text.split(/(https?:\/\/[^\s<>"')\]]+)/g)) {
+      if (/^https?:\/\//.test(part)) { const a = el("a", null, part); a.href = part; a.target = "_blank"; a.rel = "noopener noreferrer"; box.append(a); }
+      else if (part) box.append(part);
+    }
+    return box;
+  }
+  function drawDetail() {
+    panel.classList.toggle("nodetail", !showDetails);
+    if (!showDetails) return;
+    const c = current();
+    if (noteEditing && c && noteEditing.id === c.id && noteEditing.ta.isConnected) return;   // don't redraw under the note editor
+    detailEl.replaceChildren();
+    const head = el("div", "oldh", "Details");
+    detailEl.append(head);
+    if (!c) { detailEl.append(el("p", "olmsg", "Select a line to see its details.")); return; }
+
+    // name and type
+    const nameBox = el("div", "oldname");
+    const chip = el("span", "olchip", typeOf(c));
+    const h = el("h3", "lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
+    if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.name(c.name));
+    if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
+    nameBox.append(h, chip);
+
+    // status
+    const bits = [];
+    if (c.layoutMode === "todo") bits.push(c.completedAt ? "Done" : "To do"); else if (c.completedAt) bits.push("Completed");
+    if (c.childCount) bits.push(c.childCount + (c.childCount === 1 ? " item" : " items") + " inside");
+    if (when(c.modifiedAt)) bits.push("Last changed " + when(c.modifiedAt));
+    const status = el("div", "olstatus");
+    bits.forEach((b, k) => { if (k) status.append(el("span", "oldot", "·")); status.append(el("span", null, b)); });
+
+    // note
+    const locked = edit.locked(c.note);
+    const editBtn = el("button", "olsecbtn", c.note ? "Edit" : "Add");
+    editBtn.type = "button"; editBtn.title = (c.note ? "Edit" : "Add") + " the note (Shift+Enter)";
+    editBtn.onclick = () => startNoteEdit();
+    if (locked) editBtn.hidden = true;
+    const noteSec = section("Note", editBtn);
+    if (c.note) noteSec.append(noteView(c.note));
+    else { const add = el("button", "oladdnote", "+ Add a note"); add.type = "button"; add.onclick = () => startNoteEdit(); noteSec.append(add); }
+    if (locked) noteSec.append(el("p", "olmsg", "This note has encrypted text; edit it in the board's item editor."));
+
+    // actions
+    const acts = el("div", "olacts");
+    const a = el("a", null, "Open in WorkFlowy ↗"); a.href = render.link(c.id); a.target = "_blank"; a.rel = "noopener noreferrer";
+    const copy = el("button", null, "Copy link"); copy.type = "button";
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(render.link(store.realId(c.id))); copy.textContent = "Copied ✓"; }
+      catch (e) { copy.textContent = "Couldn't copy"; }
+      setTimeout(() => { if (copy.isConnected) copy.textContent = "Copy link"; }, 1600);
+    };
+    acts.append(a, copy);
+    if (hasKids(c)) { const f = el("button", null, "Zoom in"); f.type = "button"; f.title = "Make this the first column (Shift+F)"; f.onclick = () => focusHere(); acts.append(f); }
+    if (hasKids(c) && isTree() && mode !== "writer") {
+      const ex = el("button", null, "Open whole branch"); ex.type = "button"; ex.title = "Open this line and every line inside it, at every depth (Shift+E)"; ex.onclick = () => expandAll(c.id);
+      const co = el("button", null, "Close whole branch"); co.type = "button"; co.title = "Close this line and every line inside it (Shift+C)"; co.onclick = () => collapseAll(c.id);
+      acts.append(ex, co);
+    }
+
+    detailEl.append(nameBox, status, noteSec);
+    const tableId = tableFor(c);
+    if (tableId) drawGrid(tableId, c.id);
+    const ver = versionsSection(c); if (ver) detailEl.append(ver);
+    detailEl.append(acts);
+  }
+
+  /* ---------- versions (the Details pane's Versions section) ----------
+     "Track" marks the selected line: the board's server then saves a version of it, and of everything under it, every
+     time it changed (checked every 15 minutes, including edits made in WorkFlowy itself). Versions are files next to
+     the board (in workflowy_version.py's format); they are never written to WorkFlowy. Click a version to see what
+     changed. */
+  const verCache = new Map();                                       // id -> { at, data }
+  const VER_SHOW = 8;
+  function verWhen(iso) {
+    const d = new Date(iso); if (isNaN(d)) return iso;
+    const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const day = new Date(); day.setHours(0, 0, 0, 0);
+    const diff = Math.round((day - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    if (diff === 0) return "Today " + t;
+    if (diff === 1) return "Yesterday " + t;
+    return d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() === day.getFullYear() ? undefined : "numeric" }) + " " + t;
+  }
+  function versionsSection(c) {
+    const id = store.realId(c.id);
+    if (!id || String(id).startsWith("tmp-") || id === TOP_ID || (c.label && !render.plain(c.name).trim())) return null;
+    const btn = el("button", "olsecbtn", "Track"); btn.type = "button";
+    const sec = section("Versions", btn), body = el("div", "olver");
+    sec.append(body);
+    const fill = (d) => {
+      body.replaceChildren();
+      btn.textContent = d.tracked ? "Tracking ✓" : "Track";
+      btn.classList.toggle("on", d.tracked);
+      btn.title = d.tracked ? "Stop saving versions of this line (the saved ones stay)" : "Save a version of this line, and everything under it, whenever it changes";
+      btn.onclick = () => setTracked(id, !d.tracked, c);
+      btn.hidden = false;
+      if (!d.tracked && d.coveredBy) {                                // inside a tracked branch: its versions, counting only changes here
+        btn.hidden = true;
+        const cov = el("p", "olvercov");
+        cov.append("Included in the versions of “" + d.coveredBy.name.slice(0, 60) + "”. ");
+        const show = el("button", "olverlink", "Show"); show.type = "button"; show.title = "Select “" + d.coveredBy.name.slice(0, 60) + "” to see all its versions";
+        // the open document (or the line you zoomed into) can't be selected inside itself: list its versions in a box
+        show.onclick = () => (d.coveredBy.id === root || d.coveredBy.id === doc ? openVersionList(d.coveredBy.id) : goTo(d.coveredBy.id));
+        cov.append(show); body.append(cov);
+        const all = d.versions, rows = [];
+        all.forEach((v, k) => { const oldest = k === all.length - 1 || !all[k + 1].present; if (v.present && (v.changes > 0 || oldest)) rows.push(k); });
+        const more = rows.length > VER_SHOW && !verCache.get(id).all;
+        for (const k of more ? rows.slice(0, VER_SHOW) : rows) {
+          const v = all[k], first = k === all.length - 1 || !all[k + 1].present;
+          const r = el("button", "olverrow"); r.type = "button";
+          r.append(el("span", "olvert", verWhen(v.at)));
+          r.append(el("span", "olveri", first && !v.changes ? "first version with this line" : v.changes + (v.changes === 1 ? " change here" : " changes here")));
+          r.title = "See what changed in this line's branch";
+          r.onclick = () => openChanges(d.coveredBy.id, c, all, k, id);
+          body.append(r);
+        }
+        if (more) { const m = el("button", "olvermore", "Show all " + rows.length); m.type = "button"; m.onclick = () => { verCache.get(id).all = true; fill(d); }; body.append(m); }
+        if (!rows.length) body.append(el("p", "olmsg", "No version has this line yet; it will be in the next one."));
+        else if (rows.length === 1 && !all[rows[0]].changes) body.append(el("p", "olmsg", "No changes here since then."));
+        return;
+      }
+      if (!d.versions.length) {
+        body.append(el("p", "olmsg", d.tracked ? "Tracking: the first version is being saved." : "Not tracked. Track saves a copy of this line and everything under it whenever it changes (checked every " + (d.check && d.check.minutes || 15) + " minutes). Copies are files next to the board; nothing is written to WorkFlowy."));
+        return;
+      }
+      const all = d.versions, more = all.length > VER_SHOW && !verCache.get(id).all;
+      for (const [k, v] of (more ? all.slice(0, VER_SHOW) : all).entries()) {
+        const r = el("button", "olverrow"); r.type = "button";
+        r.append(el("span", "olvert", verWhen(v.at)));
+        const info = [v.lines != null ? v.lines + (v.lines === 1 ? " line" : " lines") : null, v.changes == null ? (k === all.length - 1 ? "first version" : null) : v.changes + (v.changes === 1 ? " change" : " changes")].filter(Boolean).join(" · ");
+        r.append(el("span", "olveri", info));
+        r.title = "See what changed";
+        r.onclick = () => openChanges(id, c, all, k);
+        body.append(r);
+      }
+      if (more) { const m = el("button", "olvermore", "Show all " + all.length); m.type = "button"; m.onclick = () => { verCache.get(id).all = true; fill(d); }; body.append(m); }
+      if (!d.tracked) body.append(el("p", "olmsg", "Not tracked any more; these versions are kept."));
+    };
+    const cached = verCache.get(id);
+    if (cached && Date.now() - cached.at < 30000) fill(cached.data);
+    else {
+      body.append(el("p", "olmsg", "Loading…"));
+      api("/docview/versions?id=" + encodeURIComponent(id)).then((d) => { verCache.set(id, { at: Date.now(), data: d, all: cached && cached.all }); if (sec.isConnected) fill(d); },
+        (e) => { if (sec.isConnected) body.replaceChildren(el("p", "olmsg", "Versions aren't available: " + e.message)); });
+    }
+    return sec;
+  }
+  async function setTracked(id, on, c) {
+    try {
+      const res = await fetch("/docview/versions/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, on, name: render.plain(c.name) }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "failed (" + res.status + ")");
+      verCache.delete(id); drawDetail();
+      showMsg(on ? "Tracking versions of “" + nameOf(c.id).slice(0, 40) + "”." + (d.saved ? " First version saved." : "") : "Stopped tracking “" + nameOf(c.id).slice(0, 40) + "”. Its versions are kept.");
+    } catch (e) { showMsg("Couldn't change tracking: " + e.message); }
+  }
+  // What changed: a list over the panel, comparing a version with the one before it, or with now.
+  let verDlg = null;
+  const LAYOUT_NAMES = { bullets: "bullet", todo: "to-do", h1: "heading 1", h2: "heading 2", h3: "heading 3", "quote-block": "quote", "code-block": "code", table: "table", p: "paragraph" };
+  function changeText(x) {
+    const mask = (t) => (typeof maskTokens === "function" ? maskTokens(String(t || "")) : String(t || ""));   // encrypted text shows as 🔒
+    const q = (t) => "“" + (mask(t) || "(no text)").slice(0, 80) + "”";
+    const inside = x.inside ? " (and " + x.inside + " line" + (x.inside === 1 ? "" : "s") + " inside)" : "";
+    switch (x.kind) {
+      case "renamed": return ["Changed", q(x.from) + " → " + q(x.to)];
+      case "note": return ["Note", "the note of " + q(x.name) + " changed"];
+      case "completed": return ["Done", q(x.name) + " was completed"];
+      case "uncompleted": return ["Not done", q(x.name) + " was marked not done"];
+      case "type": return ["Type", q(x.name) + ": " + (LAYOUT_NAMES[x.from] || x.from) + " → " + (LAYOUT_NAMES[x.to] || x.to)];
+      case "moved": return ["Moved", q(x.name) + " from " + q(x.fromParent || "the top") + " to " + q(x.toParent || "the top")];
+      case "reordered": return ["Reordered", q(x.name) + " moved within " + q(x.parent || "the top")];
+      case "added": return ["Added", q(x.name) + (x.parent ? " under " + q(x.parent) : "") + inside];
+      case "deleted": return ["Deleted", q(x.name) + (x.parent ? " from " + q(x.parent) : "") + inside];
+      default: return [x.kind, q(x.name)];
+    }
+  }
+  function openChanges(id, c, all, k, within) {
+    if (!verDlg) {
+      verDlg = el("div", "olvdlg"); verDlg.setAttribute("role", "dialog"); verDlg.setAttribute("aria-modal", "true");
+      verDlg.innerHTML = '<div class="olvbox"><div class="olvhead"><h3></h3><button type="button" class="olvclose" aria-label="Close">✕</button></div><div class="olvsw" role="group"><button type="button" data-w="prev">Since the version before</button><button type="button" data-w="now">From then to now</button></div><p class="olvsub"></p><div class="olvlist"></div></div>';
+      panel.append(verDlg);
+      verDlg.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); closeChanges(); } }, true);
+      verDlg.addEventListener("click", (e) => { if (e.target === verDlg || e.target.closest(".olvclose")) closeChanges(); });
+    }
+    verDlg.querySelector(".olvsw").hidden = false;
+    verDlg.hidden = false;
+    if (k < 0) return;
+    const v = all[k], before = all[k + 1];
+    let which = before ? "prev" : "now";
+    verDlg.querySelector("h3").textContent = "Changes in “" + nameOf(c.id).slice(0, 60) + "”";
+    const sw = verDlg.querySelector(".olvsw"), sub = verDlg.querySelector(".olvsub"), list = verDlg.querySelector(".olvlist");
+    const show = async () => {
+      for (const b of sw.querySelectorAll("button")) { b.setAttribute("aria-pressed", String(b.dataset.w === which)); b.disabled = b.dataset.w === "prev" && !before; }
+      sub.textContent = which === "prev" ? "From " + verWhen(before.at) + " to " + verWhen(v.at) : "From " + verWhen(v.at) + " to now";
+      list.replaceChildren(el("p", "olmsg", "Comparing…"));
+      const a = which === "prev" ? before.file : v.file, b = which === "prev" ? v.file : "now";
+      try {
+        const d = await api("/docview/versions/diff?id=" + encodeURIComponent(id) + "&a=" + encodeURIComponent(a) + "&b=" + encodeURIComponent(b) + (within ? "&in=" + encodeURIComponent(within) : ""));
+        list.replaceChildren();
+        if (!d.changes.length) { list.append(el("p", "olmsg", (which === "now" ? "Nothing changed since this version" : "No changes") + (within ? " in this line's branch." : "."))); return; }
+        for (const x of d.changes) {
+          const [tag, text] = changeText(x);
+          const r = el(x.kind === "deleted" ? "div" : "button", "olvrow k-" + x.kind);
+          if (x.kind !== "deleted") { r.type = "button"; r.title = "Go to this line"; r.onclick = () => { closeChanges(); goTo(x.id); }; }
+          r.append(el("span", "olvtag", tag), el("span", "olvtext", text));
+          list.append(r);
+        }
+        list.append(el("p", "olmsg", d.changes.length + (d.changes.length === 1 ? " change" : " changes") + (which === "now" ? " (now = the board's copy of your outline; press ↻ for the very latest)" : "")));
+      } catch (e) { list.replaceChildren(el("p", "olmsg", "Couldn't compare: " + e.message)); }
+    };
+    sw.onclick = (e) => { const b = e.target.closest("button[data-w]"); if (b && !b.disabled) { which = b.dataset.w; show(); } };
+    verDlg.hidden = false;
+    show();
+    verDlg.querySelector(".olvclose").focus();
+  }
+  // All the versions of a tracked line, in the same box (for the document you have open, which can't be selected).
+  async function openVersionList(id) {
+    openChanges(id, { id }, [], -1);                                  // builds the box
+    const list = verDlg.querySelector(".olvlist"), sub = verDlg.querySelector(".olvsub");
+    verDlg.querySelector("h3").textContent = "Versions of “" + nameOf(id).slice(0, 60) + "”";
+    verDlg.querySelector(".olvsw").hidden = true;
+    sub.textContent = "Newest first. Click one to see what changed.";
+    list.replaceChildren(el("p", "olmsg", "Loading…"));
+    try {
+      const d = await api("/docview/versions?id=" + encodeURIComponent(id));
+      list.replaceChildren();
+      d.versions.forEach((v, k) => {
+        const r = el("button", "olverrow"); r.type = "button";
+        r.append(el("span", "olvert", verWhen(v.at)), el("span", "olveri", [v.lines != null ? v.lines + " lines" : null, v.changes == null ? "first version" : v.changes + (v.changes === 1 ? " change" : " changes")].filter(Boolean).join(" · ")));
+        r.onclick = () => openChanges(id, { id }, d.versions, k);
+        list.append(r);
+      });
+      if (!d.versions.length) list.append(el("p", "olmsg", "No versions yet."));
+    } catch (e) { list.replaceChildren(el("p", "olmsg", "Couldn't load the versions: " + e.message)); }
+  }
+  function closeChanges() { if (verDlg) verDlg.hidden = true; focusList(); }
+  // Go to a line anywhere in the document (from the list of changes).
+  async function goTo(id) {
+    let e; try { e = await store.load(id); } catch (x) { showMsg("That line isn't in your outline any more."); return; }
+    const ids = e.path.map((p) => p.id);
+    if (doc !== TOP_ID && !ids.includes(doc) && id !== doc) { showMsg("That line is outside this document now."); return; }
+    if (root !== id && !ids.includes(root) && root !== TOP_ID) root = doc;
+    if (isTree()) {
+      osel = id;
+      const from = root === TOP_ID ? 0 : ids.indexOf(root) + 1;
+      for (const x of ids.slice(from)) expanded.add(x);
+      saveExp();
+      if (mode === "writer" && W()) W().reveal();
+      draw(); focusList();
+    } else {
+      const from = root === TOP_ID ? 0 : ids.indexOf(root) + 1;
+      sel = [...ids.slice(from), id]; ac = sel.length - 1; draw(); focusList();
+    }
+  }
+
+  /* Note editing: Shift+Enter (or Edit / + Add a note) opens the note in a box in the Details pane. It saves as you
+     pause and when you leave it; Esc or Shift+Enter saves and goes back to the columns. Ctrl+Z undoes it afterwards. */
+  function startNoteEdit() {
+    if (editing) finish();
+    const c = current(); if (!c) return;
+    if (edit.locked(c.note)) { showMsg("This note has encrypted text; edit it in the board's item editor."); return; }
+    if (c.label && !render.plain(c.name).trim()) { showMsg("Table rows can't have notes here: press → and use a cell."); return; }
+    if (!showDetails) { showDetails = true; if (detailsEl) detailsEl.checked = true; lsSet("details", true); draw(); }
+    drawDetail();
+    const sec = [...detailEl.querySelectorAll(".olsec")].find((x) => x.querySelector(".olsech span").textContent === "Note");
+    if (!sec) return;
+    const ta = el("textarea", "olnoteedit"); ta.rows = 4; ta.value = edit.text(c.note || ""); ta.setAttribute("aria-label", "Note");
+    ta.placeholder = "Write a note…";
+    [...sec.children].slice(1).forEach((x) => x.remove());
+    sec.querySelector(".olsecbtn").hidden = true;
+    sec.append(ta, el("div", "olhint", "Shift+Enter or Esc to finish · saves as you type"));
+    noteEditing = { id: c.id, ta, timer: null, base: c.note || "" };
+    checkBeforeEdit(noteEditing, "note");
+    const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 420) + "px"; };
+    fit();
+    ta.addEventListener("input", () => { fit(); clearTimeout(noteEditing && noteEditing.timer); if (noteEditing) noteEditing.timer = setTimeout(() => saveNote(true), 800); });
+    ta.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finishNote(); focusList(); return; }
+      e.stopPropagation();                                            // typing stays away from the board's shortcuts
+    });
+    ta.addEventListener("blur", () => setTimeout(() => { if (noteEditing && noteEditing.ta === ta && document.activeElement !== ta) finishNote(); }, 0));
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  function saveNote(quiet) {
+    const ne = noteEditing; if (!ne) return;
+    if (quiet && ne.checking) return;                                 // wait for the change check
+    const n = store.node(ne.id); if (!n) return;
+    const next = ne.ta.value.trim() ? edit.name(n.note || "", ne.ta.value) : "";
+    if (next !== (n.note || "")) { const base = ne.baseUsed ? undefined : ne.base; ne.baseUsed = true; store.setNote(ne.id, next, { quiet: true, base }); wrote = true; }
+  }
+  function finishNote() {
+    const ne = noteEditing; if (!ne) return;
+    clearTimeout(ne.timer);
+    saveNote();
+    noteEditing = null;
+    store.touch([store.parentOf(ne.id), ne.id]);
+    draw();
+  }
+
+  // The table the selected line belongs to: the line itself, its parent (a row), or its grandparent (a cell).
+  const curParent = () => (isTree() ? store.parentOf(osel) : parentOf(ac));
+  function tableFor(c) {
+    if (c.layoutMode === "table") return c.id;
+    const pe = store.peek(curParent());
+    if (pe && pe.layoutMode === "table") return pe.id;
+    if (pe && pe.tableRow) return pe.tableRow.tableId;
+    return null;
+  }
+  function drawGrid(tableId, selId) {
+    const sec = section("Table"), box = document.createElement("div"); box.className = "olgridbox";
+    sec.append(box);
+    detailEl.append(sec);
+    const e = store.peek(tableId);
+    if (!e || !e.table) {
+      box.textContent = "Loading the table…"; box.classList.add("olmsg");
+      store.load(tableId).then(() => { if (box.isConnected) drawDetail(); }, () => { box.textContent = "Couldn't load the table."; });
+      return;
+    }
+    const rows = e.table.rows;
+    if (!rows.length) { box.textContent = "The table is empty."; box.classList.add("olmsg"); return; }
+    const width = Math.max(...rows.map((r) => r.cells.length));
+    const t = document.createElement("table"); t.className = "olgrid";
+    rows.forEach((r, k) => {
+      const tr = document.createElement("tr");
+      if (r.id === selId || r.cells.some((x) => x.id === selId)) tr.className = "olgsel";
+      for (let i = 0; i < width; i++) {
+        const cell = r.cells[i], td = document.createElement(k === 0 ? "th" : "td");
+        if (cell) { td.append(render.name(cell.name)); if (cell.id === selId) td.className = "olgcell"; }
+        tr.append(td);
+      }
+      t.append(tr);
+    });
+    sec.querySelector(".olsech").append(el("span", "olsecnote", (rows.length - 1) + (rows.length === 2 ? " row" : " rows")));
+    box.append(t);
+  }
+
+  function drawStatus() {
+    if (Date.now() < msgUntil) return;
+    if (!store.indexTime) { statusEl.textContent = ""; return; }
+    const mins = Math.round((Date.now() - store.indexTime) / 60000);
+    statusEl.textContent = (mins < 1 ? "Outline copy just updated" : `Outline copy from ${mins} min ago`) + (store.throttled ? " (refresh again in a minute)" : "");
+  }
+
+  /* ---------- moving around ---------- */
+  function move(delta, abs) {
+    const entry = store.peek(parentOf(ac)); if (!entry) return;
+    const kids = visible(entry); if (!kids.length) return;
+    let k = kids.findIndex((c) => c.id === sel[ac]);
+    k = abs != null ? abs : Math.max(0, Math.min(kids.length - 1, (k < 0 ? 0 : k) + delta));
+    if (abs != null && abs < 0) k = kids.length - 1;
+    sel[ac] = kids[k].id; sel.length = ac + 1;
+    draw();
+  }
+  // → : into the selected line. On a line with nothing inside (or only hidden completed lines), an empty column opens and
+  // its first line starts, like WorkFlowy; Esc on it without typing closes the column again and creates nothing.
+  async function into() {
+    const c = current(); if (!c) return;
+    if (hasKids(c) && sel.length > ac + 1) { ac += 1; draw(); return; }   // a kept column is open: step back into it, same line
+    try { await store.load(c.id); } catch (e) { showMsg("Couldn't open it: " + e.message); return; }
+    const kids = visible(store.peek(c.id));
+    if (!kids.length) {
+      if (!edit) return;
+      sel.length = ac + 1; openEmpty = c.id; draw();
+      startNew(ac + 1, null);
+      return;
+    }
+    sel.length = ac + 1; ac += 1; sel[ac] = kids[0].id; draw();
+  }
+  function out() {
+    if (ac > 0) { ac -= 1; sel.length = ac + 1; draw(); return; }
+    if (root !== doc) zoomOut(null, false);                  // ← past the first column: one level out, onto the line you came from
+  }
+  async function focusOn(id, selectId) {
+    if (!id) return;
+    try { await store.load(id); } catch (e) { showMsg(e.message); return; }
+    root = (store.peek(id) || {}).id || id; ac = 0; sel = selectId ? [selectId] : []; draw();
+  }
+  // Shift+F: focus on the selected line; a line with nothing inside focuses on the column it's in, keeping it selected.
+  function focusHere() {
+    const c = current();
+    if (!c) return;
+    if (isTree()) {
+      if (hasKids(c)) { root = c.id; osel = null; store.load(c.id).then(draw, () => {}); draw(); return; }
+      const parent = store.parentOf(c.id);
+      if (!parent || parent === root) { showMsg("“" + nameOf(c.id).slice(0, 40) + "” has nothing inside to zoom into."); return; }
+      root = parent; draw(); return;
+    }
+    if (hasKids(c)) { focusOn(c.id); return; }
+    const parent = parentOf(ac);
+    if (parent === root) { showMsg("“" + nameOf(c.id).slice(0, 40) + "” has nothing inside to zoom into."); return; }
+    focusOn(parent, c.id);
+  }
+  // Zoom out to an ancestor of the current first column (default: one level up), keeping every column you had open:
+  // the levels in between become columns on the left and the same line stays selected. keepActive false moves the
+  // selection onto the old first column instead (← from the first column).
+  async function zoomOut(toId, keepActive = true, noDraw = false) {
+    if (root === doc || root === TOP) return false;
+    const e = store.peek(root);
+    const path = e ? e.path.map((p) => p.id) : [];
+    const target = toId || (path.length ? path[path.length - 1] : TOP);
+    const from = target === TOP ? 0 : path.indexOf(target) + 1;
+    if (target !== TOP && from === 0) { await focusOn(target); return false; }   // not an ancestor we know: plain zoom
+    const between = [...path.slice(from), root];                              // the new columns' selections, left to right
+    try { await store.load(target); } catch (x) { showMsg(x.message); return false; }
+    const keep = keepActive ? sel.slice() : sel.slice(0, ac + 1);   // Shift+U keeps the columns to the right
+    root = (store.peek(target) || {}).id || target;
+    if (keepActive) { sel = [...between, ...keep]; ac = keep.length ? between.length + Math.min(ac, keep.length - 1) : between.length - 1; }
+    else { sel = between; ac = between.length - 1; }
+    revealLeft = true;
+    if (!noDraw) draw();
+    return true;
+  }
+  /* Shift+U walks back up the path you zoomed down: one level out, and the selection moves up to the line above, so the
+     new level shows on the left and the columns on the right stay open; only when the window is full do columns close
+     from the far right. At the top of the document it just moves the selection up a column, like ←. */
+  async function up() {
+    if (isTree()) return oZoomOut();
+    const zoomed = await zoomOut(null, true, true);
+    if (ac > 0) { ac -= 1; if (!zoomed) { sel.length = ac + 1; msgUntil = 0; } }
+    else if (!zoomed) { showMsg("Already at the top of the document."); return; }
+    if (zoomed) {
+      const e = store.peek(root);
+      showMsg("Zoomed out to " + nameOf(root));
+      crumbsEl.classList.remove("olflash"); void crumbsEl.offsetWidth; crumbsEl.classList.add("olflash");
+    }
+    draw();
+  }
+  function selectRow(r) {
+    const i = Number(r.dataset.col);
+    ac = i; sel[i] = r.dataset.id; sel.length = i + 1; draw();
+  }
+  let typed = "", typedAt = 0;
+  function typeAhead(ch) {
+    const now = Date.now(); typed = now - typedAt > 800 ? ch : typed + ch; typedAt = now;
+    if (isTree()) {
+      const oRows = mode === "writer" ? (W() ? W().rows() : []) : oRowsAll_();
+      const rows = mode === "manual" ? oRows.filter((r) => r.depth === (oRows.find((x) => x.id === osel) || {}).depth) : oRows, start = Math.max(0, rows.findIndex((r) => r.id === osel));
+      const order = typed.length === 1 ? [...rows.slice(start + 1), ...rows.slice(0, start + 1)] : [...rows.slice(start), ...rows.slice(0, start)];
+      const hit = order.find((r) => nameOf(r.id).trim().toLowerCase().startsWith(typed.toLowerCase()));
+      if (hit) { osel = hit.id; draw(); }
+      return;
+    }
+    const entry = store.peek(parentOf(ac)); if (!entry) return;
+    const kids = visible(entry), start = Math.max(0, kids.findIndex((c) => c.id === sel[ac]));
+    const order = typed.length === 1 ? [...kids.slice(start + 1), ...kids.slice(0, start + 1)] : [...kids.slice(start), ...kids.slice(0, start)];
+    const hit = order.find((c) => nameOf(c.id).trim().toLowerCase().startsWith(typed.toLowerCase()));
+    if (hit) { sel[ac] = hit.id; sel.length = ac + 1; draw(); }
+  }
+
+  let msgUntil = 0, undoBtn = null;
+  function showMsg(t) { if (undoBtn) undoBtn.hidden = true; statusEl.textContent = t; msgUntil = Date.now() + 4000; }
+  // A message with an Undo button beside it, for 10 seconds (after a delete).
+  function showUndo(t) {
+    statusEl.textContent = t; msgUntil = Date.now() + 10000;
+    if (!undoBtn) {
+      undoBtn = document.createElement("button"); undoBtn.type = "button"; undoBtn.className = "olundo"; undoBtn.textContent = "Undo";
+      undoBtn.title = "Undo (Ctrl+Z)";
+      undoBtn.addEventListener("click", () => { undoBtn.hidden = true; undo(); });
+      statusEl.after(undoBtn);
+    }
+    undoBtn.hidden = false;
+    clearTimeout(showUndo.t); showUndo.t = setTimeout(() => { undoBtn.hidden = true; drawStatus(); }, 10000);
+  }
+
+  /* ---------- deleting ----------
+     Shift+Delete (or Ctrl+Shift+Backspace, also while typing) deletes the selected line and everything under it, for
+     good: WorkFlowy's API has no trash. A line with lines inside asks first. Ctrl+Z (or Undo beside the message) builds
+     it again as new lines with the same text, notes, types and completed state; links to it and mirrors of it don't
+     come back, and a branch of more than store.REBUILD_MAX lines can't be built again. */
+  let dlg = null;
+  // A question with two buttons (default: Cancel / Delete). The "no" button has the focus, so Enter or Esc never does
+  // the risky thing by accident. Resolves true for "yes".
+  function confirmDelete(question, detail, labels) {
+    const L = Object.assign({ yes: "Delete", no: "Cancel", danger: true }, labels || {});
+    if (!dlg) {
+      dlg = document.createElement("div"); dlg.className = "oldlg"; dlg.setAttribute("role", "alertdialog"); dlg.setAttribute("aria-modal", "true");
+      dlg.innerHTML = '<div class="oldlgbox"><p class="oldlgq"></p><p class="oldlgd"></p><div class="oldlgb"><button type="button" class="oldlgno">Cancel</button><button type="button" class="oldlgyes">Delete</button></div></div>';
+      panel.append(dlg);
+    }
+    dlg.querySelector(".oldlgq").textContent = question;
+    dlg.querySelector(".oldlgd").textContent = detail;
+    dlg.hidden = false;
+    const yes = dlg.querySelector(".oldlgyes"), no = dlg.querySelector(".oldlgno");
+    yes.textContent = L.yes; no.textContent = L.no; yes.classList.toggle("safe", !L.danger);
+    no.focus();
+    return new Promise((done) => {
+      const end = (v) => { dlg.hidden = true; dlg.removeEventListener("keydown", key, true); yes.onclick = no.onclick = null; dlg.onclick = null; done(v); };
+      const key = (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") { e.preventDefault(); end(false); }
+        else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); }
+        else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); }
+      };
+      dlg.addEventListener("keydown", key, true);
+      yes.onclick = () => end(true); no.onclick = () => end(false);
+      dlg.onclick = (e) => { if (e.target === dlg) end(false); };
+    });
+  }
+  async function deleteLine(id) {
+    if (!edit) return null;
+    if (editing) { const was = editing.id, pend = editing.pending; finish(); if (pend) { focusList(); return null; } id = id || was; }
+    if (noteEditing) finishNote();
+    id = id || (current() && current().id);
+    const c = id && store.node(id); if (!c) return null;
+    if (id === doc || id === root) { showMsg("That's the line you have open. Zoom out (Shift+U) to delete it."); return null; }
+    const name = (render.plain(c.name).trim() || "this line").slice(0, 60);
+    if (hasKids(c)) {
+      showMsg("Counting the lines inside…");
+      let n = c.childCount || 0;
+      try { n = await store.countInside(id); } catch (x) { /* use the direct count */ }
+      const ok = await confirmDelete(`Delete “${name}” and the ${n.toLocaleString()} line${n === 1 ? "" : "s"} inside it?`,
+        n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).");
+      drawStatus();
+      if (!ok) { focusList(); return null; }
+    }
+    // what to select afterwards: the next line, else the one before, else the line it was in
+    const p = store.parentOf(id) || (isTree() ? null : parentOf(ac));
+    const e = p && store.peek(p), vis = e ? visible(e) : [], k = vis.findIndex((x) => x.id === id);
+    const next = vis[k + 1] || vis[k - 1] || null;
+    const r = await store.remove(id);
+    if (!r) { showMsg("It's already gone."); return null; }
+    wrote = true;
+    if (isTree()) osel = next ? next.id : p && p !== root ? p : null;
+    else if (next) { sel[ac] = next.id; sel.length = ac + 1; }
+    else if (ac > 0) { sel.length = ac; ac -= 1; }
+    else sel.length = 0;
+    draw();
+    focusList();
+    showUndo(`Deleted “${name}”` + (r.inside ? ` and ${r.inside} line${r.inside === 1 ? "" : "s"} inside` : "") + ".");
+    return isTree() ? osel : next ? next.id : null;
+  }
+
+  /* ---------- editing (WorkFlowy's keys) ----------
+     F2, or clicking the selected line again, edits it; Enter adds a line below; Tab / Shift+Tab indent and outdent;
+     Ctrl+Enter completes; Ctrl+Shift+↑/↓ move the line; Ctrl+Z undoes. While editing: Enter saves and starts the next
+     line, ↑/↓ save and edit the line above/below, Esc saves and stops. A new line is only created once it has text.
+     Nothing is ever deleted. Every change goes through wbOutline.store, which saves to WorkFlowy in order. */
+  let openEmpty = null;                // a line with nothing inside whose (empty) column → opened, to add its first line
+  let clickTimer = null;
+  let editing = null;                  // { id | null (new line), col, row, input, pending, parentId, index, layout, timer }
+  let wrote = false;                   // something was saved: the week board re-reads when Columns closes
+  const fullIndex = (parentId, id) => { const e = store.peek(parentId); return e ? e.children.findIndex((c) => c.id === id) : -1; };
+  function editorFor(row, value) {
+    const t = row.querySelector(".olt");
+    const input = document.createElement("input");
+    input.type = "text"; input.className = "oledit"; input.value = value; input.spellcheck = true;
+    input.setAttribute("aria-label", "Edit line");
+    t.replaceChildren(input);
+    row.classList.add("editing");
+    input.addEventListener("keydown", editKeys);
+    input.addEventListener("input", () => {
+      if (!editing) return;
+      // "[ ] " / "[x] " typed at the start: make it a to-do straight away, as WorkFlowy does
+      if (/^\s*(?:[-*]\s+)?\[( |x|X)?\]\s/.test(editing.input.value)) {
+        if (editing.pending) {
+          const t = edit.todo(editing.input.value), inp = editing.input, at = Math.max(0, (inp.selectionStart || 0) - t.cut);
+          editing.layout = "todo"; editing.done = t.done;
+          inp.value = t.text; inp.setSelectionRange(at, at);
+          const g = editing.row.querySelector(".olg"); if (g) g.textContent = t.done ? "☑" : "☐";
+        } else { clearTimeout(editing.timer); autosave(); }
+        return;
+      }
+      if (editing.pending) return;
+      clearTimeout(editing.timer); editing.timer = setTimeout(autosave, 800);
+    });
+    // leaving the line saves it; a redraw that briefly moved the editor (and gave focus back) doesn't count
+    input.addEventListener("blur", () => setTimeout(() => { if (editing && editing.input === input && document.activeElement !== input && panel.contains(document.activeElement) !== null) finish(); }, 0));
+    input.focus();
+    input.setSelectionRange(value.length, value.length);
+    return input;
+  }
+  function rowOf(col, id) { const list = colsEl.querySelectorAll(".olist")[col]; return list && list.querySelector(`.olrow[data-id="${CSS.escape(id)}"]`); }
+  function startEdit() {
+    if (mode === "writer") { if (W()) W().editSel(); return; }
+    if (editing) finish();
+    if (noteEditing) finishNote();
+    const c = current(); if (!c) return;
+    if (edit.locked(c.name)) { showMsg("This line has encrypted text; edit it in the board's item editor."); return; }
+    if (c.label && !render.plain(c.name).trim()) { showMsg("Table rows have no text of their own: press → and edit the cells."); return; }
+    const row = isTree() ? oRowOf(c.id) : rowOf(ac, c.id); if (!row) return;
+    editing = { id: c.id, col: ac, row, pending: false, view: mode, base: c.name };
+    editing.input = editorFor(row, edit.text(c.name));
+    checkBeforeEdit(editing, "name");
+  }
+  /* The change check: before you change a line (or its note), read it live from WorkFlowy. If it was changed elsewhere
+     (in WorkFlowy itself, or on another computer) and you haven't typed yet, you get the latest text to edit. If you
+     already typed, you choose: Keep theirs (WorkFlowy's text) or Use mine. Nothing elsewhere is overwritten unasked. */
+  function checkBeforeEdit(ed, field) {
+    const box = field === "note" ? ed.ta : ed.input, start = box.value, id = ed.id;
+    ed.checking = true;
+    store.checkLive(id).then((r) => {
+      ed.checking = false;
+      if (!r || !r.changed[field]) return;
+      const theirs = r[field];
+      const open = (ed === editing || ed === noteEditing);
+      if (!open || box.value !== start) return;                       // already typed: the first save will find it and ask
+      store.adopt(id, { [field]: theirs }); ed.base = theirs; box.value = edit.text(theirs);
+      showMsg((field === "note" ? "This line's note" : "This line") + " was changed elsewhere (in WorkFlowy or on another computer). You're editing the latest text.");
+    });
+  }
+  // A save found the line changed elsewhere since your edit began: nothing was written. Ask what to keep.
+  store.on(async (ev) => {
+    if (ev.type !== "conflict") return;
+    if (dlg && !dlg.hidden) return;
+    const f = ev.field, what = f === "note" ? "The note of “" + nameOf(ev.id).slice(0, 50) + "”" : "This line";
+    const useMine = await confirmDelete(what + " was changed elsewhere (in WorkFlowy or on another computer) before your edit was saved, so your edit wasn't saved yet.",
+      "In WorkFlowy it reads: “" + edit.shown(ev.theirs).slice(0, 160) + "”. Your edit: “" + edit.shown(ev.mine).slice(0, 160) + "”. Keep theirs keeps WorkFlowy's text (your edit is dropped); Use mine saves your edit over it.",
+      { yes: "Use mine", no: "Keep theirs", danger: false });
+    store.adopt(ev.id, { [f]: ev.theirs });
+    if (useMine) { if (f === "note") store.setNote(ev.id, ev.mine); else store.rename(ev.id, ev.mine); wrote = true; }
+    const val = useMine ? ev.mine : ev.theirs;
+    if (f === "name" && editing && editing.id === ev.id) { editing.input.value = edit.text(val); editing.base = ev.theirs; editing.baseUsed = !!useMine; }
+    if (f === "note" && noteEditing && noteEditing.id === ev.id) { noteEditing.ta.value = edit.text(val); noteEditing.base = ev.theirs; noteEditing.baseUsed = !!useMine; }
+    if (W() && W().adopted) W().adopted(ev.id);
+    showMsg(useMine ? "Saved your edit over the other change." : "Kept the text from WorkFlowy.");
+    draw();
+  });
+  // A new line after `afterId` (or at the end of the column). It exists only on screen until it has text.
+  function startNew(col, afterId) {
+    if (editing) finish();
+    const parentId = parentOf(col), entry = store.peek(parentId);
+    if (!parentId || !entry) return;
+    const after = afterId ? store.node(afterId) : null;
+    const index = afterId ? fullIndex(parentId, afterId) + 1 : entry.children.length;
+    const layout = after && after.layoutMode === "todo" ? "todo" : "bullets";
+    const list = colsEl.querySelectorAll(".olist")[col]; if (!list) return;
+    const row = document.createElement("div"); row.className = "olrow lm-" + layout + " olnew";
+    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = layout === "todo" ? "☐" : "•";
+    const t = document.createElement("span"); t.className = "olt";
+    row.append(g, t);
+    const anchor = afterId ? rowOf(col, afterId) : null;
+    if (anchor) anchor.after(row); else list.insertBefore(row, list.querySelector(".oladd"));
+    for (const m of list.querySelectorAll(".olmsg")) m.remove();
+    editing = { id: null, col, row, pending: true, parentId, index, layout, view: "columns" };
+    editing.input = editorFor(row, "");
+  }
+  // Enter in either view: a new line after the selected one (or, with nothing selected, at the end).
+  function newLineAfter(id) { if (mode === "writer") { if (W()) W().newAfter(id); return; } if (isTree()) oStartNew(id ? store.parentOf(id) || root : root, id || null); else startNew(ac, id || null); }
+  /* Save typed text to a line. "[ ] " or "[x] " at the start makes it a to-do (done for [x]), as in WorkFlowy: the
+     brackets are taken off and the line's type changes. Returns the to-do match (or null). */
+  function saveTyped(id, text, ed) {
+    const n = store.node(id); if (!n) return null;
+    const t = edit.todo(text);
+    const next = edit.name(n.name, t ? t.text : text);
+    if (next !== n.name) {
+      // the first save of an edit checks that WorkFlowy still has the text the edit started from (see checkBeforeEdit)
+      const base = ed && !ed.baseUsed ? ed.base : undefined;
+      if (ed) ed.baseUsed = true;
+      store.rename(id, next, { quiet: true, base }); wrote = true;
+    }
+    if (t) {
+      if ((n.layoutMode || "bullets") !== "todo") { store.setLayout(id, "todo", { quiet: true }); wrote = true; }
+      if (t.done && !n.completedAt) { store.setDone(id, true); wrote = true; }
+    }
+    return t;
+  }
+  function autosave() {
+    if (!editing || editing.pending || editing.checking) return;
+    const inp = editing.input, t = saveTyped(editing.id, inp.value, editing);
+    if (t) {                                                         // the brackets became a tick box: take them out of the editor too
+      const at = Math.max(0, (inp.selectionStart || 0) - t.cut);
+      inp.value = t.text; inp.setSelectionRange(at, at);
+      const g = editing.row && editing.row.querySelector(".olg"); if (g) g.textContent = t.done ? "☑" : "☐";
+    }
+  }
+  // Save what is in the editor and close it. Returns the id of the line that was edited or created (or null).
+  function finish() {
+    const ed = editing; if (!ed) return null;
+    editing = null;
+    openEmpty = null;
+    clearTimeout(ed.timer);
+    const text = ed.input.value;
+    if (ed.pending) {
+      ed.row.remove();
+      if (!text.trim()) { draw(); return null; }
+      const t = edit.todo(text);
+      const id = store.create(ed.parentId, ed.index, edit.newName(t ? t.text : text), t ? "todo" : ed.layout);
+      if ((t && t.done) || ed.done) store.setDone(id, true);
+      wrote = true;
+      if (ed.view !== "columns") { osel = id; if (ed.parentId !== root) { expanded.add(ed.parentId); saveExp(); } }
+      else { ac = ed.col; sel[ac] = id; sel.length = ac + 1; }
+      draw();
+      return id;
+    }
+    const n = store.node(ed.id);
+    if (n) {
+      saveTyped(ed.id, text, ed);
+      store.touch([store.parentOf(ed.id), ed.id]);                   // now other places showing the name redraw
+      ed.row.classList.remove("editing");
+      ed.row.querySelector(".olt").replaceChildren(render.name(n.name));
+    }
+    draw();
+    return ed.id;
+  }
+  function editKeys(e) {
+    const mod = e.ctrlKey || e.metaKey;
+    const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if (e.key === "Enter" && !mod && !e.shiftKey) {
+      stop();
+      const wasNew = editing.pending, empty = !editing.input.value.trim();
+      const id = finish();
+      if (wasNew && empty) return;                                   // Enter on an empty new line: stop adding
+      if (id) newLineAfter(id);
+      return;
+    }
+    if (e.key === "Escape") { stop(); finish(); focusList(); return; }
+    if (mod && e.shiftKey && e.key === "Backspace") { stop(); deleteLine(); return; }
+    if (e.key === "Enter" && e.shiftKey && !mod) { stop(); const id = finish(); if (id) startNoteEdit(); return; }
+    if (e.key === "Tab") { stop(); const id = finish(); if (id) (e.shiftKey ? outdent() : indent()).then(() => startEdit()); return; }
+    if (mod && e.key === "Enter") { stop(); const id = finish(); if (id) { toggleDone(); startEdit(); } return; }
+    if (mod && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); const id = finish(); if (id) { moveLine(e.key === "ArrowUp" ? -1 : 1); startEdit(); } return; }
+    if (!mod && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); finish(); (isTree() ? treeMove : move)(e.key === "ArrowUp" ? -1 : 1); startEdit(); return; }
+    e.stopPropagation();                                             // ordinary typing: keep it away from the board's shortcuts
+  }
+  function focusList() {
+    if (mode === "writer") { if (W()) W().focusPage(); return; }
+    if (isTree()) { treeEl().focus({ preventScroll: true }); return; }
+    const list = colsEl.querySelectorAll(".olist")[ac]; if (list) list.focus({ preventScroll: true });
+  }
+
+  function toggleDone() {
+    const c = current(); if (!c) return;
+    store.setDone(c.id, !c.completedAt); wrote = true; draw();
+  }
+  function moveLine(d) {
+    const parent = curParent(), entry = store.peek(parent), c = current();
+    if (!entry || !c) return;
+    const vis = visible(entry), k = vis.findIndex((x) => x.id === c.id), target = vis[k + d];
+    if (!target) return;
+    store.move(c.id, parent, fullIndex(parent, target.id)); wrote = true;
+    if (!isTree()) sel.length = ac + 1;
+    draw();
+  }
+  async function indent() {
+    const parent = curParent(), entry = store.peek(parent), c = current();
+    if (!entry || !c) return;
+    const vis = visible(entry), k = vis.findIndex((x) => x.id === c.id), prev = vis[k - 1];
+    if (!prev) { showMsg("There's no line above to indent it under."); return; }
+    try { await store.load(prev.id); } catch (x) { showMsg(x.message); return; }
+    store.move(c.id, prev.id, store.peek(prev.id).children.length); wrote = true;
+    if (isTree()) { expanded.add(prev.id); saveExp(); }
+    else { sel[ac] = prev.id; sel[ac + 1] = c.id; sel.length = ac + 2; ac += 1; }
+    draw();
+  }
+  async function outdent() {
+    const c = current(); if (!c) return;
+    if (isTree()) {
+      const p = store.parentOf(c.id);
+      if (!p || p === root) { showMsg(root === doc ? "It's already at the top level of the document." : "Zoom out (Shift+U) first to move it further out."); return; }
+      const gp = store.parentOf(p); if (!gp) return;
+      store.move(c.id, gp, fullIndex(gp, p) + 1); wrote = true;
+      draw(); return;
+    }
+    if (ac === 0) { showMsg(root === doc ? "It's already at the top level of the document." : "Zoom out (Shift+U) first to move it further out."); return; }
+    const gp = parentOf(ac - 1), parentLine = sel[ac - 1];
+    store.move(c.id, gp, fullIndex(gp, parentLine) + 1); wrote = true;
+    sel[ac - 1] = c.id; sel.length = ac; ac -= 1;
+    draw();
+  }
+  function undo() {
+    if (mode === "writer" && W()) { if (W().undoGroup()) return; W().flush(); }
+    if (editing) finish();
+    if (noteEditing) finishNote();
+    const m = store.undo();
+    showMsg(m || "Nothing to undo.");
+    if (m) wrote = true;
+    draw();
+  }
+  store.on((ev) => {
+    if (ev.type === "rebuilt") {                                     // undo of a delete: select the line built again
+      if (isTree()) osel = ev.id; else { const p = store.parentOf(ev.id); const i = sel.indexOf(p); if (p === parentOf(ac)) sel[ac] = ev.id; else if (i >= 0) { sel[i + 1] = ev.id; sel.length = i + 2; ac = i + 1; } }
+      return;
+    }
+    if (ev.type === "id") {                                          // a new line got its real id
+      // rows drawn with the temporary id keep working (a redraw may reuse them as they are)
+      for (const r of panel.querySelectorAll(`[data-id="${CSS.escape(ev.from)}"]`)) r.dataset.id = ev.to;
+      sel = sel.map((x) => (x === ev.from ? ev.to : x));
+      if (osel === ev.from) osel = ev.to;
+      if (expanded.delete(ev.from)) { expanded.add(ev.to); saveExp(); }
+      if (colCache.has(ev.from)) colCache.delete(ev.from);
+      if (!panel.hidden && !editing) draw();
+    }
+    if (ev.type === "writeError") { if (editing) { editing = null; } }
+  });
+  window.addEventListener("beforeunload", (e) => { if (store.pending) { e.preventDefault(); e.returnValue = ""; } });
+
+  // After a redraw rebuilt the rows under an open editor, put the editor back (same text, same place).
+  function restoreEditor() {
+    if (!editing || editing.row.isConnected) return;
+    if (editing.view !== "columns") {
+      if (editing.pending) { const anchor = editing.afterId ? oRowOf(editing.afterId) : (editing.parentId !== root ? oRowOf(editing.parentId) : null); placeNew(editing.row, anchor); editing.input.focus(); return; }
+      const row = oRowOf(editing.id);
+      if (row) { const v = editing.input.value; editing.row = row; editing.input = editorFor(row, v); } else editing = null;
+      return;
+    }
+    const list = colsEl.querySelectorAll(".olist")[editing.col];
+    const row = editing.pending ? null : rowOf(editing.col, editing.id);
+    if (row) { const v = editing.input.value; editing.row = row; editing.input = editorFor(row, v); }
+    else if (editing.pending && list) { list.insertBefore(editing.row, list.querySelector(".oladd")); editing.input.focus(); }
+    else editing = null;
+  }
+
+  /* ---------- Outline view ----------
+     The document (from the line you zoomed into) as an indented tree. A fixed gutter on the left shows how many items each
+     line holds (aligned, whatever the depth). ▸ / ▾ (or → / ←, Ctrl+↓ / Ctrl+↑) expand and
+     collapse; what you expand is remembered in this browser. ↑ ↓ move through the visible lines; → on an expanded line
+     goes to its first child, ← on a collapsed one goes to its parent. Editing, notes, Details and undo are the same as
+     in Columns. */
+  let oRows = [], oStamp = "", oWaiting = new Set();
+  const oRowsAll_ = () => oRows;
+  function oFlatten() {
+    const rows = [], parts = [root, hideDone ? 1 : 0];
+    const walk = (pid, depth, seen) => {
+      const e = store.peek(pid);
+      if (!e) { parts.push(pid + ":loading"); if (!oWaiting.has(pid)) { oWaiting.add(pid); store.load(pid).then(() => { oWaiting.delete(pid); draw(); }, () => oWaiting.delete(pid)); } rows.push({ loading: true, parentId: pid, depth }); return; }
+      parts.push(pid + ":" + e.at + "." + (e.v || 0));
+      for (const c of visible(e)) {
+        if (rows.length >= 5000) return;
+        const open = expanded.has(c.id) && hasKids(c) && !seen.has(c.id);
+        rows.push({ id: c.id, depth, parentId: pid, open });
+        parts.push(c.id + (open ? "+" : ""));
+        if (open) walk(c.id, depth + 1, new Set([...seen, c.id]));    // a mirror loop never repeats a line
+      }
+    };
+    walk(root, 0, new Set([root]));
+    return { rows, stamp: parts.join("|") };
+  }
+  function oRowEl(r) {
+    if (r.loading) { const m = el("div", "olmsg oload", "Loading…"); m.style.paddingLeft = 70 + r.depth * 22 + "px"; return m; }
+    const c = store.node(r.id);
+    const row = el("div", "olrow oorow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
+    row.dataset.id = c.id; row.id = "olo-" + c.id; row.setAttribute("role", "treeitem"); row.setAttribute("aria-level", String(r.depth + 1));
+    row.dataset.depth = r.depth;
+    // a fixed gutter on the left holds the item counts, so they line up whatever the depth; then the indent and the caret
+    const cnt = el("span", "olcnt" + (r.open ? " open" : ""), hasKids(c) && c.childCount ? String(c.childCount) : "");
+    if (cnt.textContent) cnt.title = c.childCount + (c.childCount === 1 ? " item inside" : " items inside");
+    const tw = el("span", "oltw", hasKids(c) ? (r.open ? "▾" : "▸") : "");
+    const ind = el("span", "olind"); ind.style.width = r.depth * 22 + "px"; ind.setAttribute("aria-hidden", "true");   // indent, drawn with guides
+    if (hasKids(c)) { tw.setAttribute("aria-hidden", "true"); row.setAttribute("aria-expanded", String(r.open)); }
+    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true");
+    const t = el("span", "olt");
+    if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
+    else t.append(render.name(c.name));
+    if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, t);
+    if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
+    return row;
+  }
+  function oDraw(again) {
+    const { rows, stamp } = oFlatten();
+    const items = rows.filter((r) => !r.loading);
+    if (!osel || !items.some((r) => r.id === osel)) {
+      const keep = osel && store.node(osel) && oPath().length;          // selected line is inside a collapsed branch: open the way to it
+      if (keep && !again && !rows.some((r) => r.loading)) { for (const id of oPath().slice(0, -1)) expanded.add(id); saveExp(); return oDraw(true); }
+      if (!rows.some((r) => r.loading)) osel = items.length ? items[0].id : null;
+    }
+    oRows = items;
+    if (mode === "manual") { mRender(rows, stamp); return; }
+    if (stamp !== oStamp || !outEl.firstChild) {
+      oStamp = stamp;
+      const frag = document.createDocumentFragment();
+      rows.forEach((r) => frag.append(oRowEl(r)));
+      if (!rows.length) frag.append(el("div", "olmsg", emptyText()));
+      if (edit) { const add = el("button", "oladd", "+ Add a line"); add.type = "button"; add.title = "Add a line at the end"; frag.append(add); }
+      outEl.replaceChildren(frag);
+    }
+    for (const r of outEl.querySelectorAll(".olrow.sel")) r.classList.remove("sel", "act");
+    const r = osel && oRowOf(osel);
+    if (r) {
+      r.classList.add("sel", "act");
+      outEl.setAttribute("aria-activedescendant", r.id || "");
+      const or = outEl.getBoundingClientRect(), rr = r.getBoundingClientRect();
+      if (rr.top < or.top || rr.bottom > or.bottom) r.scrollIntoView({ block: "nearest" });
+    }
+    restoreEditor();
+  }
+  const treeEl = () => (mode === "manual" ? manEl : outEl);
+  function oRowOf(id) { return treeEl().querySelector(`.olrow[data-id="${CSS.escape(id)}"]`); }
+  const treeMove = (d, abs) => (mode === "manual" ? mMove(d, abs) : oMove(d, abs));
+  // The selected line's path from the first level (the line you zoomed into is not part of it) down to the line.
+  function oPath() {
+    const out = [];
+    for (let id = osel, guard = 0; id && id !== root && guard < 200; guard++) { out.unshift(id); id = store.parentOf(id); if (!id) return []; }
+    return out;
+  }
+  function oMove(delta, abs) {
+    if (!oRows.length) return;
+    let k = oRows.findIndex((r) => r.id === osel);
+    k = abs != null ? (abs < 0 ? oRows.length - 1 : abs) : Math.max(0, Math.min(oRows.length - 1, (k < 0 ? 0 : k) + delta));
+    osel = oRows[k].id; draw();
+  }
+  function oToggle(id, open) {
+    const c = id && store.node(id); if (!c || !hasKids(c)) return false;
+    const now = expanded.has(id);
+    const want = open == null ? !now : open;
+    if (want === now) return false;
+    if (want) expanded.add(id); else expanded.delete(id);
+    saveExp(); draw();
+    return true;
+  }
+  async function oRight() {
+    const c = current(); if (!c) return;
+    if (hasKids(c)) {
+      if (!expanded.has(c.id)) { oToggle(c.id, true); return; }
+      try { await store.load(c.id); } catch (e) { return; }
+      const first = visible(store.peek(c.id))[0]; if (first) { osel = first.id; draw(); }
+      return;
+    }
+    if (edit) { expanded.add(c.id); saveExp(); oStartNew(c.id, null); }   // nothing inside: start its first line
+  }
+  function oLeft() {
+    const c = current(); if (!c) return;
+    if (hasKids(c) && expanded.has(c.id)) { oToggle(c.id, false); return; }
+    const p = store.parentOf(c.id);
+    if (p && p !== root) { osel = p; draw(); return; }
+    if (root !== doc) oZoomOut();
+  }
+  // Shift+U (and ← at the top level): zoom out one level; the selection stays, and the way to it stays open.
+  async function oZoomOut() {
+    if (root === doc || root === TOP) { showMsg("Already at the top of the document."); return; }
+    const e = store.peek(root);
+    const parent = e && e.path.length ? e.path[e.path.length - 1].id : TOP;
+    try { await store.load(parent); } catch (x) { showMsg(x.message); return; }
+    expanded.add(root); saveExp();
+    if (!osel) osel = root;
+    root = parent;
+    showMsg("Zoomed out to " + nameOf(root));
+    crumbsEl.classList.remove("olflash"); void crumbsEl.offsetWidth; crumbsEl.classList.add("olflash");
+    draw();
+  }
+  function placeNew(row, anchor) {
+    if (mode === "manual") return mPlaceNew(row, anchor);
+    // after the anchor and everything shown under it
+    if (!anchor) { outEl.insertBefore(row, outEl.querySelector(".oladd")); return; }
+    let last = anchor;
+    const depth = (el) => Number(el.dataset.depth) || 0;
+    const d = depth(anchor);
+    if (row.dataset.first !== "1") for (let n = anchor.nextElementSibling; n && n.classList.contains("olrow") && depth(n) > d; n = n.nextElementSibling) last = n;
+    last.after(row);
+  }
+  // A new line under parentId, after afterId (or as its first line). It exists only on screen until it has text.
+  function oStartNew(parentId, afterId) {
+    if (editing) finish();
+    const entry = store.peek(parentId);
+    if (!entry) { store.load(parentId).then(() => oStartNew(parentId, afterId), () => {}); return; }
+    const after = afterId ? store.node(afterId) : null;
+    const index = afterId ? fullIndex(parentId, afterId) + 1 : (parentId === root && !afterId ? entry.children.length : 0);
+    const layout = after && after.layoutMode === "todo" ? "todo" : "bullets";
+    const anchorRow = afterId ? oRowOf(afterId) : parentId !== root ? oRowOf(parentId) : null;
+    const depth = anchorRow ? (Number(anchorRow.dataset.depth) || 0) + (afterId ? 0 : 1) : 0;
+    const row = el("div", "olrow olnew lm-" + layout + (mode === "manual" ? " mrow" : " oorow"));
+    row.dataset.depth = depth;
+    if (!afterId && parentId !== root) row.dataset.first = "1";
+    const ind = el("span", "olind"); ind.style.width = depth * 22 + "px";
+    if (mode === "manual") row.append(el("span", "olg", layout === "todo" ? "☐" : "•"), el("span", "olt"));
+    else row.append(el("span", "olcnt", ""), ind, el("span", "oltw", ""), el("span", "olg", layout === "todo" ? "☐" : "•"), el("span", "olt"));
+    placeNew(row, anchorRow);
+    for (const m of treeEl().querySelectorAll(":scope > .olmsg")) m.remove();
+    editing = { id: null, col: 0, row, pending: true, parentId, index, layout, view: mode, afterId };
+    editing.input = editorFor(row, "");
+  }
+  const emptyText = () => (store.peek(root) && store.peek(root).children.length ? "Only completed items here (hidden)." : "Nothing inside.");
+
+  /* ---------- Manual columns ----------
+     The same tree as the Outline view (same open branches, same selection), laid out left to right: each level is a
+     260px column, and an open line's children start level with it in the next column, joined by a bracket. ⊕ / ⊖ (or
+     → / ←, Ctrl+↓ / Ctrl+↑) open and close a branch. ↑ ↓ move within the same column, across branches, so open branches
+     can be compared; → goes to the first child (opening the branch), ← to the parent. */
+  let mStamp = "";
+  function mRowEl(r) {
+    const c = store.node(r.id);
+    const row = el("div", "olrow mrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
+    row.dataset.id = c.id; row.id = "olm-" + c.id; row.dataset.depth = r.depth; row.setAttribute("role", "treeitem");
+    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true");
+    const t = el("span", "olt");
+    if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
+    else t.append(render.name(c.name));
+    if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, t);
+    if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
+    if (hasKids(c)) {
+      const k = el("span", "mtw" + (r.open ? " open" : ""), r.open ? "⊖" : (c.childCount ? c.childCount + " ⊕" : "⊕"));
+      k.title = r.open ? "Close this branch" : "Open this branch" + (c.childCount ? " (" + c.childCount + " inside)" : "");
+      row.setAttribute("aria-expanded", String(r.open));
+      row.append(k);
+    }
+    return row;
+  }
+  function mRender(rows, stamp) {
+    if (stamp !== mStamp || !manEl.firstChild) {
+      mStamp = stamp;
+      const top = el("div", "mtree");
+      const stack = [top];                                           // stack[d]: where lines at depth d go
+      for (const r of rows) {
+        const host = stack[r.depth] || stack[stack.length - 1];
+        if (r.loading) { host.append(el("div", "olmsg", "Loading…")); continue; }
+        const node = el("div", "mnode");
+        node.append(mRowEl(r));
+        host.append(node);
+        stack.length = r.depth + 1;
+        if (r.open) { const kids = el("div", "mkids"); node.append(kids); stack[r.depth + 1] = kids; }
+      }
+      if (!rows.length) top.append(el("div", "olmsg", emptyText()));
+      const frag = document.createDocumentFragment();
+      frag.append(top);
+      if (edit) { const add = el("button", "oladd", "+ Add a line"); add.type = "button"; add.title = "Add a line at the end"; frag.append(add); }
+      manEl.replaceChildren(frag);
+    }
+    for (const r of manEl.querySelectorAll(".olrow.sel")) r.classList.remove("sel", "act");
+    const r = osel && oRowOf(osel);
+    if (r) {
+      r.classList.add("sel", "act");
+      manEl.setAttribute("aria-activedescendant", r.id);
+      const mr = manEl.getBoundingClientRect(), rr = r.getBoundingClientRect();
+      if (rr.top < mr.top || rr.bottom > mr.bottom || rr.left < mr.left || rr.right > mr.right) r.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    restoreEditor();
+  }
+  // ↑ ↓ in Manual columns: the line above / below in the same column (same depth), whichever open branch it is in.
+  function mMove(delta, abs) {
+    const cur = oRows.find((r) => r.id === osel);
+    if (!cur) { if (oRows.length) { osel = oRows[0].id; draw(); } return; }
+    const same = oRows.filter((r) => r.depth === cur.depth);
+    let k = same.findIndex((r) => r.id === osel);
+    k = abs != null ? (abs < 0 ? same.length - 1 : abs) : Math.max(0, Math.min(same.length - 1, k + delta));
+    osel = same[k].id; draw();
+  }
+  async function mRight() {
+    const c = current(); if (!c) return;
+    if (hasKids(c)) {
+      if (!expanded.has(c.id)) { expanded.add(c.id); saveExp(); }
+      try { await store.load(c.id); } catch (e) { return; }
+      const first = visible(store.peek(c.id))[0]; if (first) osel = first.id;
+      draw(); return;
+    }
+    if (edit) { expanded.add(c.id); saveExp(); oStartNew(c.id, null); }   // nothing inside: start its first line
+  }
+  function mLeft() {
+    const c = current(); if (!c) return;
+    const p = store.parentOf(c.id);
+    if (p && p !== root) { osel = p; draw(); return; }
+    if (root !== doc) oZoomOut();
+  }
+  /* Expand all / Collapse all for one line's whole branch (Shift+E / Shift+C, Alt+click on ▸ or ⊕, or the buttons in
+     Details). Expanding reads every line under it from the server's copy (no WorkFlowy requests), four at a time, and
+     stops at 1,500 open lines so a huge branch can't hold the page up. */
+  const EXPAND_MAX = 1500;
+  let expandToken = 0;
+  async function expandAll(id) {
+    if (!isTree()) { showMsg("Opening a whole branch works in the Manual and Outline views (Shift+V)."); return; }
+    if (mode === "writer") { showMsg("Everything is open in the Writer view."); return; }
+    const top = id || osel; if (!top) return;
+    const token = ++expandToken;
+    let opened = 0, capped = false;
+    const queue = [top], running = new Set();
+    showMsg("Opening branch…");
+    const one = async (nid) => {
+      const n = store.node(nid);
+      if (nid !== root && n && !hasKids(n)) return;
+      let e; try { e = await store.load(nid); } catch (x) { return; }
+      if (token !== expandToken) return;
+      if (nid !== root) { expanded.add(nid); opened++; }
+      for (const c of visible(e)) if (hasKids(c)) { if (opened + queue.length >= EXPAND_MAX) { capped = true; break; } queue.push(c.id); }
+      if (opened % 100 === 0) { showMsg("Opening branch… " + opened + " lines"); draw(); }
+    };
+    while ((queue.length || running.size) && token === expandToken) {
+      while (queue.length && running.size < 4) { const p = one(queue.shift()); running.add(p); p.finally(() => running.delete(p)); }
+      await Promise.race(running);
+    }
+    if (token !== expandToken) return;
+    saveExp();
+    showMsg(capped ? `Opened ${opened} lines; the rest of the branch stays closed (limit ${EXPAND_MAX}).` : opened ? `Opened ${opened} line${opened === 1 ? "" : "s"} in this branch.` : "Nothing inside to open.");
+    draw();
+  }
+  function collapseAll(id) {
+    if (!isTree()) { showMsg("Closing a whole branch works in the Manual and Outline views (Shift+V)."); return; }
+    if (mode === "writer") { showMsg("Everything is open in the Writer view."); return; }
+    const top = id || osel; if (!top) return;
+    expandToken++;                                                  // stop an expand that is still running
+    let closed = 0;
+    const walk = (nid) => {
+      if (expanded.delete(nid)) closed++;
+      const e = store.peek(nid);
+      if (e) for (const c of e.children) if (expanded.has(c.id) || store.peek(c.id)) walk(c.id);
+    };
+    walk(top);
+    // the selected line may now be hidden inside the closed branch: select the branch itself
+    if (osel !== top && oPath().includes(top)) osel = top;
+    saveExp();
+    showMsg(closed ? `Closed ${closed} line${closed === 1 ? "" : "s"} in this branch.` : "Nothing inside to close.");
+    draw();
+  }
+
+  // A new line in Manual columns: after the anchor's whole branch, or as the first line in the anchor's (new) column.
+  function mPlaceNew(row, anchor) {
+    const node = el("div", "mnode"); node.append(row);
+    if (!anchor) { const top = manEl.querySelector(".mtree"); (top || manEl).append(node); return; }
+    const anode = anchor.closest(".mnode");
+    if (row.dataset.first === "1") {
+      let kids = anode.querySelector(":scope > .mkids");
+      if (!kids) { kids = el("div", "mkids"); anode.append(kids); }
+      kids.prepend(node);
+    } else anode.after(node);
+  }
+
+  // Switch views, keeping the document, the zoom and the selected line.
+  function setMode(m) {
+    if (!outEl || m === mode) return;
+    if (mode === "writer" && W()) W().flush();
+    if (editing) finish();
+    if (noteEditing) finishNote();
+    if (m !== "columns" && mode === "columns") {
+      const c = current();
+      osel = c ? c.id : osel;
+      for (const id of sel.slice(0, ac)) expanded.add(id);              // the columns' path stays open in the tree
+      saveExp();
+    } else if (m === "columns") {
+      const path = oPath();
+      if (path.length) { sel = path; ac = path.length - 1; } else { sel = []; ac = 0; }
+      openEmpty = null;
+    }
+    mode = m; lsSet("view", mode);
+    if (m === "writer" && W()) W().reveal();                        // scroll the page to the line you were on
+    colCache.clear(); oStamp = ""; mStamp = "";
+    draw();
+    focusList();
+  }
+  viewBtns.forEach((b) => b.addEventListener("click", () => setMode(b.dataset.v)));
+  if (manEl) {
+    manEl.addEventListener("click", (e) => {
+      clearTimeout(clickTimer);
+      if (e.target.closest(".oladd")) { const last = visible(store.peek(root)).slice(-1)[0]; oStartNew(root, last ? last.id : null); return; }
+      const r = e.target.closest(".olrow");
+      if (!r || e.target.closest("a") || r.classList.contains("editing") || r.classList.contains("olnew")) return;
+      if (e.target.closest(".mtw")) { osel = r.dataset.id; if (e.altKey) (expanded.has(r.dataset.id) ? collapseAll : expandAll)(r.dataset.id); else oToggle(r.dataset.id); return; }
+      const again = edit && r.classList.contains("act");
+      osel = r.dataset.id; draw();
+      if (again) clickTimer = setTimeout(startEdit, 350);
+    });
+    manEl.addEventListener("dblclick", (e) => { clearTimeout(clickTimer); const r = e.target.closest(".olrow"); if (r && !r.classList.contains("editing") && !e.target.closest(".mtw")) { osel = r.dataset.id; focusHere(); } });
+  }
+  if (outEl) {
+    outEl.addEventListener("click", (e) => {
+      clearTimeout(clickTimer);
+      if (e.target.closest(".oladd")) { const last = visible(store.peek(root)).slice(-1)[0]; oStartNew(root, last ? last.id : null); return; }
+      const r = e.target.closest(".olrow");
+      if (!r || e.target.closest("a") || r.classList.contains("editing") || r.classList.contains("olnew")) return;
+      if (e.target.closest(".oltw")) { osel = r.dataset.id; if (e.altKey) (expanded.has(r.dataset.id) ? collapseAll : expandAll)(r.dataset.id); else oToggle(r.dataset.id); return; }
+      const again = edit && r.classList.contains("act");
+      osel = r.dataset.id; draw();
+      if (again) clickTimer = setTimeout(startEdit, 350);
+    });
+    outEl.addEventListener("dblclick", (e) => { clearTimeout(clickTimer); const r = e.target.closest(".olrow"); if (r && !r.classList.contains("editing") && !e.target.closest(".oltw")) { osel = r.dataset.id; focusHere(); } });
+  }
+
+  /* ---------- open / close ---------- */
+  function place() {
+    const head = document.querySelector("header"), foot = document.getElementById("foot");
+    panel.style.top = (head ? head.getBoundingClientRect().bottom : 0) + "px";
+    panel.style.bottom = (foot ? foot.offsetHeight : 0) + "px";
+  }
+  function open(restore) {
+    if (!panel.hidden) return;
+    panel.hidden = false; setSwitch(true); ssSet("open", true);
+    place();
+    store.invalidate();                                   // cheap: it's the server's copy, and other views may have changed things
+    colCache.clear();
+    if (restore && doc) { showDoc(); return; }            // back after a reload: same document, no question
+    pick();
+  }
+  function showDoc() {
+    pickEl.hidden = true; panel.classList.remove("picking");
+    store.load(root).then(draw, () => { root = doc; sel = []; ac = 0; store.load(doc).then(draw, () => pick("That document isn't in your outline any more. Choose another.")); });
+    draw();
+    const list = colsEl.querySelectorAll(".olist")[ac]; if (list) list.focus({ preventScroll: true }); else panel.focus();
+  }
+  function close() {
+    if (panel.hidden) return;
+    if (mode === "writer" && W()) W().flush();
+    if (editing) finish();
+    if (noteEditing) finishNote();
+    if (wrote) {                                                    // the week board under the panel may be out of date
+      wrote = false;
+      const refresh = () => { const b = document.getElementById("refresh"); if (b) b.click(); };
+      if (store.pending) { const off = store.on((ev) => { if (ev.type === "saved") { off(); refresh(); } }); } else refresh();
+    }
+    panel.hidden = true; setSwitch(false); ssSet("open", false);
+    restorePrev();
+    (boardBtn || btn).focus();
+  }
+
+  /* ---------- the document picker ---------- */
+  let opts = [], hi = 0, pickToken = 0, pickTimer = null;
+  function pick(message) {
+    pickEl.hidden = false; panel.classList.add("picking");
+    pickQ.value = ""; pickMsg.textContent = message || "";
+    $("olPickCancel").hidden = !doc;
+    fillPick();
+    pickQ.focus();
+  }
+  function cancelPick() { if (doc) showDoc(); else close(); }
+  async function choose(id) {
+    ssSet("prev", null);                                            // a document you chose yourself: no going back to the one before an Inbox / Pages visit
+    pickMsg.textContent = "Opening…";
+    let e;
+    try { e = await store.load(id); } catch (x) { pickMsg.textContent = "Couldn't open it: " + x.message; return; }
+    doc = e.id; root = doc; sel = []; ac = 0;
+    const name = e.id === TOP ? "Home" : render.plain(e.name) || "(empty)";
+    recent = [{ id: doc, name }, ...recent.filter((d) => d.id !== doc)].slice(0, 8);
+    lsSet("recent", recent);
+    save();
+    showDoc();
+  }
+  function optionEl(o, k) {
+    const r = document.createElement("div");
+    r.className = "olpk"; r.id = "olpk-" + k; r.setAttribute("role", "option"); r.dataset.k = k;
+    const t = document.createElement("span"); t.className = "olpkt"; t.textContent = o.name || "(empty)";
+    r.append(t);
+    if (o.sub) { const s = document.createElement("span"); s.className = "olpks"; s.textContent = o.sub; r.append(s); }
+    return r;
+  }
+  function showOpts(groups) {
+    pickList.replaceChildren(); opts = [];
+    for (const g of groups) {
+      if (!g.items.length) continue;
+      const h = document.createElement("div"); h.className = "olpkh"; h.textContent = g.title; h.setAttribute("role", "presentation");
+      pickList.append(h);
+      for (const o of g.items) { pickList.append(optionEl(o, opts.length)); opts.push(o); }
+    }
+    hi = Math.min(hi, Math.max(0, opts.length - 1));
+    markPick();
+  }
+  function markPick() {
+    for (const r of pickList.querySelectorAll(".olpk")) r.classList.toggle("hi", Number(r.dataset.k) === hi);
+    const r = pickList.querySelector("#olpk-" + hi);
+    if (r) { pickQ.setAttribute("aria-activedescendant", r.id); r.scrollIntoView({ block: "nearest" }); } else pickQ.removeAttribute("aria-activedescendant");
+  }
+  async function fillPick() {
+    const q = pickQ.value.trim(), token = ++pickToken;
+    hi = 0;
+    if (!q) {
+      const groups = [{ title: "Recent", items: recent.map((d) => ({ id: d.id, name: d.name, sub: d.id === doc ? "Last opened" : "" })) }];
+      showOpts(groups);
+      try {
+        const top = await store.load(TOP);
+        if (token !== pickToken) return;
+        groups.push({ title: "Top level of your outline", items: [
+          { id: TOP, name: "Home", sub: "Your whole outline" },
+          ...visible(top).filter((c) => c.childCount !== 0).map((c) => ({ id: c.id, name: render.plain(c.name), sub: c.childCount ? c.childCount + " inside" : "" })),
+        ] });
+        showOpts(groups);
+      } catch (e) { if (token === pickToken) pickMsg.textContent = "Couldn't read your outline: " + e.message; }
+      return;
+    }
+    const linkId = /workflowy\.com|^[0-9a-f]{12}$|^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(q) && typeof parseNodeLink === "function" ? parseNodeLink(q) : "";
+    if (linkId) { showOpts([{ title: "From the link", items: [{ id: linkId, name: "Open this node", sub: linkId }] }]); return; }
+    pickMsg.textContent = "Searching…";
+    try {
+      const r = await api("/search?limit=40&notes=0&done=0&q=" + encodeURIComponent(q));
+      if (token !== pickToken) return;
+      pickMsg.textContent = r.total > r.hits.length ? `Showing ${r.hits.length} of ${r.total} matches. Type more to narrow it down.` : r.total ? "" : "Nothing matches.";
+      showOpts([{ title: "Matches", items: r.hits.map((h) => ({ id: h.id, name: render.plain(h.name), sub: h.path.map((x) => render.plain(x)).join(" › ") || "Top level" })) }]);
+    } catch (e) { if (token === pickToken) pickMsg.textContent = "Search failed: " + e.message; }
+  }
+  pickQ.addEventListener("input", () => { clearTimeout(pickTimer); pickTimer = setTimeout(fillPick, 180); });
+  pickQ.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (opts.length) { hi = (hi + (e.key === "ArrowDown" ? 1 : -1) + opts.length) % opts.length; markPick(); } }
+    else if (e.key === "Enter") { e.preventDefault(); if (opts[hi]) choose(opts[hi].id); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelPick(); }
+  });
+  pickList.addEventListener("mousemove", (e) => { const r = e.target.closest(".olpk"); if (r && Number(r.dataset.k) !== hi) { hi = Number(r.dataset.k); markPick(); } });
+  pickList.addEventListener("click", (e) => { const r = e.target.closest(".olpk"); if (r && opts[Number(r.dataset.k)]) choose(opts[Number(r.dataset.k)].id); });
+  $("olPickCancel").addEventListener("click", cancelPick);
+  docBtn.addEventListener("click", () => pick());
+
+  /* Board | Document, and Ctrl+`: switch between the week board and Document view. Going to the document opens
+     the one you had (where you left it); going back refreshes the board only if something was changed here. */
+  const boardBtn = $("olBoardBtn");
+  function setSwitch(docOpen) {
+    btn.setAttribute("aria-pressed", String(docOpen));
+    if (boardBtn) boardBtn.setAttribute("aria-pressed", String(!docOpen));
+  }
+  function toggleView() { if (panel.hidden) open(true); else close(); }
+  btn.addEventListener("click", () => { if (panel.hidden) open(true); });
+  if (boardBtn) boardBtn.addEventListener("click", () => { if (!panel.hidden) close(); });
+  window.addEventListener("keydown", (e) => {
+    // Ctrl+` (the key left of 1): works everywhere, typing or not; nothing on the board, here or in the browser uses it
+    if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || !(e.code === "Backquote" || e.key === "`")) return;
+    if (!enabled) return;                                          // Document view is turned off in Settings
+    if (document.querySelector(".modal:not([hidden])")) return;
+    if (dlg && !dlg.hidden) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    toggleView();
+  }, true);
+  $("olClose").addEventListener("click", close);
+  $("olRefresh").addEventListener("click", async () => {
+    showMsg("Refreshing…"); colCache.clear();
+    try { await store.refreshAll(); } catch (e) { showMsg("Couldn't refresh: " + e.message); return; }
+    draw();
+  });
+  if (hideDoneEl) hideDoneEl.addEventListener("change", () => { hideDone = hideDoneEl.checked; lsSet("hideDone", hideDone); draw(); });
+  if (detailsEl) detailsEl.addEventListener("change", () => {
+    showDetails = detailsEl.checked; lsSet("details", showDetails);
+    panel.classList.toggle("nodetail", !showDetails);              // before measuring: the columns get the pane's space at once
+    draw();
+  });
+  window.addEventListener("resize", () => { if (!panel.hidden) { place(); draw(); } });
+  store.on((ev) => { if (ev.type === "invalidated" && !panel.hidden && doc && pickEl.hidden) { colCache.clear(); store.load(root).then(draw, () => {}); } });
+  setInterval(() => { if (!panel.hidden) drawStatus(); }, 30000);
+
+  colsEl.addEventListener("click", (e) => {
+    clearTimeout(clickTimer);                                       // any other click cancels a pending click-to-edit
+    const add = e.target.closest(".oladd");
+    if (add) { const col = Number(add.dataset.col); ac = col; sel.length = Math.min(sel.length, col + 1); startNew(col, null); return; }
+    const r = e.target.closest(".olrow");
+    if (!r || e.target.closest("a") || r.classList.contains("editing") || r.classList.contains("olnew")) return;
+    const again = edit && r.classList.contains("act");
+    selectRow(r);
+    clearTimeout(clickTimer);
+    if (again) clickTimer = setTimeout(startEdit, 350);              // a second, slower click on the selected line edits it
+  });
+  colsEl.addEventListener("dblclick", (e) => { clearTimeout(clickTimer); const r = e.target.closest(".olrow"); if (r && !r.classList.contains("editing")) { selectRow(r); focusHere(); } });
+
+  // Keys: captured while the panel is open so the board's own shortcuts (I, N, B…) don't fire underneath it.
+  window.addEventListener("keydown", (e) => {
+    if (panel.hidden || e.defaultPrevented) return;
+    clearTimeout(clickTimer);                                       // a key press cancels a pending click-to-edit
+    if (document.querySelector(".modal:not([hidden])")) return;      // the board's search or settings is on top
+    if (dlg && !dlg.hidden) return;                                  // "Delete …?" handles its own keys
+    if (verDlg && !verDlg.hidden) return;                            // so does the list of changes
+    if (!pickEl.hidden) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancelPick(); } else if (e.target !== pickQ && e.key.length === 1 && !e.ctrlKey && !e.metaKey) pickQ.focus(); return; }
+    const t = e.target;
+    // typing in a text box is left alone; a checkbox or button inside the panel doesn't swallow the panel's keys
+    const typing = t && t.closest && t.closest("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable='false'])");
+    if (typing) { if (e.key === "Escape" && panel.contains(t)) { t.blur(); e.preventDefault(); } return; }
+    if (t && t.matches && t.matches("input[type=checkbox]") && e.key === " ") return;   // Space still ticks it
+    if (crumbMenu && crumbMenu.m.contains(t)) return;
+    if (t && t.closest && t.closest("[role=separator]")) return;    // a resize handle uses ← → itself                 // the "…" menu handles its own keys
+    if (edit && !(e.key === "Enter" && t && t.closest && t.closest("button, a"))) {   // Enter on a button presses it
+      const mod = e.ctrlKey || e.metaKey;
+      const ed = {
+        F2: !mod && startEdit,
+        Enter: !mod && (e.shiftKey ? startNoteEdit : () => newLineAfter(isTree() ? osel : sel[ac])),
+        Tab: !mod && (() => (e.shiftKey ? outdent() : indent())),
+      }[e.key] || (mod && e.key === "Enter" && toggleDone)
+        || (mod && e.shiftKey && e.key === "ArrowUp" && (() => moveLine(-1)))
+        || (mod && e.shiftKey && e.key === "ArrowDown" && (() => moveLine(1)))
+        || (mod && !e.shiftKey && (e.key === "z" || e.key === "Z") && undo)
+        || (((e.shiftKey && !mod && !e.altKey && e.key === "Delete") || (mod && e.shiftKey && e.key === "Backspace")) && (() => deleteLine()))
+        || (isTree() && mod && !e.shiftKey && e.key === "ArrowDown" && (() => oToggle(osel, true)))
+        || (isTree() && mod && !e.shiftKey && e.key === "ArrowUp" && (() => oToggle(osel, false)));
+      if (ed) { e.preventDefault(); e.stopImmediatePropagation(); ed(); return; }
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    const act = (mode === "writer" ? {
+      ArrowDown: () => W() && W().move(1), ArrowUp: () => W() && W().move(-1), Home: () => W() && W().move(0, 0), End: () => W() && W().move(0, -1),
+      PageDown: () => W() && W().move(10), PageUp: () => W() && W().move(-10),
+      ArrowRight: startEdit, ArrowLeft: () => {}, Backspace: () => {},
+      Escape: close,
+    } : mode === "manual" ? {
+      ArrowDown: () => mMove(1), ArrowUp: () => mMove(-1), Home: () => mMove(0, 0), End: () => mMove(0, -1),
+      PageDown: () => mMove(10), PageUp: () => mMove(-10),
+      ArrowRight: mRight, ArrowLeft: mLeft, Backspace: mLeft,
+      Escape: close,
+    } : mode === "outline" ? {
+      ArrowDown: () => oMove(1), ArrowUp: () => oMove(-1), Home: () => oMove(0, 0), End: () => oMove(0, -1),
+      PageDown: () => oMove(10), PageUp: () => oMove(-10),
+      ArrowRight: oRight, ArrowLeft: oLeft, Backspace: oLeft,
+      Escape: close,
+    } : {
+      ArrowDown: () => move(1), ArrowUp: () => move(-1), Home: () => move(0, 0), End: () => move(0, -1),
+      PageDown: () => move(10), PageUp: () => move(-10),
+      ArrowRight: into, ArrowLeft: out, Backspace: out,
+      Escape: close,
+    })[k];
+    if (act) { e.preventDefault(); e.stopImmediatePropagation(); act(); return; }
+    if (k.length === 1 && !(t && t.closest && t.closest("button, a") && k === " ")) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const c = current();
+      // Shift+letter is a command, by the physical key, so Caps Lock doesn't turn it into type-to-jump. Plain letters jump.
+      // Some keyboards (remote desktop, keyboard tools, other layouts) send no physical key code, so fall back to the letter itself.
+      const letter = /^Key[A-Z]$/.test(e.code || "") ? e.code.slice(3) : k.toUpperCase();
+      const cmd = e.shiftKey && "FUODVEC".includes(letter) && letter.length === 1 ? letter : null;
+      if (cmd === "E") { expandAll(); return; }
+      if (cmd === "C") { collapseAll(); return; }
+      if (cmd === "V") { setMode({ columns: "manual", manual: "outline", outline: "writer", writer: "columns" }[mode]); return; }   // Auto → Manual → Outline → Writer
+      if (cmd === "F") { focusHere(); return; }
+      if (cmd === "U") { up(); return; }
+      if (cmd === "O") { if (c) window.open(render.link(c.id), "_blank", "noopener"); return; }
+      if (cmd === "D") { pick(); return; }
+      if (k !== " ") typeAhead(k);
+    }
+  }, true);
+
+  /* Internals the Writer view (writer.js) builds on: the same document, zoom, selected line, Details and editing commands. */
+  ol._dv = {
+    get mode() { return mode; }, get root() { return root; }, get doc() { return doc; },
+    get osel() { return osel; }, set osel(v) { osel = v; },
+    get hideDone() { return hideDone; }, get open() { return !panel.hidden && !!doc && pickEl.hidden; },
+    store, render, edit, el, nameOf, visible, hasKids, showMsg, draw, current, fullIndex,
+    side: () => { drawCrumbs(); drawDetail(); save(); },
+    startNoteEdit, focusHere, indent, outdent, moveLine, toggleDone, deleteLine, showUndo, confirmDelete, goTo: (id) => goTo(id),
+    wrote: () => { wrote = true; },
+    writer: null,
+  };
+  /* Inbox and Pages in Document view (Settings > Document view). The board's Inbox and Pages buttons (and I / N) open that
+     node as the document, in the chosen view; the document you had is kept in sessionStorage ("prev") and put back when
+     you go back to the board. Shift+click / Shift+I / Shift+N open the other way. */
+  function visit(id, view) {
+    if (!ssGet("prev", null)) ssSet("prev", { doc, root, sel, ac, osel, mode });
+    if (mode === "writer" && W() && !panel.hidden) W().flush();
+    if (editing) finish();
+    if (noteEditing) finishNote();
+    doc = id; root = id; sel = []; ac = 0; osel = null; openEmpty = null;
+    if (view !== "last" && outEl && view !== mode) { mode = view; lsSet("view", mode); }
+    save(); colCache.clear(); oStamp = ""; mStamp = "";
+    if (panel.hidden) open(true); else showDoc();
+    if (mode === "writer" && W()) setTimeout(() => { const w = W(); if (w) w.reveal(); }, 0);
+  }
+  function restorePrev() {
+    const p = ssGet("prev", null);
+    if (!p) return;
+    ssSet("prev", null);
+    doc = p.doc; root = p.root || p.doc; sel = Array.isArray(p.sel) ? p.sel : []; ac = p.ac || 0; osel = p.osel || null;
+    if (p.mode && p.mode !== mode && outEl) { mode = p.mode; lsSet("view", mode); }
+    save(); colCache.clear(); oStamp = ""; mStamp = "";
+  }
+  const boardInbox = typeof window.openInbox === "function" ? window.openInbox : null;
+  const boardNotes = typeof window.openNotes === "function" ? window.openNotes : null;
+  const inboxWhere = () => { try { return typeof inboxNode !== "undefined" && inboxNode && inboxNode.id ? inboxNode : null; } catch (e) { return null; } };
+  const pagesWhere = () => { try { return typeof notesWhere === "function" ? notesWhere() : null; } catch (e) { return null; } };
+  let prefs = { inboxInDoc: false, inboxView: "outline", pagesInDoc: false };
+  function openInboxHere(other) {
+    const where = inboxWhere();
+    if (where && enabled && prefs.inboxInDoc !== !!other) return visit(where.id, prefs.inboxView || "outline");
+    if (boardInbox) boardInbox();
+  }
+  function openPagesHere(other) {
+    const where = pagesWhere();
+    if (where && enabled && prefs.pagesInDoc !== !!other) return visit(where.id, "writer");
+    if (boardNotes) boardNotes();
+  }
+  if (boardInbox) {
+    window.openInbox = function () { openInboxHere(false); };               // the board's I key calls openInbox()
+    const b = $("inboxBtn"); if (b) b.onclick = (e) => openInboxHere(!!(e && e.shiftKey));
+  }
+  if (boardNotes) {
+    window.openNotes = function () { openPagesHere(false); };                // the board's N key calls openNotes()
+    const b = $("notesBtn"); if (b) b.onclick = (e) => openPagesHere(!!(e && e.shiftKey));
+  }
+  document.addEventListener("keydown", (e) => {                             // Shift+I / Shift+N: the other way (on the board)
+    if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !panel.hidden) return;
+    const k = e.key.toLowerCase(); if (k !== "i" && k !== "n") return;
+    const a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+    if (document.querySelector(".modal:not([hidden])") || document.querySelector("dialog[open]")) return;
+    if (k === "i" ? !inboxWhere() : !pagesWhere()) return;
+    if (!enabled || !(k === "i" ? prefs.inboxInDoc : prefs.pagesInDoc)) return;   // only when the plain key opens Document view
+    e.preventDefault();
+    if (k === "i") openInboxHere(true); else openPagesHere(true);
+  });
+
+  /* Settings > Document view (kept on the server, see settings.js): off by default. Off hides the Board | Document
+     switch and Ctrl+`; the panel opens again after a reload only while it is on. */
+  let enabled = false, settingsLoaded = false;
+  const switchEl = btn.closest(".olswitch"), optOn = $("olOptEnabled"), optKeep = $("olOptKeep"), setMsg = $("olSetMsg");
+  const optInbox = $("olOptInbox"), optInboxView = $("olOptInboxView"), optPages = $("olOptPages");
+  function applySettings(s) {
+    enabled = !!s.enabled;
+    if (switchEl) switchEl.hidden = !enabled;
+    if (optOn) optOn.checked = enabled;
+    if (optKeep && s.keepAllDays) optKeep.value = String(s.keepAllDays);
+    prefs = { inboxInDoc: !!s.inboxInDoc, inboxView: s.inboxView || "outline", pagesInDoc: !!s.pagesInDoc };
+    if (optInbox) optInbox.checked = prefs.inboxInDoc;
+    if (optInboxView) { optInboxView.value = prefs.inboxView; optInboxView.disabled = !enabled || !prefs.inboxInDoc; }
+    if (optPages) optPages.checked = prefs.pagesInDoc;
+    for (const c of [optInbox, optPages]) if (c) { c.disabled = !enabled; c.closest("label").setAttribute("aria-disabled", String(!enabled)); }
+    const vr = $("olOptInboxViewRow"); if (vr) vr.setAttribute("aria-disabled", String(!enabled || !prefs.inboxInDoc));
+    if (!enabled && !panel.hidden) close();
+    if (enabled && !settingsLoaded && ssGet("open", false)) open(true);       // back after a reload, like Panes
+    settingsLoaded = true;
+  }
+  async function loadSettings() {
+    try { applySettings(await api("/docview/settings")); }
+    catch (e) { if (setMsg) setMsg.textContent = "Couldn't read the settings: " + e.message; }
+  }
+  async function saveSetting(part) {
+    if (setMsg) setMsg.textContent = "Saving…";
+    try {
+      const r = await fetch("/docview/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(part) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+      applySettings(j); verCache.clear();
+      if (setMsg) setMsg.textContent = "Saved.";
+    } catch (e) { if (setMsg) setMsg.textContent = "Couldn't save: " + e.message; loadSettings(); }
+  }
+  if (optOn) optOn.addEventListener("change", () => saveSetting({ enabled: optOn.checked }));
+  if (optKeep) optKeep.addEventListener("change", () => saveSetting({ keepAllDays: Number(optKeep.value) }));
+  if (optInbox) optInbox.addEventListener("change", () => saveSetting({ inboxInDoc: optInbox.checked }));
+  if (optInboxView) optInboxView.addEventListener("change", () => saveSetting({ inboxView: optInboxView.value }));
+  if (optPages) optPages.addEventListener("change", () => saveSetting({ pagesInDoc: optPages.checked }));
+  const setTab = document.querySelector('[data-sec="docview"][role="tab"]');
+  if (setTab) setTab.addEventListener("click", () => { if (setMsg) setMsg.textContent = ""; loadSettings(); });    // another browser may have changed them
+  loadSettings();
+  ol.autoColumns = { open, close, focusOn, choose, pick, startEdit, startNew, setMode: (m) => setMode(m), get mode() { return mode; } };
+})();

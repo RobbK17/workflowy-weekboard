@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/* Tests for the Outliner add-on, against a fake WorkFlowy: no network, no API key, nothing written outside a temporary
+   folder. From the board's folder:   node addons/docview/test/run.js
+   Starts the fake and a board (server.js in local mode), checks the /docview/children route, and checks that page.js
+   is built from src/. Exit code 1 if anything fails. */
+"use strict";
+const { spawn, execFileSync } = require("child_process"), net = require("net"), fs = require("fs"), os = require("os"), path = require("path");
+const HERE = __dirname, ADDON = path.resolve(HERE, ".."), SERVER = path.resolve(HERE, "../../../server.js");
+const freePort = () => new Promise((ok, no) => { const s = net.createServer(); s.on("error", no); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
+async function waitFor(url, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { try { await fetch(url); return; } catch (e) { await new Promise((r) => setTimeout(r, 100)); } }
+  throw new Error("didn't start: " + url);
+}
+const ID = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+let passed = 0, failed = 0;
+function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + name); } else { failed++; console.log("  FAIL " + name + (info ? "  (" + info + ")" : "")); } }
+
+(async () => {
+  const procs = [], tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wb-docview-test-"));
+  const start = (file, env, log) => { const p = spawn(process.execPath, [file], { env: { ...process.env, ...env }, cwd: tmp, stdio: ["ignore", fs.openSync(path.join(tmp, log), "w"), fs.openSync(path.join(tmp, log), "a")] }); procs.push(p); return p; };
+  try {
+    const wfPort = await freePort(), port = await freePort(), WF = `http://127.0.0.1:${wfPort}`, B = `http://127.0.0.1:${port}`;
+    start(path.join(HERE, "mock-workflowy.js"), { PORT: wfPort }, "workflowy.log");
+    await waitFor(WF + "/__count");
+    const st = (f) => path.join(tmp, f);
+    start(SERVER, {
+      PORT: port, DEPLOY_MODE: "local", WORKFLOWY_API_KEY: "test", WORKFLOWY_BASE_URL: WF, UPDATE_CHECK: "0",
+      MOBILE_SETTINGS_FILE: st("m.json"), DESKTOP_SETTINGS_FILE: st("d.json"), CARD_COLORS_FILE: st("c.json"), SORT_ORDER_FILE: st("s.json"),
+      MARKDOWN_SETTINGS_FILE: st("md.json"), FEATURES_STATE: st("f.json"), TIMEBLOCKS_STATE: st("t.json"), TIMEBLOCKS_FILE: st("t2.json"),
+      REMINDER_STATE: st("r.json"), RECURRING_STATE: st("rc.json"), RECURRING: "0", NTFY_TOPIC: "", PUSHOVER_TOKEN: "", PUSHOVER_USER: "",
+      DOCVIEW_SNAPSHOT_DIR: st("snapshots"), DOCVIEW_VERSION_MINUTES: "0", DOCVIEW_SETTINGS_FILE: st("dv.json"),
+    }, "board.log");
+    await waitFor(B + "/healthz");
+    const get = async (p) => { const r = await fetch(B + p); let j = null; try { j = await r.json(); } catch (e) {} return { status: r.status, json: j }; };
+
+    console.log("Outliner add-on");
+    let r = await get("/docview/children?id=None");
+    check("top level answers 200", r.status === 200, r.status);
+    const names = (r.json && r.json.children || []).map((c) => c.name);
+    check("top level is in priority order", names.join("|") === "Projects|Reading list|Inbox|Professional|Class schedule|Big list", names.join("|"));
+    const proj = r.json.children[0];
+    check("child counts come with each line", proj.childCount === 2 && r.json.children[5].childCount === 2100, proj.childCount);
+    check("layout and note come through", proj.layoutMode === "h1" && r.json.children[1].note.startsWith("Books"));
+
+    r = await get("/docview/children?id=" + ID(22));
+    check("a deep node has its path", r.status === 200 && r.json.path.map((p) => p.name).join(" › ") === "Projects › Book › Chapter one", JSON.stringify(r.json && r.json.path));
+    check("the path carries ids", r.json.path[0].id === ID(1));
+    check("its children are there", r.json.children.length === 1 && r.json.children[0].name === "Beat 1");
+
+    r = await get("/docview/children?id=" + ID(10).replace(/-/g, "").slice(-12));
+    check("a 12-character short id works", r.status === 200 && r.json.id === ID(10), r.status);
+    check("completed lines are included, with their time", r.json.children.some((c) => c.completedAt === 1790000000));
+
+    r = await get("/docview/children?id=" + ID(40));
+    check("a huge list is capped at 2000 and says so", r.json.children.length === 2000 && r.json.truncated === 2100, r.json.children.length + "/" + r.json.truncated);
+
+    r = await get("/docview/children?id=" + ID(601));
+    check("a table comes with its rows and cells", r.json.table && r.json.table.rows.length === 4 && r.json.table.rows[0].cells.map((c) => c.name).join("|") === "Week|Weekly Focus|Progress", JSON.stringify(r.json.table && r.json.table.rows[0]));
+    check("each table row lists its cells", r.json.children[1].cells && r.json.children[1].cells[0] === "1", JSON.stringify(r.json.children[1]));
+    r = await get("/docview/children?id=" + ID(612));
+    check("a row knows its table, place and header", r.json.tableRow && r.json.tableRow.tableId === ID(601) && r.json.tableRow.index === 2 && r.json.tableRow.header[1] === "Weekly Focus", JSON.stringify(r.json.tableRow));
+
+    r = await get("/docview/children?id=../etc");
+    check("a bad id is refused", r.status === 400, r.status);
+    r = await get("/docview/children?id=" + ID(999999));
+    check("an unknown id is a 404 with a reason", r.status === 404 && /server's copy/.test(r.json.error), r.status);
+
+    r = await get("/docview/children?id=None&refresh=1");
+    check("a second fresh copy within a minute is throttled", r.status === 200 && r.json.throttled === true, JSON.stringify(r.json && r.json.throttled));
+
+    const counts = await (await fetch(WF + "/__count")).json();
+    check("all of that cost one WorkFlowy export and nothing else", counts["GET /nodes-export"] === 1 && Object.keys(counts).length === 1, JSON.stringify(counts));
+    // (the write checks come after this count)
+
+    // Writes from the views go through the board's /api/v1 proxy; the board updates its copy, so the next read agrees.
+    const post = async (p, b) => { const r = await fetch(B + "/api/v1" + p, { method: "POST", headers: { "Content-Type": "application/json", Origin: B }, body: JSON.stringify(b || {}) }); return { status: r.status, json: await r.json().catch(() => null) }; };
+    let w = await post("/nodes", { parent_id: ID(10), name: "Inserted second", position: 1 });
+    r = await get("/docview/children?id=" + ID(10));
+    check("a line added at position 1 shows second, straight away", w.status === 200 && r.json.children[1] && r.json.children[1].name === "Inserted second", JSON.stringify(r.json.children.map((c) => c.name).slice(0, 3)));
+    const newId = w.json && w.json.item_id;
+    w = await post("/nodes/" + newId + "/move", { parent_id: ID(1), position: 0 });
+    r = await get("/docview/children?id=" + ID(1));
+    check("a moved line shows in its new place, straight away", w.status === 200 && r.json.children[0].id === newId, JSON.stringify(r.json.children.map((c) => c.name)));
+    w = await post("/nodes/" + newId, { name: "Renamed" });
+    await post("/nodes/" + newId + "/complete");
+    r = await get("/docview/children?id=" + ID(1));
+    check("rename and complete show straight away", r.json.children[0].name === "Renamed" && !!r.json.children[0].completedAt, JSON.stringify(r.json.children[0]));
+
+    // versions: track a line, a first version in workflowy_version.py's format, a new version after a change, the diff
+    const vpost = async (p, b) => { const r = await fetch(B + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }); let j = null; try { j = await r.json(); } catch (e) {} return { status: r.status, json: j }; };
+    // settings: off by default, kept on the server, only the allowed day counts
+    r = await get("/docview/settings");
+    check("Document view is off by default, keeping every version 2 days", r.status === 200 && r.json.enabled === false && r.json.keepAllDays === 2 && r.json.inboxInDoc === false && r.json.pagesInDoc === false && r.json.inboxView === "outline", JSON.stringify(r.json));
+    r = await vpost("/docview/versions/check");
+    check("while it is off the check saves nothing", r.json && /turned off/.test(r.json.result), JSON.stringify(r.json));
+    r = await vpost("/docview/settings", { keepAllDays: 4 });
+    check("only 2, 3, 5, 7 or 10 days are accepted", r.status === 400, String(r.status));
+    r = await vpost("/docview/settings", { enabled: true, keepAllDays: 5 });
+    let saved = null; try { saved = JSON.parse(fs.readFileSync(st("dv.json"), "utf8")); } catch (e) {}
+    r = await vpost("/docview/settings", { inboxView: "sideways" });
+    const r2 = await vpost("/docview/settings", { inboxInDoc: "yes" });
+    check("Inbox and Pages options are checked", r.status === 400 && r2.status === 400, r.status + " " + r2.status);
+    r = await vpost("/docview/settings", { inboxInDoc: true, inboxView: "writer", pagesInDoc: true });
+    check("Inbox and Pages options are saved (off by default)", r.status === 200 && r.json.inboxInDoc === true && r.json.inboxView === "writer" && r.json.pagesInDoc === true, JSON.stringify(r.json));
+    r = await vpost("/docview/settings", { enabled: true, keepAllDays: 5 });
+    check("turning it on is saved to the settings file", r.status === 200 && r.json.enabled === true && saved && saved.enabled === true && saved.keepAllDays === 5, JSON.stringify(saved));
+
+    r = await vpost("/docview/versions/track", { id: ID(20), on: true });
+    const first = r.json && r.json.saved;
+    let snap = null; try { snap = JSON.parse(fs.readFileSync(path.join(tmp, "snapshots", ID(20), first), "utf8")); } catch (e) {}
+    check("tracking a line saves a first version in workflowy_version.py's format", r.status === 200 && snap && snap.format === "workflowy-node-snapshot" && snap.version === 1 && snap.root_id === ID(20) && snap.root.children.length === 1, JSON.stringify(r.json));
+    r = await vpost("/docview/versions/check");
+    check("no new version when nothing changed", r.json && r.json.result === "no changes", JSON.stringify(r.json));
+    await fetch(B + "/api/v1/nodes/" + ID(21), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Chapter one, revised" }) });
+    r = await vpost("/docview/versions/check");
+    const vl = await get("/docview/versions?id=" + ID(20));
+    check("a change gives a new version, with its number of changes", vl.json && vl.json.tracked && vl.json.versions.length === 2 && vl.json.versions[0].changes === 1, JSON.stringify(vl.json && vl.json.versions));
+    const df = vl.json && await get(`/docview/versions/diff?id=${ID(20)}&a=${vl.json.versions[1].file}&b=${vl.json.versions[0].file}`);
+    check("the diff names the change", df && df.json && df.json.changes.length === 1 && df.json.changes[0].kind === "renamed" && df.json.changes[0].to === "Chapter one, revised", JSON.stringify(df && df.json));
+    r = await get(`/docview/versions/diff?id=${ID(20)}&a=..%2F..%2Fetc%2Fpasswd&b=now`);
+    check("version files outside the folder are refused", r.status === 400, String(r.status));
+
+    // thinning follows "Keep every version for": two old versions from the same day, 3 days ago
+    const vdir = path.join(tmp, "snapshots", ID(20)), stamp = (t) => new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const old = Date.now() - 3 * 86400000, body = fs.readFileSync(path.join(vdir, first));
+    fs.writeFileSync(path.join(vdir, stamp(old) + ".json"), body); fs.writeFileSync(path.join(vdir, stamp(old + 60000) + ".json"), body);
+    const nver = () => fs.readdirSync(vdir).length, rename = (n) => fetch(B + "/api/v1/nodes/" + ID(21), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n }) });
+    const before = nver(); await rename("Chapter one, third"); await vpost("/docview/versions/check");
+    check("with 5 days, versions from 3 days ago are all kept", nver() === before + 1, `${before} -> ${nver()}`);
+    await vpost("/docview/settings", { keepAllDays: 2 });
+    const mid = nver(); await rename("Chapter one, fourth"); await vpost("/docview/versions/check");
+    check("with 2 days, only the newest of that day is kept", nver() === mid, `${mid} -> ${nver()}`);
+
+    const page = await (await fetch(B + "/")).text();
+    check("the board page has the Document view button and panel", page.includes('id="olBtn"') && page.includes('id="olPanel"'));
+    check("the add-on script gets the page's nonce", /<script nonce="[^"]+">\s*\/\* GENERATED by build\.js/.test(page));
+    const addons = await get("/addons");
+    const me = (addons.json && (addons.json.addons || addons.json) || []).find && (addons.json.addons || addons.json).find((a) => a.id === "docview");
+    check("the board lists the add-on as loaded", me && me.status === "loaded", JSON.stringify(me));
+
+    let built = true; try { execFileSync(process.execPath, [path.join(ADDON, "build.js"), "--check"], { stdio: "ignore" }); } catch (e) { built = false; }
+    check("page.js is built from src/ (node build.js)", built);
+  } catch (e) { failed++; console.log("  FAIL " + e.message); }
+  finally {
+    for (const p of procs) { try { p.kill(); } catch (e) {} }
+    await new Promise((r) => setTimeout(r, 200));
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+  }
+  console.log(`${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();
