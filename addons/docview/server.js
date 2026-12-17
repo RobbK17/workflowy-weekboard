@@ -103,7 +103,17 @@ module.exports = (ctx) => {
 
   // versions of the lines you mark (versions.js): snapshot files next to the board, never written to WorkFlowy
   // settings (settings.js): on/off and how long every version is kept, shared by every browser
+  const fs = require("fs"), path = require("path");
   const settings = require("./settings.js")(ctx);
   const versions = require("./versions.js")(ctx, { settings: settings.get });
-  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, ...settings.routes, ...versions.routes] };
+  // the note editor popup's CodeMirror (vendor/codemirror.js), fetched the first time the popup opens; its address
+  // carries a build number (CM_BUILD in src/autocolumns.js), so it can be kept for a week
+  let cmFile = null;
+  function codemirror(req, res) {
+    try { if (!cmFile) cmFile = fs.readFileSync(path.join(__dirname, "vendor", "codemirror.js")); }
+    catch (e) { return ctx.sendJson(res, 404, { error: "vendor/codemirror.js is missing" }); }
+    res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff", "Content-Length": cmFile.length });
+    res.end(cmFile);
+  }
+  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, { method: "GET", path: "/docview/cm", handler: codemirror }, ...settings.routes, ...versions.routes] };
 };
