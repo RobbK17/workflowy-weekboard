@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1 (2026-12-18)
+
+- **Groups: Find all groups.** A button in the Groups window looks through every day page in the outline, not only the weeks you have opened in this browser, and lists every group with open tasks (notes bullets and `!list` checklists are left out, as on the board). What it finds replaces the remembered list. It uses WorkFlowy's full export, which WorkFlowy allows once a minute; pressing it again within the minute uses the last copy and says how old it is. New server route: `GET /groups/all`.
+- **Plan day: Past due fixed.** It covers the same days as the sidebar's Past due for the planned day's week (with **All**, every month in the calendar, where it used to stop at 4 weeks), plus the days from there up to the day before the planned day. Open tasks inside groups on those days are listed too, under the group's name and date (and no longer repeated under Groups), and **Add all…** brings them in. The list is always shown, with "Nothing past due" when empty. Template time blocks (`!blk`) are left out, as in the sidebar.
+- **Groups with Plan day open:** clicking a group opens its day in a pop-up and leaves Plan day as it was (it used to move the board behind Plan day, which changed the Past due count). The pop-up's **Show this week on the board** leaves Plan day.
+- **3 days with Hide weekend** shows the next three weekdays (Friday shows Fri, Mon, Tue), and the arrows move three weekdays at a time. Hide weekend is now in Settings for 3 days as well as 5.
+
 ## 1.6.0 (2026-11-30)
 
 - **Your calendar on the board, read-only.** Add a calendar's **secret iCal address** (Google Calendar: Settings for the calendar, Integrate calendar, **Secret address in iCal format**; Outlook and Fastmail have a similar "subscribe" link) in **Settings > Calendar**. The server reads the feed (nothing is written to the calendar or to WorkFlowy), keeps it for 10 minutes, and sends the browser only the events. The address itself is never sent to a browser. Several calendars can be added, each with a colour.
