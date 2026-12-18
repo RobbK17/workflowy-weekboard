@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 
 const http = require("http");
 const fs = require("fs");
@@ -368,6 +368,38 @@ async function serveDone(url, res) {
   try {
     const { throttled } = await ensureIndex(p.get("refresh") === "1");
     sendJson(res, 200, { ...doneList(from, to), limit: DONE_LIMIT, count: idx.byId.size, indexTime: idx.at, throttled });
+  } catch (e) {
+    sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
+  }
+}
+
+// Every group in the outline, for the Groups window's "Find all groups": the plain bullets and headings on each calendar
+// day page that have tasks right inside them, with how many are open. The page leaves out notes bullets and checklists.
+// A day page is a line whose name is a date (no time) inside a month inside a year, as WorkFlowy's calendar makes them.
+const DAY_RE = /^\s*<time\b(?=[^>]*\bstartYear="(\d{4})")(?=[^>]*\bstartMonth="(\d{1,2})")(?=[^>]*\bstartDay="(\d{1,2})")(?![^>]*\bstartHour=)[^>]*>/i;
+function allGroups() {
+  const out = [];
+  let days = 0;
+  for (const n of idx.byId.values()) {
+    const m = DAY_RE.exec(n.name);
+    if (!m || n.layoutMode === "todo") continue;
+    const month = n.parent_id && idx.byId.get(n.parent_id), year = month && month.parent_id && idx.byId.get(month.parent_id);
+    if (!year || !/^\d{4}$/.test(stripHtml(year.name).trim())) continue;
+    days++;
+    const k = `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
+    for (const b of idx.kids.get(n.id) || []) {
+      if (!/^(bullets|h[1-3])$/.test(b.layoutMode)) continue;
+      const todos = (idx.kids.get(b.id) || []).filter((t) => t.layoutMode === "todo");
+      if (!todos.length) continue;
+      out.push({ id: b.id, k, name: b.name, priority: b.priority, data: { layoutMode: b.layoutMode }, open: todos.filter((t) => !t.completedAt).length, total: todos.length });
+    }
+  }
+  return { groups: out, days };
+}
+async function serveAllGroups(url, res) {
+  try {
+    const { throttled } = await ensureIndex(url.searchParams.get("refresh") === "1");
+    sendJson(res, 200, { ...allGroups(), indexTime: idx.at, throttled });
   } catch (e) {
     sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
   }
@@ -756,7 +788,7 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const DATA_PATHS = new Set(["/search", "/groups/all", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
@@ -2005,6 +2037,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/targets") return serveTargets(res);
   if (req.method === "GET" && url.pathname === "/resolve-target") return serveResolveTarget(url, res);
   if (req.method === "GET" && url.pathname === "/done") return serveDone(url, res);
+  if (req.method === "GET" && url.pathname === "/groups/all") return serveAllGroups(url, res);
   if (req.method === "GET" && url.pathname === "/filter") return serveFilter(url, res);
   if (req.method === "GET" && url.pathname === "/encrypted") return serveEncrypted(url, res);
   if (req.method === "GET" && url.pathname === "/reminders") return serveReminders(url, res);

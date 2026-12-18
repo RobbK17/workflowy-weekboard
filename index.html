@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.0">
+<meta name="version" content="1.6.1">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -662,6 +662,8 @@
   #grpModal .modal-box { width: min(520px, 96vw); max-height: min(82vh, 700px); }
   .grpm-bar { flex: none; display: flex; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); align-items: center; }
   .grpm-bar .grpm-filter { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); }
+  .grpm-bar .grpm-findall { font: inherit; font-size: 13px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); cursor: pointer; }
+  .grpm-bar .grpm-findall:disabled { opacity: .6; cursor: default; }
   .grpm-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 0; }
   .grpm-empty { padding: 24px; text-align: center; color: var(--muted); font-size: 14px; }
   .grpm-day { padding: 4px 14px 2px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; position: sticky; top: 0; background: var(--card); z-index: 1; }
@@ -1158,7 +1160,7 @@
           <button data-span="3">3</button><button data-span="5">5</button><button data-span="7">7</button>
         </div>
         </div>
-        <label id="hwRow" hidden><input type="checkbox" id="optHideWkend"><span>Hide weekend<small>Don't show Saturday and Sunday even when they have tasks</small></span></label>
+        <label id="hwRow" hidden><input type="checkbox" id="optHideWkend"><span>Hide weekend<small>Don't show Saturday and Sunday even when they have tasks. With 3 days, shows the next three weekdays.</small></span></label>
         <div class="setrow" id="wsRow" hidden><span>Week starts on<small>With 7 days shown.</small></span>
         <div class="seg" id="wsSeg" title="First day of the week"><button data-ws="mon">Monday</button><button data-ws="sun">Sunday</button></div>
         </div>
@@ -1355,6 +1357,7 @@
       <select id="grpFilter" class="grpm-filter" aria-label="Filter">
         <option value="open">Open</option><option value="starred">Starred</option><option value="all">All</option>
       </select>
+      <button type="button" id="grpFindAll" class="grpm-findall" title="Look through every day in the outline, not only the weeks you've opened">Find all groups</button>
       <span style="flex:1"></span>
       <span id="grpInfo" style="font-size:12px;color:var(--muted)"></span>
     </div>
@@ -1918,7 +1921,15 @@ async function loadMany(keys) {
   return firstError;
 }
 
+// 3 days with Hide weekend: the next three weekdays from weekStart (Friday shows Fri, Mon, Tue).
+const weekdaysOnly = () => span === 3 && prefs.hideWkend;
+const isWkend = (d) => d.getDay() === 0 || d.getDay() === 6;
 function weekDays() {
+  if (weekdaysOnly()) {
+    const out = [];
+    for (let d = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate()); out.length < 3; d = addDays(d, 1)) if (!isWkend(d)) out.push(d);
+    return out;
+  }
   return [...Array(span)].map((_, i) => addDays(weekStart, i));
 }
 
@@ -1956,7 +1967,7 @@ function renderDayPop(place) {
   foot.className = "dp-foot";
   const go = document.createElement("button");
   go.type = "button"; go.textContent = "Show this week on the board";
-  go.onclick = () => { const d = keyToDate(k); closeDayPop(); weekStart = span === 3 ? d : startOfWeek(d); calMonth = firstOfMonth(d); loadWeek(); };
+  go.onclick = () => { const d = keyToDate(k); closeDayPop(); if (planMode) setPlanMode(false); weekStart = span === 3 ? d : startOfWeek(d); calMonth = firstOfMonth(d); loadWeek(); };
   foot.append(go);
   dayPopEl.append(head, makeAddBox(k), list, foot);
   list.scrollTop = scroll;
@@ -3478,7 +3489,7 @@ function render() {
   const last = days[days.length - 1];
   document.getElementById("range").textContent = `${fmt(days[0])} – ${fmt(last)}, ${last.getFullYear()}`;
   document.querySelectorAll("#seg button").forEach((b) => b.classList.toggle("on", Number(b.dataset.span) === span));
-  document.getElementById("hwRow").hidden = span !== 5;
+  document.getElementById("hwRow").hidden = span === 7;
   document.getElementById("wsRow").hidden = span !== 7;
   document.querySelectorAll("#wsSeg button").forEach((b) => b.classList.toggle("on", b.dataset.ws === (weekStartDay || "mon")));
   updatePageHeader();
@@ -4066,7 +4077,7 @@ let nestTimer = null;
 function scheduleNested() {
   if (prefs.nested === "off") return;
   const { late, soon } = extraKeys(peek.showLate || peek.showSoon);
-  for (const k of [...new Set([...weekDays().map(key), ...fullWeekKeys(), ...late, ...soon, ...(planMode ? [planDay] : [])])]) {
+  for (const k of [...new Set([...weekDays().map(key), ...fullWeekKeys(), ...late, ...soon, ...(planMode ? [planDay, ...planPastKeys()] : [])])]) {     // Plan day: the groups on its past-due days too
     for (const b of dayBullets[k] || []) {
       if (nest[b.id] || nestQueued.has(b.id)) continue;
       nestQueued.add(b.id);
@@ -5460,8 +5471,16 @@ setExpanded(getBool("pageExpanded", true));   // expanded unless you chose other
 /* ---------- Controls ---------- */
 
 function goToWeek() { calMonth = firstOfMonth(weekStart); loadWeek(); }
-document.getElementById("prev").onclick = () => { weekStart.setDate(weekStart.getDate() - step()); goToWeek(); };
-document.getElementById("next").onclick = () => { weekStart.setDate(weekStart.getDate() + step()); goToWeek(); };
+document.getElementById("prev").onclick = () => {
+  if (weekdaysOnly()) { let d = weekDays()[0]; for (let n = 0; n < 3;) { d = addDays(d, -1); if (!isWkend(d)) n++; } weekStart = d; }   // three weekdays back
+  else weekStart.setDate(weekStart.getDate() - step());
+  goToWeek();
+};
+document.getElementById("next").onclick = () => {
+  if (weekdaysOnly()) { const ds = weekDays(); weekStart = addDays(ds[ds.length - 1], 1); }   // the weekday after the last one shown
+  else weekStart.setDate(weekStart.getDate() + step());
+  goToWeek();
+};
 document.getElementById("today").onclick = () => { weekStart = baseStart(); goToWeek(); };
 document.getElementById("seg").onclick = (e) => {
   const s = Number(e.target.dataset && e.target.dataset.span);
@@ -5553,7 +5572,7 @@ for (const [id, pref] of [["optHide", "hideDone"], ["optLate", "showLate"], ["op
   };
 }
 
-{ const hw = document.getElementById("optHideWkend"); hw.checked = prefs.hideWkend; hw.onchange = () => { prefs.hideWkend = hw.checked; setPref("hideWkend", hw.checked); render(); }; }
+{ const hw = document.getElementById("optHideWkend"); hw.checked = prefs.hideWkend; hw.onchange = () => { prefs.hideWkend = hw.checked; setPref("hideWkend", hw.checked); if (span === 3) loadWeek(); else render(); }; }
 { const ao = document.getElementById("optAllDay"), al = document.getElementById("adLines"), row = document.getElementById("adRow");
   ao.checked = prefs.allDay; al.value = String(adLimit()); row.hidden = !prefs.allDay;
   ao.onchange = () => { prefs.allDay = ao.checked; setPref("allDay", ao.checked); row.hidden = !ao.checked; if (ao.checked) loadWeek(); else render(); };
@@ -6544,7 +6563,7 @@ function openRoll({ title, items, dest }) {
     const t = document.createElement("span");
     t.className = "rt"; t.textContent = dropMeta(shownName(it.n.name)) || "(empty)"; metaBadges(t, prioOf(it.n), estOf(it.n), it.n.completedAt);
     const d = document.createElement("span");
-    d.className = "rd"; d.textContent = dayLabel(it.k);
+    d.className = "rd"; d.textContent = it.label || (ISO_DAY.test(it.k) ? dayLabel(it.k) : "");
     row.append(cb, t, d);
     rollList.appendChild(row);
   });
@@ -8660,10 +8679,25 @@ try { const v = Number(localStorage.getItem("planHours")); if (Number.isFinite(v
 const planEl = document.getElementById("plan");
 const planBtn = document.getElementById("planBtn");
 const addDayKey = (k, n) => key(addDays(keyToDate(k), n));
+// Plan day's Past due covers the same days as the sidebar's Past due for the planned day's week (Past due range, counted
+// back from that week's first day; All = every month in the calendar), and the days from there up to the day before the
+// planned day. It doesn't follow the board's week, so moving the board behind Plan day doesn't change it.
 function planPastKeys() {
-  const weeks = lateRange === "all" ? 4 : Number(lateRange);
+  const anchor = key(startOfWeek(keyToDate(planDay)));
   const out = [];
-  for (let i = weeks * 7; i >= 1; i--) out.push(addDayKey(planDay, -i));
+  if (lateRange === "all" && Object.keys(monthInfo).length) {
+    const a = keyToDate(anchor);
+    for (let m = MAX_MONTHS_BACK - 1; m >= 0; m--) {                 // oldest month first, only months that exist
+      const m1 = new Date(a.getFullYear(), a.getMonth() - m, 1);
+      if (!monthInfo[key(m1).slice(0, 7)]) continue;
+      const dim = new Date(m1.getFullYear(), m1.getMonth() + 1, 0).getDate();
+      for (let day = 1; day <= dim; day++) { const k = key(new Date(m1.getFullYear(), m1.getMonth(), day)); if (k < anchor) out.push(k); }
+    }
+  } else {
+    const weeks = lateRange === "all" ? 4 : Number(lateRange);      // All before the calendar's months are known: 4 weeks
+    for (let i = weeks * 7; i >= 1; i--) out.push(addDayKey(anchor, -i));
+  }
+  for (let k = anchor; k < planDay; k = addDayKey(k, 1)) out.push(k);
   return out;                              // oldest first
 }
 const planAheadKeys = () => [1, 2, 3].map((i) => addDayKey(planDay, i));
@@ -8837,21 +8871,36 @@ function renderPlan() {
   scroll.className = "bring-list"; scroll.dataset.s = "bring";
 
   const late = [];
-  for (const k of planPastKeys()) for (const n of cache[k] || []) if (!n.completedAt) late.push({ n, k });
-  if (late.length || planLoading) {
+  const lateGroups = [], inLate = new Set();           // tasks inside a group on a past day, as the sidebar counts them
+  for (const k of planPastKeys()) {
+    for (const n of cache[k] || []) if (!n.completedAt && !BLK_RE.test(plain(n.name))) late.push({ n, k });
+    if (prefs.nested !== "off") for (const b of dayBullets[k] || []) {
+      const open = ((nest[b.id] && nest[b.id].todos) || []).filter((t) => !t.completedAt);
+      if (open.length) { lateGroups.push({ b, k, open }); inLate.add(b.id); }
+    }
+  }
+  {                                                    // always shown, so an empty list reads as checked, not missing
     const lh = document.createElement("div");
     lh.className = "bgh";
     const lt = document.createElement("span");
-    lt.textContent = `Past due (${late.length})` + (planLoading ? " · loading…" : "");
+    lt.textContent = `Past due (${late.length + lateGroups.reduce((t, g) => t + g.open.length, 0)})` + (planLoading ? " · loading…" : "");
     lh.appendChild(lt);
-    if (late.length) {
+    if (late.length || lateGroups.length) {
       const all = document.createElement("button");
       all.className = "mini"; all.textContent = "Add all…";
-      all.onclick = () => openRoll({ title: `Bring past-due tasks to ${dayLabel(planDay)}`, items: late, dest: planDay });
+      all.onclick = () => openRoll({ title: `Bring past-due tasks to ${dayLabel(planDay)}`, items: late.concat(lateGroups.flatMap((g) => g.open.map((n) => ({ n, k: g.b.id, label: `${shownVisible(g.b.name) || "(empty)"} · ${dayLabel(g.k)}` })))), dest: planDay });
       lh.appendChild(all);
     }
     scroll.appendChild(lh);
+    if (!late.length && !lateGroups.length && !planLoading) scroll.insertAdjacentHTML("beforeend", '<div class="empty">Nothing past due.</div>');
     for (const it of late) scroll.appendChild(planRow(it.n, it.k, "Add"));
+    for (const g of lateGroups) {
+      const sub = document.createElement("div"); sub.className = "bgh";
+      sub.style.cssText = "font-size:11px;padding-left:12px;opacity:.7;border:none;margin-top:2px";
+      sub.textContent = `${shownVisible(g.b.name) || "(empty)"} · ${dayLabel(g.k)} (${g.open.length})`;
+      scroll.appendChild(sub);
+      for (const n of g.open) scroll.appendChild(planRow(n, g.b.id, "Add"));
+    }
   }
 
   for (const src of planSources) {                    // each extra node (Inbox...) gets its own list
@@ -8878,7 +8927,7 @@ function renderPlan() {
   if (prefs.nested === "group" && window._grpReg) {
     const reg = window._grpReg();
     const grpEntries = Object.entries(reg)
-      .filter(([id, g]) => g.open > 0)
+      .filter(([id, g]) => g.open > 0 && !inLate.has(id))           // a past-due group is already listed under Past due
       .sort((a, b) => (b[1].k > a[1].k ? 1 : b[1].k < a[1].k ? -1 : 0));
     if (grpEntries.length) {
       const gh = document.createElement("div"); gh.className = "bgh";
@@ -9607,10 +9656,10 @@ ntDialog.addEventListener("keydown", (e) => {
       const e = document.createElement("div"); e.className = "grpm-empty";
       e.textContent = filter === "starred" ? "No starred groups yet. Star a group to keep it at the top."
         : filter === "open" ? "No groups with open tasks."
-        : "No groups found yet. Groups are remembered as you navigate through weeks with Nested set to Group.";
+        : "No groups found yet. Groups are remembered as you navigate through weeks with Nested set to Group, or use Find all groups.";
       grpBody.appendChild(e);
       grpInfo.textContent = "";
-      grpFoot.textContent = "";
+      grpFoot.textContent = grpNote;
       return;
     }
     let lastDay = null;
@@ -9647,19 +9696,58 @@ ntDialog.addEventListener("keydown", (e) => {
     }
     const totalOpen = groups.filter((g) => g.open > 0).length;
     grpInfo.textContent = `${groups.length} group${groups.length !== 1 ? "s" : ""}`;
-    grpFoot.textContent = totalOpen ? `${totalOpen} with open tasks` : "All caught up";
+    grpFoot.textContent = (totalOpen ? `${totalOpen} with open tasks` : "All caught up") + (grpNote ? " · " + grpNote : "");
   }
 
-  // Navigate to a group's day, then re-open the modal once the week loads so it refreshes with live data
-  function goToGroup(k) {
+  // Navigate to a group's day, then re-open the modal once the week loads so it refreshes with live data.
+  // With Plan day open, the day opens in its own pop-up instead, and Plan day stays as it was.
+  async function goToGroup(k) {
     closeGrpModal();
+    if (planMode) {
+      try {
+        if (!(k in cache)) await loadDay(k);
+        await Promise.all((dayBullets[k] || []).filter((b) => !nest[b.id]).map((b) => reloadBullet(b.id).catch(() => {})));
+      } catch (e) { showToast("Couldn't open that day: " + e.message); return; }
+      if (dayPopKey === k) closeDayPop();
+      openDayPop(null, k);
+      const w = dayPopEl.offsetWidth;
+      dayPopEl.style.left = Math.max(8, Math.round((innerWidth - w) / 2)) + "px";
+      dayPopEl.style.top = "90px";
+      return;
+    }
     const d = keyToDate(k);
     weekStart = span === 3 ? d : startOfWeek(d);
     calMonth = firstOfMonth(d);
     loadWeek();
   }
 
-  function openGrpModal() { grpModal.hidden = false; modalFocusIn(grpModal, grpFilter); renderGroups(); }
+  // Find all groups: the server looks through the whole outline (in WorkFlowy, its full export, at most once a minute).
+  // What it finds replaces the remembered list; days loaded on the board are then refreshed from live data as usual.
+  const grpFindAll = document.getElementById("grpFindAll");
+  let grpNote = "";
+  grpFindAll.onclick = async () => {
+    grpFindAll.disabled = true; grpFindAll.textContent = "Finding…";
+    try {
+      const d = await api("/groups/all?refresh=1");
+      const found = new Set();
+      for (const g of d.groups || []) {
+        if (isNotesName(plain(g.name)) || isChecklist(g) || alldMark(g)) continue;
+        found.add(g.id);
+        grpReg[g.id] = { name: shownVisible(g.name) || "(empty)", k: g.k, open: g.open, total: g.total, ts: Date.now() };
+      }
+      for (const id of Object.keys(grpReg)) if (!found.has(id)) delete grpReg[id];
+      saveReg();
+      const mins = Math.round((Date.now() - (d.indexTime || Date.now())) / 60000);
+      grpNote = `Looked through ${d.days} day${d.days === 1 ? "" : "s"}: ${found.size} group${found.size === 1 ? "" : "s"}` +
+        (d.throttled && mins >= 1 ? ` (from a copy ${mins} min old; WorkFlowy allows one full copy a minute)` : "");
+      renderGroups();
+      grpUpdateBtn();
+    } catch (e) {
+      grpNote = ""; showToast("Couldn't look for groups: " + e.message);
+    } finally { grpFindAll.disabled = false; grpFindAll.textContent = "Find all groups"; }
+  };
+
+  function openGrpModal() { grpNote = ""; grpModal.hidden = false; modalFocusIn(grpModal, grpFilter); renderGroups(); }
   function closeGrpModal() { grpModal.hidden = true; modalFocusBack(grpModal); }
 
   grpBtn.onclick = openGrpModal;
