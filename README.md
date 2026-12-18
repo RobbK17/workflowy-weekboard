@@ -4,7 +4,16 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.0**
+**Version 1.6.1**
+
+### What's new in 1.6.1
+
+- **Groups: Find all groups** looks through every day in the outline, not only the weeks you've opened.
+- **Plan day's Past due** matches the sidebar's days, includes tasks inside groups, and is always shown.
+- **Groups with Plan day open** opens the group's day in a pop-up.
+- **3 days with Hide weekend** shows the next three weekdays.
+
+See CHANGELOG.md for details.
 
 ### What's new in 1.6.0
 
