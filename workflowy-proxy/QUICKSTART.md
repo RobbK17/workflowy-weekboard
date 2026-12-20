@@ -133,10 +133,10 @@ Include the `/api/v1` ending. Open a **new** terminal (`setx` only affects windo
 | Method | Path |
 |---|---|
 | GET | `/api/v1/nodes-export`, `/api/v1/targets`, `/api/v1/nodes`, `/api/v1/nodes/:id` |
-| POST | `/api/v1/nodes`, `/api/v1/nodes/:id`, `/api/v1/nodes/:id/move`, `/complete`, `/uncomplete` |
-| DELETE | `/api/v1/nodes/:id` |
+| POST | `/api/v1/nodes`, `/api/v1/nodes/:id`, `/api/v1/nodes/:id/move`, `/complete`, `/uncomplete`, `/mirror` |
+| DELETE | `/api/v1/nodes/:id`, `/api/v1/nodes/:id/mirror` |
 
-Mirror endpoints and everything else are blocked. To allow more, edit the `ALLOWED` list at the top of `worker.js` and run `npx wrangler deploy` again.
+Mirrors (create one with `POST /nodes/:id/mirror`, remove one with `DELETE /nodes/:id/mirror`) are allowed. Everything else is blocked. To allow more, edit the `ALLOWED` list at the top of `worker.js` and run `npx wrangler deploy` again.
 
 ## Limits and notes
 

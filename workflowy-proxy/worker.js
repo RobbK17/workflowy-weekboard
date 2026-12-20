@@ -10,7 +10,7 @@
 const UPSTREAM = "https://workflowy.com";
 const ID = "[A-Za-z0-9_-]{1,64}"; // node ids, 12-char short ids and keys like "inbox"
 
-// Only the endpoints the Week Board uses (method -> path pattern). Mirror endpoints are deliberately left out.
+// Only the endpoints the Week Board uses (method -> path pattern), mirrors included (create one, remove one).
 const ALLOWED = [
   ["GET", new RegExp("^/api/v1/nodes-export$")],
   ["GET", new RegExp("^/api/v1/targets$")],
@@ -19,7 +19,8 @@ const ALLOWED = [
   ["GET", new RegExp(`^/api/v1/nodes/${ID}$`)],
   ["POST", new RegExp(`^/api/v1/nodes/${ID}$`)],
   ["DELETE", new RegExp(`^/api/v1/nodes/${ID}$`)],
-  ["POST", new RegExp(`^/api/v1/nodes/${ID}/(move|complete|uncomplete)$`)],
+  ["POST", new RegExp(`^/api/v1/nodes/${ID}/(move|complete|uncomplete|mirror)$`)],
+  ["DELETE", new RegExp(`^/api/v1/nodes/${ID}/mirror$`)],
 ];
 
 const text = (status, msg) => new Response(msg, { status, headers: { "Content-Type": "text/plain" } });

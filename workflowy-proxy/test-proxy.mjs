@@ -28,12 +28,13 @@ const allowed = [
   ["GET", "/api/v1/nodes/inbox"], ["GET", "/api/v1/nodes/6ed4b9ca-256c-bf2e-bd70-d8754237b505"],
   ["POST", "/api/v1/nodes/d8754237b505"], ["DELETE", "/api/v1/nodes/d8754237b505"],
   ["POST", "/api/v1/nodes/abc-123/move"], ["POST", "/api/v1/nodes/abc-123/complete"], ["POST", "/api/v1/nodes/abc-123/uncomplete"],
+  ["POST", "/api/v1/nodes/abc-123/mirror"], ["DELETE", "/api/v1/nodes/abc-123/mirror"],
 ];
 for (const [m, p] of allowed) check(`allowed ${m} ${p}`, (await call(m, p, { body: m === "POST" ? "{}" : undefined })).status === 200);
 
 // Blocked
 const blocked = [
-  ["GET", "/api/v1/nodes/abc/mirror"], ["POST", "/api/v1/nodes/abc/mirror"], ["DELETE", "/api/v1/nodes/abc/mirror"],
+  ["GET", "/api/v1/nodes/abc/mirror"], ["PUT", "/api/v1/nodes/abc/mirror"], ["POST", "/api/v1/nodes/abc/mirror/x"],
   ["DELETE", "/api/v1/nodes"], ["PUT", "/api/v1/nodes/abc"], ["GET", "/api/v1/account"],
   ["GET", "/api/v1/nodes/../../etc"], ["GET", "/other/path"], ["GET", "/api/v1/nodes/abc%2Fmirror"],
 ];
