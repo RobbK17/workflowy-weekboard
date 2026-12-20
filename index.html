@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.4.1">
+<meta name="version" content="1.6.5">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -273,6 +273,14 @@
   .card { position: relative; }
   .movepop { position: fixed; z-index: 80; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 8px; width: 250px; font-size: 13px; }
   .movepop .mq, .movepop .mr { display: flex; gap: 6px; }
+  .mirtag.live { cursor: pointer; } .mirtag.live:hover, .mirtag.live:focus-visible { border-color: var(--accent, #3b6fe0); color: var(--text, inherit); }
+  .mirpop { position: fixed; z-index: 60; width: min(340px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; background: var(--card, #fff); color: inherit; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.18); padding: 6px; font-size: 13px; }
+  .mirpop .mph { padding: 4px 6px 6px; color: var(--muted); font-size: 12px; }
+  .mirpop .mpr { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; width: 100%; text-align: left; border: 0; background: none; padding: 6px; border-radius: 7px; color: inherit; cursor: pointer; }
+  .mirpop .mpr:hover, .mirpop .mpr:focus-visible { background: rgba(127,127,127,.12); }
+  .mirpop .mpr.self { opacity: .75; }
+  .mirpop .mprole { color: var(--muted); font-size: 12px; } .mirpop .mpwhere { font-weight: 600; }
+  .mirpop .mppath { grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .movepop .mmode { display: flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
   .movepop .mmode button { flex: 1; border: 0; border-radius: 0; padding: 5px 4px; }
   .movepop .mmode button + button { border-left: 1px solid var(--border); }
@@ -6041,8 +6049,57 @@ function mirrorTagEl(n) {
   t.textContent = mine ? "mirror" : "mirrored";
   t.title = mine ? "A mirror: the same line as one elsewhere in your outline. Editing or ticking it changes both. Deleting it removes only this copy."
     : `Mirrored in ${cnt} other place${cnt === 1 ? "" : "s"}. Editing or ticking it changes ${cnt === 1 ? "both" : "all of them"}. Remove the mirror${cnt === 1 ? "" : "s"} before deleting this line.`;
+  if (n.id && !n.pending) {                                  // hover: where the other copies are; click: a list to go there
+    t.classList.add("live"); t.tabIndex = 0; t.setAttribute("role", "button");
+    const base = t.title;
+    t.addEventListener("mouseenter", () => { mirrorPlaces(n.id).then((ps) => { const o = ps.filter((p) => !p.self); if (o.length) t.title = o.map((p) => `${p.role === "original" ? "Original" : "Mirror"}: ${placeLabel(p)}`).join("\n") + "\n\nClick for the list."; }).catch(() => { t.title = base; }); });
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); openMirrorPop(t, n.id); };
+    t.addEventListener("click", go);
+    t.addEventListener("mousedown", (e) => e.stopPropagation());       // not the start of a card drag or an edit
+    t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+  }
   return t;
 }
+// The original and the mirrors of a line, from the server's copy of the outline (kept a minute per line)
+const placesCache = new Map();
+async function mirrorPlaces(id) {
+  const c = placesCache.get(id);
+  if (c && Date.now() - c.at < 60000) return c.places;
+  const r = await api("/mirrors?id=" + encodeURIComponent(id));
+  const places = (r && r.places) || [];
+  placesCache.set(id, { at: Date.now(), places });
+  return places;
+}
+const placeLabel = (p) => (p.day ? dayLabel(p.day) : (p.path || []).slice(-2).map(shownVisible).join(" › ") || "Top level");
+let mirrorPopEl = null;
+function closeMirrorPop() { if (mirrorPopEl) { mirrorPopEl.remove(); mirrorPopEl = null; } }
+async function openMirrorPop(anchor, id) {
+  const had = mirrorPopEl && mirrorPopEl._for === id; closeMirrorPop(); if (had) return;
+  const pop = document.createElement("div"); pop.className = "mirpop"; pop._for = id; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Where this line is");
+  pop.addEventListener("click", (e) => e.stopPropagation()); pop.addEventListener("mousedown", (e) => e.stopPropagation());
+  pop.textContent = "Loading…";
+  document.body.appendChild(pop); mirrorPopEl = pop;
+  const place = () => { const r = anchor.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px"; pop.style.top = (r.bottom + 4 + pop.offsetHeight > innerHeight ? Math.max(8, r.top - pop.offsetHeight - 4) : r.bottom + 4) + "px"; };
+  place();
+  let ps;
+  try { placesCache.delete(id); ps = await mirrorPlaces(id); } catch (e) { pop.textContent = "Couldn't look it up: " + e.message; place(); return; }
+  if (mirrorPopEl !== pop) return;
+  pop.textContent = "";
+  const h = document.createElement("div"); h.className = "mph"; h.textContent = ps.length > 1 ? `In ${ps.length} places` : "Only here (the server's copy may be a minute behind)"; pop.appendChild(h);
+  for (const p of ps.slice().sort((a, b) => (b.role === "original") - (a.role === "original"))) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "mpr" + (p.self ? " self" : "");
+    const r1 = document.createElement("span"); r1.className = "mprole"; r1.textContent = (p.role === "original" ? "Original" : "Mirror") + (p.self ? " · this one" : "");
+    const r2 = document.createElement("span"); r2.className = "mpwhere"; r2.textContent = placeLabel(p);
+    const r3 = document.createElement("span"); r3.className = "mppath"; r3.textContent = (p.path || []).map(shownVisible).join(" › ");
+    b.append(r1, r2, r3);
+    b.title = p.day ? `Open ${dayLabel(p.day)}` : "Open it in the item window";
+    b.addEventListener("click", () => { const at = b.getBoundingClientRect(); closeMirrorPop(); if (p.day) showDayPop(p.day, { left: at.left, top: at.top }); else openItem(p.id, true); });
+    pop.appendChild(b);
+  }
+  place();
+}
+document.addEventListener("click", (e) => { if (mirrorPopEl && !mirrorPopEl.contains(e.target)) closeMirrorPop(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && mirrorPopEl) { e.stopPropagation(); closeMirrorPop(); } }, true);
 // WorkFlowy's mirror call needs a day's real line id, not "2026-12-21": look it up, or make the day the way adding a task does
 async function dayLineId(k) {
   if (!ISO_DAY.test(k)) return k;

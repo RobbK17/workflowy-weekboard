@@ -152,6 +152,12 @@
   .olchip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--muted); background: var(--col); border: 1px solid var(--border); }
   .olstatus { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
   .oldot { opacity: .6; }
+  .olmirs { display: grid; gap: 4px; }
+  .olmir { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; text-align: left; width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .olmir:hover:not(:disabled), .olmir:focus-visible { background: rgba(127,127,127,.1); }
+  .olmir.self { cursor: default; opacity: .7; }
+  .olmirr { color: var(--muted); font-size: 12px; } .olmirw { font-weight: 600; overflow-wrap: anywhere; }
+  .olmirp { grid-column: 1 / -1; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .olsec { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
   .olsech { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
   .olsecbtn { padding: 2px 10px; font-size: 12px; }
