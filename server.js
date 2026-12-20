@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.3";
+const VERSION = "1.6.4";
 
 const http = require("http");
 const fs = require("fs");
@@ -84,7 +84,7 @@ const ASSUME_HTTPS = process.env.ASSUME_HTTPS === "1" && REMOTE && isLoopback(HO
 
 // Only the node endpoints the board needs. The browser never gets the full export: search runs here (see below).
 // Ids are letters, digits, "-" and "_" only (no slashes, dots or %-escapes), so a path can't be bent toward another endpoint.
-const ALLOWED = /^\/api\/v1\/nodes(\/[A-Za-z0-9_-]{1,64}(\/(move|complete|uncomplete))?)?$/;
+const ALLOWED = /^\/api\/v1\/nodes(\/[A-Za-z0-9_-]{1,64}(\/(move|complete|uncomplete|mirror))?)?$/;
 const ALLOWED_METHODS = ["GET", "POST", "DELETE"];
 const MAX_BODY = 1024 * 1024;                  // largest request body the board may send through (1 MB)
 const UPSTREAM_TIMEOUT_MS = 30 * 1000;         // give up on WorkFlowy after 30 seconds
@@ -140,8 +140,26 @@ function makeNode(r) {
     name, note, lname: stripHtml(name).toLowerCase(), lnote: note ? stripHtml(note).toLowerCase() : "",
     layoutMode: (r.data && r.data.layoutMode) || "bullets",
     completedAt: r.completedAt || null, modifiedAt: r.modifiedAt || 0,
+    // mirrors (WorkFlowy's data.mirror): a mirror shows another line (its origin); an origin lists its mirrors
+    mirrorOrigin: mirrorField(r, "origin_id"), mirrorIds: mirrorField(r, "mirror_ids"),
   };
 }
+function mirrorField(r, k) {
+  const m = r && r.data && r.data.mirror;
+  if (!m) return null;
+  if (k === "origin_id") return typeof m.origin_id === "string" && m.origin_id ? m.origin_id : null;
+  const l = Array.isArray(m.mirror_ids) ? m.mirror_ids.filter((x) => typeof x === "string" && x) : [];
+  return l.length ? l : null;
+}
+// what WorkFlowy would send as data, for answers built from the copy
+function nodeData(n) {
+  const d = { layoutMode: n.layoutMode };
+  if (n.mirrorOrigin) d.mirror = { origin_id: n.mirrorOrigin };
+  else if (n.mirrorIds) d.mirror = { mirror_ids: n.mirrorIds };
+  return d;
+}
+// a mirror's lines are its origin's (WorkFlowy lists the origin's children under a mirror)
+const kidsSource = (n) => (n && n.mirrorOrigin && idx && idx.byId.has(n.mirrorOrigin) ? n.mirrorOrigin : n && n.id);
 
 function buildIndex(list) {
   const index = { byId: new Map(), kids: new Map(), at: Date.now() };
@@ -150,6 +168,10 @@ function buildIndex(list) {
     const n = makeNode(r);
     index.byId.set(n.id, n);
     addToKids(index, n.parent_id, n);
+  }
+  for (const n of index.byId.values()) {               // a mirror's text and done state are its origin's
+    const o = n.mirrorOrigin && index.byId.get(n.mirrorOrigin);
+    if (o) { n.name = o.name; n.note = o.note; n.lname = o.lname; n.lnote = o.lnote; n.completedAt = o.completedAt; }
   }
   return index;
 }
@@ -290,10 +312,11 @@ function sortedKids(id) {
   return (idx.kids.get(id) || []).slice().sort((a, b) => a.priority - b.priority);
 }
 
-function itemTree(n, depth) {
+function itemTree(n, depth, seen = new Set()) {
+  const loop = seen.has(n.id); seen.add(n.id);                    // mirrors can make loops
   return {
-    id: n.id, name: n.name, note: n.note, data: { layoutMode: n.layoutMode }, completedAt: n.completedAt,
-    children: depth > 1 ? sortedKids(n.id).map((c) => itemTree(c, depth - 1)) : [],
+    id: n.id, name: n.name, note: n.note, data: nodeData(n), completedAt: n.completedAt,
+    children: depth > 1 && !loop ? sortedKids(kidsSource(n)).map((c) => itemTree(c, depth - 1, seen)) : [],
   };
 }
 
@@ -389,7 +412,7 @@ function allGroups() {
     const k = `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
     for (const b of idx.kids.get(n.id) || []) {
       if (!/^(bullets|h[1-3])$/.test(b.layoutMode)) continue;
-      const todos = (idx.kids.get(b.id) || []).filter((t) => t.layoutMode === "todo");
+      const todos = (idx.kids.get(kidsSource(b)) || []).filter((t) => t.layoutMode === "todo");     // a mirrored group: its origin's tasks
       if (!todos.length) continue;
       out.push({ id: b.id, k, name: b.name, priority: b.priority, data: { layoutMode: b.layoutMode }, open: todos.filter((t) => !t.completedAt).length, total: todos.length });
     }
@@ -513,16 +536,50 @@ function calcPriority(parentId, position) {
   return (list[idx_pos - 1].priority + list[idx_pos].priority) / 2;
 }
 function dropSubtree(n) {
+  detachMirror(n);
   for (const c of (idx.kids.get(n.id) || []).slice()) dropSubtree(c);
   idx.kids.delete(n.id);
   idx.byId.delete(n.id);
 }
+// a mirror going away: its origin no longer lists it
+function detachMirror(n) {
+  if (!n || !n.mirrorOrigin) return;
+  const o = idx.byId.get(n.mirrorOrigin);
+  if (o && o.mirrorIds) { o.mirrorIds = o.mirrorIds.filter((x) => x !== n.id); if (!o.mirrorIds.length) o.mirrorIds = null; }
+}
+// a mirror and its origin share one text and done state: change every copy in the outline copy
+function applyShared(n, fn) {
+  const origin = n.mirrorOrigin || n.id;
+  const o = idx.byId.get(origin);
+  if (o) fn(o);
+  for (const id of (o && o.mirrorIds) || []) { const x = idx.byId.get(id); if (x) fn(x); }
+  if (!o) fn(n);
+}
 
 function patchIndex(method, pathname, reqBody, resBody) {
   if (!idx) return;
-  const m = pathname.match(/^\/api\/v1\/nodes(?:\/([^/]+)(?:\/(move|complete|uncomplete))?)?$/);
+  const m = pathname.match(/^\/api\/v1\/nodes(?:\/([^/]+)(?:\/(move|complete|uncomplete|mirror))?)?$/);
   if (!m) return;
   const id = m[1], action = m[2];
+  if (action === "mirror" && method === "POST") {                   // a new mirror: one row; its lines stay on the origin
+    const newId = resBody && resBody.item_id, originId = (resBody && resBody.origin_id) || id;
+    if (!newId || !reqBody || !reqBody.parent_id) return;
+    const o = idx.byId.get(originId);
+    const n = makeNode({
+      id: newId, parent_id: reqBody.parent_id, priority: calcPriority(reqBody.parent_id, reqBody.position),
+      name: o ? o.name : "", note: o ? o.note : "", data: { layoutMode: o ? o.layoutMode : "bullets", mirror: { origin_id: originId } },
+      completedAt: o ? o.completedAt : null, modifiedAt: Math.floor(Date.now() / 1000),
+    });
+    idx.byId.set(n.id, n);
+    addToKids(idx, n.parent_id, n);
+    if (o) { o.mirrorIds = (o.mirrorIds || []).filter((x) => x !== newId).concat(newId); }
+    return;
+  }
+  if (action === "mirror" && method === "DELETE") {                 // remove a mirror only; the origin stays
+    const n = id && idx.byId.get(id);
+    if (n && n.mirrorOrigin) { detachMirror(n); removeFromKids(n.parent_id, n); idx.kids.delete(n.id); idx.byId.delete(n.id); }
+    return;
+  }
   if (!id && method === "POST") {                                   // create
     const newId = resBody && resBody.item_id;
     if (!newId || !reqBody) return;
@@ -539,22 +596,28 @@ function patchIndex(method, pathname, reqBody, resBody) {
     return;
   }
   const n = id && idx.byId.get(id);
-  if (method === "DELETE" && id) { if (n) { removeFromKids(n.parent_id, n); dropSubtree(n); } return; }
+  if (method === "DELETE" && id) {
+    if (n && n.mirrorOrigin) { detachMirror(n); removeFromKids(n.parent_id, n); idx.kids.delete(n.id); idx.byId.delete(n.id); return; }   // a mirror: that row only
+    if (n) { removeFromKids(n.parent_id, n); dropSubtree(n); }
+    return;
+  }
   if (method !== "POST" || !n) return;
   const now = Math.floor(Date.now() / 1000);
-  if (action === "complete") { n.completedAt = now; n.modifiedAt = now; }
-  else if (action === "uncomplete") { n.completedAt = null; n.modifiedAt = now; }
+  if (action === "complete") applyShared(n, (x) => { x.completedAt = now; x.modifiedAt = now; });
+  else if (action === "uncomplete") applyShared(n, (x) => { x.completedAt = null; x.modifiedAt = now; });
   else if (action === "move" && reqBody) {
     removeFromKids(n.parent_id, n);
     n.priority = calcPriority(reqBody.parent_id, reqBody.position);
     n.parent_id = reqBody.parent_id || null;
     addToKids(idx, n.parent_id, n);
     n.modifiedAt = now;
-  } else if (!action && reqBody) {                                   // update
-    if (typeof reqBody.name === "string") { n.name = reqBody.name; n.lname = stripHtml(reqBody.name).toLowerCase(); }
-    if (typeof reqBody.note === "string") { n.note = reqBody.note; n.lnote = stripHtml(reqBody.note).toLowerCase(); }
-    if (typeof reqBody.layoutMode === "string") n.layoutMode = reqBody.layoutMode;
-    n.modifiedAt = now;
+  } else if (!action && reqBody) {                                   // update (a mirror's text is its origin's: change every copy)
+    applyShared(n, (x) => {
+      if (typeof reqBody.name === "string") { x.name = reqBody.name; x.lname = stripHtml(reqBody.name).toLowerCase(); }
+      if (typeof reqBody.note === "string") { x.note = reqBody.note; x.lnote = stripHtml(reqBody.note).toLowerCase(); }
+      if (typeof reqBody.layoutMode === "string") x.layoutMode = reqBody.layoutMode;
+      x.modifiedAt = now;
+    });
   }
 }
 

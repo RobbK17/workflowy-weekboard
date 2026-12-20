@@ -4,7 +4,7 @@
                                       and nothing else: unknown tags keep only their text, links only http(s)/mailto, and
                                       encrypted text (wbenc1.…) shows as 🔒 through the board's maskTokens().
      wbOutline.render.plain(html)  -> the name as plain text (for titles, type-ahead and breadcrumbs), 🔒 masked
-     wbOutline.render.glyph(node)  -> the marker for a line: • bullet, ☐/☑ todo, H1–H3, ❝ quote, { } code, ▦ table
+     wbOutline.render.glyph(node)  -> the marker for a line: • bullet, ◆ mirrored, ☐/☑ todo, H1–H3, ❝ quote, { } code, ▦ table
      wbOutline.render.link(id)     -> the node's WorkFlowy address
      wbOutline.render.name(html, { links: true })  -> the same, with bare web addresses made into links (for notes)
      wbOutline.render.noteMd(md, box)  -> draws a note given as Markdown (namemd.toMd(note, { note: true })) into box with the
@@ -137,8 +137,14 @@
         case "quote-block": return "❝";
         case "code-block": return "{ }";
         case "table": return "▦";
-        default: return "•";
+        default: return n && (n.mirrorOf || n.mirrors) ? "◆" : "•";     // WorkFlowy draws a mirrored line with a diamond
       }
+    },
+    // "Mirror of a line elsewhere" / "Mirrored in 2 other places", or "" for an ordinary line
+    mirrorText(n) {
+      if (n && n.mirrorOf) return "Mirror of a line elsewhere";
+      const k = n && n.mirrors;
+      return k ? `Mirrored in ${k} other place${k === 1 ? "" : "s"}` : "";
     },
     link(id) { return id && id !== "None" ? "https://workflowy.com/#/" + String(id).replace(/-/g, "").slice(-12) : "https://workflowy.com/"; },
   };

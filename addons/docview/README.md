@@ -537,6 +537,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 
 ## Changes
 
+1.7.1:
+
+- **Mirrors:** a mirrored line (WorkFlowy's live copy) and its original get WorkFlowy's ◆ bullet in every view, and the Details pane says "Mirror of a line elsewhere" or "Mirrored in N other places". A mirror's lines are its original's. `GET /docview/children` adds `mirrorOf` (on a mirror) or `mirrors` (a count, on an original). Needs board 1.6.4.
+
 1.7.0:
 
 - **Export window** (Export ▾ in the toolbar; also Reports > Export… and a line's right-click menu on the board): Formatted, Markdown, Plain text, OPML (WorkFlowy's form), Traverse (a Traverse document with node links and the view you exported from) and Word (.docx), with a preview, Download and Copy (`src/export.js`, `src/opml.js`; the board's `GET /outline/export`). Needs board 1.6.3 (or the standalone 1.7.0).

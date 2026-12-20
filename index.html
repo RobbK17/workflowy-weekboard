@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.3">
+<meta name="version" content="1.6.4">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -273,6 +273,13 @@
   .card { position: relative; }
   .movepop { position: fixed; z-index: 80; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; gap: 8px; width: 250px; font-size: 13px; }
   .movepop .mq, .movepop .mr { display: flex; gap: 6px; }
+  .movepop .mmode { display: flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  .movepop .mmode button { flex: 1; border: 0; border-radius: 0; padding: 5px 4px; }
+  .movepop .mmode button + button { border-left: 1px solid var(--border); }
+  .movepop .mmode button.on { background: rgba(127,127,127,.18); font-weight: 600; }
+  .movepop .mhint { font-size: 11.5px; color: var(--muted); margin-top: -2px; }
+  .mirtag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: rgba(127,127,127,.16); color: var(--muted); font-size: 10.5px; font-weight: 600; line-height: 16px; vertical-align: 1px; white-space: nowrap; cursor: help; }
+  .mirtag.orig { background: none; border: 1px solid rgba(127,127,127,.35); }
   .movepop button { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text); cursor: pointer; font: inherit; }
   .movepop .mq button { flex: 1; white-space: nowrap; padding: 5px 4px; }
   .movepop .mr input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
@@ -3648,7 +3655,8 @@ function render() {
         return;
       }
 
-      // Cross-column move (the existing behaviour)
+      // Cross-column move (the existing behaviour); with Alt held, a mirror instead (the original stays)
+      if (e.altKey && canMirror()) { await act(() => mirrorMany([{ id, from, name: name || "task", node: findNode(id) }], k)); return; }
       if (from === k) return;
       await act(() => moveMany([{ id, from, name: name || "task" }], k));
     });
@@ -3706,6 +3714,7 @@ function render() {
             await commitReorder(k, ids, id, name);
             return;
           }
+          if (e.altKey && canMirror()) { await act(() => mirrorMany([{ id, from, name: name || "task", node: findNode(id) }], k)); return; }
           if (from === k) return;
           await act(() => moveMany([{ id, from, name: name || "task" }], k));
         });
@@ -4002,6 +4011,7 @@ function groupCard(e, showDate) {
   arrow.addEventListener("click", () => { if (closed) groupsClosed.delete(b.id); else groupsClosed.add(b.id); saveGroupsClosed(); render(); });
   const title = document.createElement("span");
   title.className = "gt"; title.textContent = shownVisible(b.name) || "(empty)";
+  { const mt = mirrorTagEl(b); if (mt) title.appendChild(mt); }
   if (showDate) {
     const badge = document.createElement("span");
     badge.className = "badge";
@@ -4022,10 +4032,11 @@ function groupCard(e, showDate) {
   mv.className = "mv"; mv.innerHTML = CAL_ICON; mv.title = "Move this group (the bullet and its tasks) to a date…"; mv.setAttribute("aria-label", mv.title);
   mv.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    openMovePop(mv, k, (to) => {
+    openMovePop(mv, k, (to, mode) => {
       if (!ISO_DAY.test(to) || to === k) return;
-      act(() => moveMany([{ id: b.id, from: k, name: (shownVisible(b.name) || "group").slice(0, 40) }], to));
-    });
+      const it = { id: b.id, from: k, name: (shownVisible(b.name) || "group").slice(0, 40), node: b };
+      act(() => (mode === "mirror" ? mirrorMany([it], to) : moveMany([it], to)));
+    }, { mirror: true });
   });
   const opn = document.createElement("button");
   opn.className = "mv gopen"; opn.textContent = "Open ▸"; opn.title = "Open this bullet to see and edit everything under it"; opn.setAttribute("aria-label", opn.title);
@@ -4237,6 +4248,7 @@ function card(n, k, showDate, opts) {
     await call("POST", `/nodes/${n.id}/${done ? "complete" : "uncomplete"}`);
     if (nested) n.completedAt = done ? Math.floor(Date.now() / 1000) : null;
     else await loadDay(k);
+    mirrorSync(n);
     pushUndo(`${done ? "Completed" : "Reopened"} “${shortName(n)}”`, async () => {
       await call("POST", `/nodes/${n.id}/${done ? "uncomplete" : "complete"}`);
       await reloadParents([nested ? opts.bullet.id : k]);
@@ -4254,6 +4266,7 @@ function card(n, k, showDate, opts) {
   else setLinked(txt, dropMeta(tag ? dropLeads(shownName(n.name)) : tm ? dropTime(shownName(n.name)) : dropLeads(shownName(n.name))));
   if (!liveOk && cmode !== "locked") metaBadges(txt, pr, est, n.completedAt);
   { const ln = lineLink(n); if (ln) txt.appendChild(lineLinkEl(ln)); }
+  { const mt = mirrorTagEl(n); if (mt) txt.appendChild(mt); }
   const earlyL = parseLeads(plain(n.name));
   if ((tm || earlyL.length) && !n.completedAt) {
     const bb = document.createElement("button");
@@ -4307,6 +4320,8 @@ function card(n, k, showDate, opts) {
   del.addEventListener("click", () => {
     if (n.pending) { el.remove(); return; }
     const sc = prefs.showSubs && kids[n.id] ? kids[n.id].count : 0;
+    if (isMirror(n)) { if (confirm("Remove this mirror? The original stays where it is.")) act(() => removeMirrors([{ id: n.id, parent: nested ? opts.bullet.id : k, node: n }])); return; }
+    if (mirrorCount(n)) { showToast(`This line is mirrored in ${mirrorCount(n)} other place${mirrorCount(n) === 1 ? "" : "s"}: remove the mirror${mirrorCount(n) === 1 ? "" : "s"} first`, false); return; }
     if (!confirm(sc ? `Delete this task and its ${sc} sub-item${sc === 1 ? "" : "s"} (and anything under them) permanently?` : "Delete this task permanently?")) return;
     act(async () => {
       if (nested) { const info = nest[opts.bullet.id]; if (info) info.todos = info.todos.filter((x) => x !== n); }
@@ -4316,14 +4331,15 @@ function card(n, k, showDate, opts) {
 
   const mv = document.createElement("button");
   mv.className = "mv"; mv.innerHTML = CAL_ICON; mv.title = "Move to a date…"; mv.setAttribute("aria-label", mv.title);
-  const moveTo = (to) => {
-    if (!ISO_DAY.test(to) || to === k) return;
+  const moveTo = (to, mode) => {
+    if (!ISO_DAY.test(to) || (to === k && mode !== "mirror")) return;
     act(async () => {
+      if (mode === "mirror") { await mirrorMany([{ id: n.id, from: nested ? opts.bullet.id : k, name: shortName(n), node: n }], to); return; }
       if (nested) { const info = nest[opts.bullet.id]; if (info) info.todos = info.todos.filter((x) => x !== n); }
       await moveMany([{ id: n.id, from: nested ? opts.bullet.id : k, name: shortName(n) }], to);
     });
   };
-  mv.addEventListener("click", (e) => { e.stopPropagation(); if (n.pending && !(cta && cta.value.trim())) return; cardSettle(cta).then(() => openMovePop(mv, k, moveTo)); });
+  mv.addEventListener("click", (e) => { e.stopPropagation(); if (n.pending && !(cta && cta.value.trim())) return; cardSettle(cta).then(() => openMovePop(mv, k, moveTo, { mirror: !n.pending })); });
 
   if (nested) el.dataset.lock = el.dataset.lock || "nest";
   else if (pinned) el.dataset.lock = el.dataset.lock || "prio";
@@ -4783,13 +4799,34 @@ function placeCardPop(pop, anchor) {
   pop.style.top = (cr.bottom + h + 8 > innerHeight ? Math.max(8, cr.top - h - 4) : cr.bottom + 4) + "px";
 }
 function closeMovePop() { if (movePop) { movePop.remove(); movePop = null; } }
-function openMovePop(anchor, from, onPick) {
+// opts.mirror: offer Move | Mirror (onPick gets the mode as a second argument). Move is chosen each time it opens.
+function openMovePop(anchor, from, onPick, opts = {}) {
   const wasMine = movePop && movePop._anchor === anchor;
   closeMovePop();
   if (wasMine) return;                                     // clicking 📅 again just closes it
   const pop = document.createElement("div");
   pop.className = "movepop"; pop._anchor = anchor; pop._t = Date.now();
   pop.addEventListener("click", (e) => e.stopPropagation());
+  let mode = "move";
+  const pick0 = onPick;
+  onPick = (to) => pick0(to, mode);
+  let modeRow = null, goBtn = null, hint = null;
+  if (opts.mirror && canMirror()) {
+    modeRow = document.createElement("div"); modeRow.className = "mmode"; modeRow.setAttribute("role", "radiogroup"); modeRow.setAttribute("aria-label", "Move or mirror");
+    hint = document.createElement("div"); hint.className = "mhint";
+    const paint = () => {
+      for (const b of modeRow.children) { const on = b.dataset.m === mode; b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); }
+      hint.textContent = mode === "mirror" ? "A live copy on that day. The original stays where it is." : "";
+      hint.hidden = mode !== "mirror";
+      if (goBtn) goBtn.textContent = mode === "mirror" ? "Mirror" : "Move";
+    };
+    for (const [m, l] of [["move", "Move"], ["mirror", "Mirror"]]) {
+      const b = document.createElement("button"); b.type = "button"; b.dataset.m = m; b.textContent = l; b.setAttribute("role", "radio");
+      b.addEventListener("click", () => { mode = m; paint(); });
+      modeRow.appendChild(b);
+    }
+    pop._paint = paint;
+  }
   const quick = document.createElement("div");
   quick.className = "mq";
   const today = new Date();
@@ -4805,13 +4842,14 @@ function openMovePop(anchor, from, onPick) {
   const inp = document.createElement("input");
   inp.type = "date"; inp.value = from;
   const go = document.createElement("button");
-  go.type = "button"; go.textContent = "Move"; go.className = "go";
+  go.type = "button"; go.textContent = "Move"; go.className = "go"; goBtn = go;
   go.addEventListener("click", () => { if (inp.value) { closeMovePop(); onPick(inp.value); } });
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go.click(); });
   row.append(inp, go);
   const cancel = document.createElement("button");
   cancel.type = "button"; cancel.textContent = "Cancel"; cancel.className = "cancel";
   cancel.addEventListener("click", closeMovePop);
+  if (modeRow) { pop.append(modeRow, hint); pop._paint(); }
   pop.append(quick, row, cancel);
   document.body.appendChild(pop);
   placeCardPop(pop, anchor);
@@ -5068,7 +5106,7 @@ function startEdit(n, textEl, onSaved, onClose, opts) {
     if (nextNote !== noteText) body.note = nextNote === "" ? "" : applyEdit(origNote, nextNote);
     if (nextType !== curType) body.layoutMode = nextType;
     if (!Object.keys(body).length) { box.replaceWith(textEl); closed(); if (onClose) onClose(); return; }
-    try { await call("POST", `/nodes/${n.id}`, body); await onSaved(); box.remove(); closed(); }
+    try { await call("POST", `/nodes/${n.id}`, body); await onSaved(); mirrorSync(n); box.remove(); closed(); }
     catch (e) { showError(e.message); finished = false; title.disabled = note.disabled = false; title.focus(); }
   };
   const keys = (multiline) => (e) => {
@@ -5985,6 +6023,70 @@ const WTAG_RE = /(^|[\s(])([#@][A-Za-z_][\w-]*)/g;
 // A task that points at a line of the outline (Document view's "Send to a day" puts the line's WorkFlowy address in the
 // note) gets a ↗ on its card. On the WorkFlowy board it opens WorkFlowy; on a standalone board the Standalone add-on
 // opens the line in Document view instead.
+/* ---------- Mirrors (WorkFlowy's live copies) ----------
+   A mirror shows another line (its origin) in a second place: same text, note and done state; editing or ticking either
+   changes both. Removing a mirror leaves the origin. WorkFlowy marks it in data.mirror: origin_id on the mirror,
+   mirror_ids on the origin. Idea and first version: romuloalves (pull request #2). Not on a standalone board. */
+const canMirror = () => document.documentElement.dataset.storage !== "local";
+function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && typeof m.origin_id === "string" && m.origin_id ? m.origin_id : ""; }
+function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
+const isMirror = (n) => !!mirrorOrigin(n);
+const inMirrorPair = (n) => isMirror(n) || mirrorCount(n) > 0;
+function mirrorTagEl(n) {
+  const mine = isMirror(n), cnt = mirrorCount(n);
+  if (!mine && !cnt) return null;
+  const t = document.createElement("span");
+  t.className = "mirtag" + (mine ? "" : " orig");
+  t.textContent = mine ? "mirror" : "mirrored";
+  t.title = mine ? "A mirror: the same line as one elsewhere in your outline. Editing or ticking it changes both. Deleting it removes only this copy."
+    : `Mirrored in ${cnt} other place${cnt === 1 ? "" : "s"}. Editing or ticking it changes ${cnt === 1 ? "both" : "all of them"}. Remove the mirror${cnt === 1 ? "" : "s"} before deleting this line.`;
+  return t;
+}
+// WorkFlowy's mirror call needs a day's real line id, not "2026-12-21": look it up, or make the day the way adding a task does
+async function dayLineId(k) {
+  if (!ISO_DAY.test(k)) return k;
+  try { const r = await call("GET", `/nodes/${k}`); const nd = r && (r.node || r); if (nd && nd.id && nd.id !== k) return nd.id; } catch (e) { /* not made yet */ }
+  const made = await call("POST", "/nodes", { parent_id: k, name: "·", position: "bottom" });
+  const ph = made && made.item_id;
+  if (!ph) throw new Error("That day isn't in WorkFlowy yet, and it couldn't be made.");
+  let dayId = "";
+  try { const r = await call("GET", `/nodes/${ph}`); const nd = r && (r.node || r); if (nd && nd.parent_id && nd.parent_id !== k) dayId = nd.parent_id; } finally { await call("DELETE", `/nodes/${ph}`).catch(() => {}); }
+  if (!dayId) throw new Error("Couldn't find that day's line in WorkFlowy.");
+  return dayId;
+}
+// Mirror tasks (or groups) onto a day; the originals stay where they are. items: [{ id, from, name, node }]. Undo removes them.
+async function mirrorMany(items, dest) {
+  if (!canMirror()) throw new Error("Mirrors need WorkFlowy (not on a standalone board).");
+  const here = [...(cache[dest] || []), ...(dayBullets[dest] || [])];
+  const originOf = (n) => mirrorOrigin(n) || (n && n.id);
+  const made = [], skipped = [];
+  let parentId = null;
+  for (const it of items) {
+    const origin = originOf(it.node) || it.id;
+    if (it.from === dest || here.some((c) => c.id === origin || mirrorOrigin(c) === origin)) { skipped.push(it); continue; }
+    parentId = parentId || await dayLineId(dest);
+    const r = await call("POST", `/nodes/${it.id}/mirror`, { parent_id: parentId, position: "bottom" });
+    if (r && r.item_id) made.push({ id: r.item_id, name: it.name });
+  }
+  await reloadParents([dest, ...items.map((i) => i.from)]);
+  if (skipped.length && !made.length) { showToast(`Already on ${dayLabel(dest)}`, false); return; }
+  if (!made.length) return;
+  pushUndo(made.length === 1 ? `Mirrored “${made[0].name}” to ${dayLabel(dest)}` : `Mirrored ${made.length} to ${dayLabel(dest)}`, async () => {
+    for (const m of made) await call("DELETE", `/nodes/${m.id}/mirror`).catch(() => {});
+    await reloadParents([dest, ...items.map((i) => i.from)]);
+  });
+  if (skipped.length) showToast(`${skipped.length} already on ${dayLabel(dest)}, left as ${skipped.length === 1 ? "it was" : "they were"}`, false);
+}
+// a line the board has read (a day's task or bullet, or a task inside a group), by id
+function findNode(id) {
+  for (const l of Object.values(cache)) { const x = (l || []).find((n) => n.id === id); if (x) return x; }
+  for (const l of Object.values(dayBullets)) { const x = (l || []).find((n) => n.id === id); if (x) return x; }
+  for (const v of Object.values(nest)) { const x = ((v && v.todos) || []).find((n) => n.id === id); if (x) return x; }
+  return null;
+}
+// After editing or ticking a line that is mirrored, the other copies on screen show the old text: read the days again
+let mirrorSyncT = 0;
+function mirrorSync(n) { if (!inMirrorPair(n)) return; clearTimeout(mirrorSyncT); mirrorSyncT = setTimeout(() => { loadWeek().catch(() => {}); }, 400); }
 const LINE_LINK_RE = /https:\/\/workflowy\.com\/#\/[0-9a-f]{12}\b/i;
 function lineLink(n) {
   const m = LINE_LINK_RE.exec(n.note || "") || LINE_LINK_RE.exec(n.name || "");
@@ -6462,6 +6564,19 @@ async function deleteMany(items) {
   });
 }
 
+// Remove mirrors (the originals stay). items: [{ id, parent, node }]. Undo mirrors the originals back into the same places.
+async function removeMirrors(items) {
+  const done = [];
+  for (const it of items) { await call("DELETE", `/nodes/${it.id}/mirror`); done.push({ parent: it.parent, origin: mirrorOrigin(it.node), name: shortName(it.node) }); }
+  await reloadParents(items.map((i) => i.parent));
+  await loadWeek().catch(() => {});                          // the originals' days too: they lose their "mirrored" tag
+  pushUndo(done.length === 1 ? `Removed mirror “${done[0].name}”` : `Removed ${done.length} mirrors`, async () => {
+    for (const d of done) if (d.origin) await call("POST", `/nodes/${d.origin}/mirror`, { parent_id: await dayLineId(d.parent), position: "bottom" });
+    await reloadParents(done.map((d) => d.parent));
+    await loadWeek().catch(() => {});
+  });
+}
+
 /* ---------- Date words in the Add task box ("Call dentist fri", "Report 11/5", "Pay rent in 3 days") ---------- */
 const MONTH_NUM = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
   january: 1, february: 2, march: 3, april: 4, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
@@ -6608,7 +6723,7 @@ document.getElementById("selAll").onclick = () => {
 document.getElementById("selMove").onclick = (ev) => {
   ev.stopPropagation();
   const items = [...sel.values()].map(selItem);
-  openMovePop(ev.currentTarget, key(todayDate()), (to) => { setSelMode(false); act(() => moveMany(items, to)); });
+  openMovePop(ev.currentTarget, key(todayDate()), (to, mode) => { setSelMode(false); act(() => (mode === "mirror" ? mirrorMany(items.map((it) => ({ ...it, node: (sel.get(it.id) || {}).n })), to) : moveMany(items, to))); }, { mirror: true });
 };
 document.getElementById("selDone").onclick = () => {
   const list = [...sel.values()].filter((s) => !s.n.completedAt && !s.group);   // a group is a bullet, not a task
@@ -6628,7 +6743,17 @@ document.getElementById("selDel").onclick = () => {
   if (!list.length) return;
   if (!confirm(`Delete ${list.length} ${list.some((s) => s.group) ? "item" : "task"}${list.length === 1 ? "" : "s"} and everything under ${list.length === 1 ? "it" : "them"}? (You can undo this right afterwards.)`)) return;
   setSelMode(false);
-  act(() => deleteMany(list.map((s) => ({ id: s.n.id, parent: s.bullet ? s.bullet.id : s.k, node: s.n }))));
+  const it = (s) => ({ id: s.n.id, parent: s.bullet ? s.bullet.id : s.k, node: s.n });
+  const mirrors = list.filter((s) => isMirror(s.n)), rest = list.filter((s) => !isMirror(s.n));
+  const picked = new Set(mirrors.map((s) => s.n.id));
+  // WorkFlowy won't delete an original that still has mirrors; it can go when all of them are selected too
+  const stuck = rest.filter((s) => mirrorCount(s.n) && !s.n.data.mirror.mirror_ids.every((x) => picked.has(x)));
+  const del = rest.filter((s) => !stuck.includes(s));
+  act(async () => {
+    if (mirrors.length) await removeMirrors(mirrors.map(it));
+    if (del.length) await deleteMany(del.map(it));
+    if (stuck.length) showToast(`${stuck.length} mirrored ${stuck.length === 1 ? "task was" : "tasks were"} kept: remove ${stuck.length === 1 ? "its" : "their"} mirrors first`, false);
+  });
 };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selMode && !movePop && !document.querySelector(".modal:not([hidden])")) setSelMode(false); });
 
@@ -9097,7 +9222,14 @@ function planRow(n, k, label) {
   const b = document.createElement("button");
   b.className = "bring"; b.textContent = "+ " + label; b.title = `Move to ${dayLabel(planDay)}`;
   b.addEventListener("click", () => act(() => moveMany([{ id: n.id, from: k, name: shortName(n) }], planDay)));
+  const tag = mirrorTagEl(n); if (tag) t.appendChild(tag);
   row.append(t, d, b);
+  if (canMirror() && !n.pending && k !== planDay) {          // keep it where it is and show it on this day too
+    const m = document.createElement("button");
+    m.className = "bring mir"; m.textContent = "+ Mirror"; m.title = `Mirror onto ${dayLabel(planDay)}: it stays on ${ISO_DAY.test(k) ? dayLabel(k) : "its list"} too`;
+    m.addEventListener("click", () => act(() => mirrorMany([{ id: n.id, from: k, name: shortName(n), node: n }], planDay)));
+    row.appendChild(m);
+  }
   return row;
 }
 function renderPlan() {
@@ -9188,9 +9320,13 @@ function renderPlan() {
   scroll.className = "bring-list"; scroll.dataset.s = "bring";
 
   const late = [];
+  // A mirrored task is one task: list it once (the original if it is past due), and not at all once it is on this day
+  const lateIds = new Set(planPastKeys().flatMap((k) => (cache[k] || []).filter((n) => !isMirror(n)).map((n) => n.id)));
+  const onDay = new Set((cache[planDay] || []).map((n) => mirrorOrigin(n) || n.id)), seenOrig = new Set();
+  const planHas = (n) => { const o = mirrorOrigin(n); if (onDay.has(o || n.id)) return true; if (!o) return false; if (lateIds.has(o) || seenOrig.has(o)) return true; seenOrig.add(o); return false; };
   const lateGroups = [], inLate = new Set();           // tasks inside a group on a past day, as the sidebar counts them
   for (const k of planPastKeys()) {
-    for (const n of cache[k] || []) if (!n.completedAt && !BLK_RE.test(plain(n.name))) late.push({ n, k });
+    for (const n of cache[k] || []) if (!n.completedAt && !BLK_RE.test(plain(n.name)) && !planHas(n)) late.push({ n, k });
     if (prefs.nested !== "off") for (const b of dayBullets[k] || []) {
       const open = ((nest[b.id] && nest[b.id].todos) || []).filter((t) => !t.completedAt);
       if (open.length) { lateGroups.push({ b, k, open }); inLate.add(b.id); }

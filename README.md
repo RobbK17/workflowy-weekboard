@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.3**
+**Version 1.6.4**
+
+### What's new in 1.6.4
+
+- **Mirrors:** show a task on a second day without moving it (WorkFlowy's live copies). Choose **Mirror** in the Move menu, hold **Alt** while dropping a card on a day, or use **+ Mirror** in Plan day's Bring in; on the phone, **⧉ Mirror to another day…**. Ticking or editing either copy changes both. Mirrors are tagged on the board and the phone, and drawn with a ◆ in Document view. See [Mirrors](#mirrors). If you use the key proxy, deploy its 1.6.4 Worker first.
 
 ### What's new in 1.6.3
 
@@ -583,6 +587,15 @@ All settings are environment variables, set the same way as the key above.
 - **Hovering a card** shows two buttons at its top-right corner: **Move to a date** (calendar icon) and **✕** (delete). Reminder and Repeat are on the card's right-click menu (1.3.9).
 - **Move to a date:** hover a task and click the calendar icon for a small menu: Today, Tomorrow, next Monday, or any date (type it or use the date picker). Cancel, Esc, or a click elsewhere closes it. The task moves to the bottom of that day's page, even a day outside the days shown. (Dragging a card onto a day column still works for days on the board.) In Group mode, the calendar icon on a group moves the whole bullet with all its tasks.
 - The day header and add box stay in place while the task list scrolls.
+
+<a id="mirrors"></a>**Mirrors** (1.6.4)
+- A mirror is WorkFlowy's live copy of a line: the same task in a second place, with the same text, note and done state. Ticking or editing either one changes both, and removing the mirror leaves the original where it was. Use one when a task belongs to a project page or a group and you also want it on a day, or on two days.
+- **Make one:** in the **Move to a date** menu (the calendar icon on a card, a group, or **Move to…** in Selector), switch **Move | Mirror** to Mirror and pick the day. Or hold **Alt** while dropping a card on a day column. In **Plan day**, a Bring in row has **+ Mirror** next to **+ Add**. On the phone, a task's menu has **⧉ Mirror to another day…**. Each has Undo. A task that is already on that day (itself or a mirror of it) is left alone.
+- **How they look:** the copy shows a small **mirror** tag and the original a **mirrored** tag (hover for how many). WorkFlowy shows both with a diamond bullet; Document view does the same, and its Details pane says which one is the mirror.
+- **Deleting:** ✕ on a mirror asks "Remove this mirror?" and removes only that copy. An original that still has mirrors can't be deleted (WorkFlowy refuses); remove its mirrors first. Selector's **Delete** removes the selected mirrors, and deletes an original when all of its mirrors are selected too. Plan day's Past due lists a mirrored task once.
+- **Moving** a mirror moves only that copy. A mirror's sub-items are the original's.
+- Mirrors need WorkFlowy (a standalone board has none). With the key proxy, deploy the Worker from this version (it allows `POST` and `DELETE /nodes/:id/mirror`); an older Worker answers "Forbidden".
+- Idea and first version: [@romuloalves](https://github.com/romuloalves) in pull request #2.
 
 **⚙ Settings** (the button in the header, left of the sidebar button; it opens a window with the sections on the left and their options on the right: **Week board** (Days shown 3 / 5 / 7, Hide completed, Sort by priority, Past due, Past due range, Upcoming, Nested, Sub-items) and **Plan day** (Plan day limit, Plan day hours, Plan day sources) and **Reminders** (popups, browser notifications, push status; see "Reminders" below), plus one section for each installed add-on that has settings (the crypt add-on adds **Encryption** and the markdown add-on adds **Markdown**). It stays open while you change things; close it with ✕, Esc or a click outside. It reopens on the section you used last. All choices are remembered in your browser.)
 - **Hide completed:** hides checked-off tasks, on the board and in the sidebar's Daily page (a ticked task there is hidden along with anything indented under it; the item editor opened from search still shows everything). Deleting a line with **−** still warns about the lines underneath, hidden or not.

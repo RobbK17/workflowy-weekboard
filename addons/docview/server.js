@@ -47,10 +47,14 @@ module.exports = (ctx) => {
     return full ? idx.byId.get(full) : undefined;
   }
 
-  const kidsOf = (idx, id) => (idx.kids.get(id) || []).slice().sort((a, b) => a.priority - b.priority);
+  // a mirror's lines are its origin's (as WorkFlowy lists them)
+  const srcOf = (idx, id) => { const n = idx.byId.get(id); return n && n.mirrorOrigin && idx.byId.has(n.mirrorOrigin) ? n.mirrorOrigin : id; };
+  const kidsOf = (idx, id) => (idx.kids.get(srcOf(idx, id)) || []).slice().sort((a, b) => a.priority - b.priority);
+  const mirrorInfo = (n) => (n && n.mirrorOrigin ? { mirrorOf: n.mirrorOrigin } : n && n.mirrorIds && n.mirrorIds.length ? { mirrors: n.mirrorIds.length } : {});
   const row = (idx, n) => ({
     id: n.id, name: n.name, note: n.note || "", layoutMode: n.layoutMode || "bullets",
-    completedAt: n.completedAt || null, modifiedAt: n.modifiedAt || null, childCount: (idx.kids.get(n.id) || []).length,
+    completedAt: n.completedAt || null, modifiedAt: n.modifiedAt || null, childCount: (idx.kids.get(srcOf(idx, n.id)) || []).length,
+    ...mirrorInfo(n),
   });
 
   function pathOf(idx, n) {
@@ -92,6 +96,7 @@ module.exports = (ctx) => {
       completedAt: n ? n.completedAt || null : null,
       modifiedAt: n ? n.modifiedAt || null : null,
       path: n ? pathOf(idx, n) : [],
+      ...mirrorInfo(n),
       children: all.slice(0, MAX_CHILDREN).map((c) => (table ? { ...row(idx, c), cells: cellsOf(c.id).map((x) => x.name) } : row(idx, c))),
       truncated: all.length > MAX_CHILDREN ? all.length : 0,
       indexTime: idx.at,

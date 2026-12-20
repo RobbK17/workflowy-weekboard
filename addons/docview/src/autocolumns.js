@@ -87,7 +87,7 @@
     r.setAttribute("role", "option");
     r.dataset.id = c.id;
     r.dataset.col = i;
-    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = render.glyph(c);
+    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = render.glyph(c); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = document.createElement("span"); t.className = "olt";
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; r.classList.add("oltrow"); if (c.label === "Header") r.classList.add("olthead"); }
     else t.append(render.name(c.name));
@@ -370,6 +370,7 @@
     const bits = [];
     if (c.layoutMode === "todo") bits.push(c.completedAt ? "Done" : "To do"); else if (c.completedAt) bits.push("Completed");
     if (c.childCount) bits.push(c.childCount + (c.childCount === 1 ? " item" : " items") + " inside");
+    if (render.mirrorText(c)) bits.push(render.mirrorText(c));
     if (when(c.modifiedAt)) bits.push("Last changed " + when(c.modifiedAt));
     const status = el("div", "olstatus");
     bits.forEach((b, k) => { if (k) status.append(el("span", "oldot", "·")); status.append(el("span", null, b)); });
@@ -1542,7 +1543,7 @@
     const tw = el("span", "oltw", hasKids(c) ? (r.open ? "▾" : "▸") : "");
     const ind = el("span", "olind"); ind.style.width = r.depth * 22 + "px"; ind.setAttribute("aria-hidden", "true");   // indent, drawn with guides
     if (hasKids(c)) { tw.setAttribute("aria-hidden", "true"); row.setAttribute("aria-expanded", String(r.open)); }
-    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true");
+    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true"); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
@@ -1675,7 +1676,7 @@
     const c = store.node(r.id);
     const row = el("div", "olrow mrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     row.dataset.id = c.id; row.id = "olm-" + c.id; row.dataset.depth = r.depth; row.setAttribute("role", "treeitem");
-    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true");
+    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true"); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
