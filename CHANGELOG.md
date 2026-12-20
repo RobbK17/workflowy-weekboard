@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.2 (2026-12-18)
+
+- **Document view 1.6.0** (it was 1.3.0 here). New since 1.3.0: the editor popup edits the name or the note (Name | Note) as Markdown and keeps WorkFlowy's formatting, with a formatting bar for bold, italics, underline, strikethrough, code, links, text colors and highlights; colors and highlights show in every view; and, new in 1.6.0, **📅 Day** / Shift+T peeks at a day's tasks over the document and Shift+S sends the selected line to a day as a task with a link back. See `addons/docview/README.md`.
+- **Day pop-up:** ‹ › go to the day before or after, and add-ons can open it for any day (`showDayPop(key, place)`). A click on something the pop-up redraws (its arrows, a tick) no longer closes it.
+
 ## 1.6.1 (2026-12-18)
 
 - **Groups: Find all groups.** A button in the Groups window looks through every day page in the outline, not only the weeks you have opened in this browser, and lists every group with open tasks (notes bullets and `!list` checklists are left out, as on the board). What it finds replaces the remembered list. It uses WorkFlowy's full export, which WorkFlowy allows once a minute; pressing it again within the minute uses the last copy and says how old it is. New server route: `GET /groups/all`.

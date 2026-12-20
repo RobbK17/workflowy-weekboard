@@ -410,10 +410,13 @@
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;
 
+  // store.quiet(): set by the view; true while a board write it caused itself (the day pop-up, "Send to a day") can't
+  // touch the open document, so the document isn't read and drawn again (which lost your place on the screen).
+  store.quiet = null;
   // Another tab of the board saved something: what we hold may be out of date. (The board itself uses this channel.)
   // The board sends the same message (half a second later) for this page's own writes; those are already known here,
   // so they don't throw away what is loaded (that would empty the views while you type).
-  try { const ch = new BroadcastChannel("weekboard-changes"); ch.onmessage = () => { if (store.pending || Date.now() - ownAt < 2500) return; store.invalidate(); }; } catch (e) { /* single tab */ }
+  try { const ch = new BroadcastChannel("weekboard-changes"); ch.onmessage = () => { if (store.pending || Date.now() - ownAt < 2500 || (store.quiet && store.quiet())) return; store.invalidate(); }; } catch (e) { /* single tab */ }
 
   window.wbOutline = window.wbOutline || {};
   window.wbOutline.store = store;

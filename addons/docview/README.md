@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.3.0) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.6.0) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -52,7 +52,7 @@ The toolbar's **📄 document button** shows the document's name; click it (or p
 The document's children are the first column. Selecting a line opens the next column with what is inside it, so the columns always show the path to the selected line, plus one *preview* column of the selected line's children.
 
 - The selected line is highlighted in the accent colour; the lines selected in earlier columns (the path) are shaded grey.
-- Each line shows its type marker (• bullet, ☐/☑ task, H1–H3 heading, ❝ quote, { } code, ▦ table), its inline styles (bold, italic, strike, code, links), **≡** when it has a note, and how many items it holds with **›**.
+- Each line shows its type marker (• bullet, ☐/☑ task, H1–H3 heading, ❝ quote, { } code, ▦ table), its inline styles (bold, italic, strike, code, links) and WorkFlowy's text colors and highlights, **≡** when it has a note, and how many items it holds with **›**.
 - Completed lines are struck through. **Hide completed** leaves them out (a column with only completed lines says so).
 - Encrypted text (from the crypt add-on) shows as 🔒, in lines and in notes, in every view.
 
@@ -100,8 +100,17 @@ On the right (switch it with **Details**; hidden on narrow screens). Under a **D
 | **📄 Document ▾** | Choose another document. |
 | **Hide completed** | Leave completed lines out. |
 | **Details** | Show or hide the Details pane; the columns get its space at once. |
+| **📅 Day** | Peek at a day's tasks without leaving the document (Shift+T). See [The day's tasks](#the-days-tasks). |
 | Status | When the outline copy was made, or a short message (e.g. *Zoomed out to …*). |
 | **↻** | Get a fresh copy of your outline from WorkFlowy (see below). |
+
+### The day's tasks
+
+**📅 Day** (or **Shift+T**) opens the board's day pop-up on top of the document: the day's tasks and groups, with **+ Add task** at the top. Tick, add, edit and drag tasks as on the board; **‹ ›** go to the day before or after; Esc or ✕ closes it and you are back on the same line. It opens on today, or on the selected line's day when that line is (or is inside) a day page of the calendar. **Show this week on the board** closes Document view and shows that week on the board.
+
+**Shift+S** sends the selected line to a day as a task: choose **Today**, **Tomorrow**, **Next Monday** or another date. The task gets the line's text (with its formatting), and its note holds the link back to the line, which the board shows as a **↗** on the card; the line itself doesn't change. On a standalone board the link opens the line in Document view; on the WorkFlowy board it opens WorkFlowy. In Writer, press Esc first so the keys aren't typed.
+
+These use the board's own page (board 1.6.2 or later, or the standalone 1.7.0); with an older board page, Document view says so.
 
 ---
 
@@ -235,8 +244,12 @@ Good to know:
 
 **Shift+Enter**, **Edit** / **+ Add a note** in Details, or a click on a note in Writer opens the selected line in a box over Document view, in every view. (Turn off **Edit notes in the editor popup** in Settings > Document view to edit notes in the Details pane instead.)
 
-- **The name** is the line at the top. `[ ] ` at its start makes the line a to-do, as when editing in place.
-- **The note** is on the left, in an editor made for Markdown (CodeMirror, the editor MarkEdit is built on): headings, **bold**, *italics*, links and code are styled as you type, lists and quotes continue when you press Enter, Tab indents, **Ctrl+F** finds and replaces, and **Ctrl+Z** undoes inside the box.
+- **Name | Note** at the top picks which one the editor works on (**Ctrl+Shift+↑** for the name, **Ctrl+Shift+↓** for the note). It opens on the note. The preview always shows both: the name on top, as it looks in WorkFlowy, and the note under it. Table rows open with their name only.
+- **The name** is edited as Markdown and saved as WorkFlowy's own formatting: `**bold**`, `*italics*`, `~~struck~~`, `` `code` `` and `[text](address)`, so you can add or remove formatting by typing it. Underline, colors and highlights, and dates have no Markdown, so they show as their WorkFlowy tags (`<u>…</u>`, `<span class="colored bc-yellow">…</span>`, `<time …>…</time>`) and come back exactly as they were. A name stays one line, as in WorkFlowy: **Enter** goes to the note, and pasted line breaks become spaces. `[ ] ` at its start makes the line a to-do. A name you don't change is never saved again.
+- **Formatting bar** (for the name or the note, whichever is open): **B**, *I*, U, ~~S~~, `</>` code and 🔗 link, plus **A▾** text color and **🖍▾** highlight. Select words and click; click again (or on already-marked words) to take it off. A color on words that already have one replaces it, a text color and a highlight can be combined, and **None** takes a color off (with nothing selected, a click inside colored words changes that colored stretch; anywhere else, the color goes on the whole line the cursor is on). Keys: **Ctrl+B / I / U**, **Ctrl+E** code, **Ctrl+Shift+X** strikethrough, **Ctrl+K** link, **Ctrl+Shift+H** the last color again (as in WorkFlowy). Colors offered: red, orange, yellow, green, teal, sky, blue, purple, pink, gray.
+- **Colors show in the editor:** words inside a color tag take that color or highlight, underlined words are underlined, and the tags themselves are dimmed; a selection shows on highlighted words too (drawn over them, see-through).
+- **The note** keeps WorkFlowy's own formatting too, as in WorkFlowy: it is shown as Markdown marks (`**bold**`, `*italics*`, `~~struck~~`, `` `code` ``, `[text](address)`, colors and underline as their tags) and saved back as WorkFlowy's formatting, so it shows in WorkFlowy as well. Markdown you type in a note (or that is already there, like `**bold**`) becomes WorkFlowy's formatting when the note is saved; headings, lists, quotes and ``` code blocks, which WorkFlowy notes don't have, stay as Markdown text for the Markdown add-on. A Windows path like `C:\Users` stays as typed. A note you don't change is never saved again.
+- **The note** is edited in an editor made for Markdown (CodeMirror, the editor MarkEdit is built on): headings, **bold**, *italics*, links and code are styled as you type, lists and quotes continue when you press Enter, Tab indents, **Ctrl+F** finds and replaces, and **Ctrl+Z** undoes inside the box.
 - **The preview** is drawn by the Markdown add-on's renderer (as in the board's Notes window); without the Markdown add-on it shows the text with clickable links. **Preview: ◧ Beside | ⬒ Below | ▭ Off** in the top bar puts it beside the editor (left and right), below it (top and bottom), or turns it off so the editor uses all the space. Beside is the default. Drag the **divider** between the editor and the preview to share the space differently; the share holds when you switch between Beside and Below. Double-click it for half and half. This browser remembers the choice and the shares.
 - **Saving** is as you pause and when you close it (**Esc**, **Shift+Enter**, **Done**, or a click outside the box). It uses the same change check as editing in place: if WorkFlowy or another computer changed the name or note since the popup opened, you're asked which to keep. Afterwards **Ctrl+Z** in Document view undoes the changes, one save at a time.
 - **Moving and resizing.** Drag the top bar (**⠿ Edit line and note**) to move the box, and drag its left, right or bottom edge or a bottom corner to resize it. It stays inside Document view. The place and size are remembered in this browser (as a share of the window, so they fit a different window too); **double-click the top bar** to put it back in the middle.
@@ -290,6 +303,8 @@ While Document view is open it takes these keys before the board does, so the bo
 | Shift+U | Zoom out one level and move up a line |
 | Shift+O | Open the selected line in WorkFlowy (new tab) |
 | Shift+D | Choose another document |
+| Shift+T | Peek at a day's tasks (see [The day's tasks](#the-days-tasks)) |
+| Shift+S | Send the selected line to a day as a task |
 | F2 / Enter / Tab / Shift+Tab | Edit / new line / indent / outdent (see [Editing](#editing)) |
 | Shift+Enter | Edit the line and its note in the editor popup |
 | Ctrl+Enter, Ctrl+Shift+↑↓, Ctrl+Z | Complete, move line, undo |
@@ -363,6 +378,7 @@ The keys start with `ol.` from the add-on's first name; they were kept through t
 | `page.js` | **Generated** by `build.js` from `src/`. This is the one script the board loads. Don't edit it. |
 | `src/store.js` | `wbOutline.store` — the shared cache every view reads through. |
 | `src/render.js` | `wbOutline.render` — safe name rendering and small display helpers. |
+| `src/namemd.js` | `wbOutline.namemd` — a WorkFlowy name as Markdown and back, for the editor popup's Name mode (`toMd`, `fromMd`). Only WorkFlowy's tags come back; dates are kept exactly as WorkFlowy wrote them. |
 | `src/edit.js` | `wbOutline.edit` — editing helpers: the words to edit, the words to read (encrypted text as 🔒), formatting-safe saving, encrypted-line check, and spotting `[ ] ` / `[x] ` to make a to-do. |
 | `src/autocolumns.js` | The views: Auto columns, Manual columns and Outline, the document picker, breadcrumbs, Details pane, editing, deleting, the Board \| Document switch and keys. (The name dates from when it held only Auto Columns.) It shares its internals with the Writer view as `wbOutline._dv`. |
 | `src/writer.js` | The Writer view: the page of text and its sheets, splitting, joining and deleting paragraphs, the heading list and moving fast. |
@@ -413,7 +429,7 @@ Entries older than a minute are returned at once and reloaded in the background.
 
 | Call | Does |
 |------|------|
-| `render.name(html)` | A node's name as DOM: keeps bold, italic, strike, underline, inline code and links; dates are shown with a dotted underline; everything else keeps only its text. |
+| `render.name(html)` | A node's name as DOM: keeps bold, italic, strike, underline, inline code and links, and WorkFlowy's colors and highlights (`colored c-…` / `bc-…`, drawn with the add-on's own `olclr-…` classes); dates are shown with a dotted underline; everything else keeps only its text. |
 | `render.plain(html)` | The name as plain text (titles, type-to-jump, breadcrumbs). |
 | `render.glyph(node)` | The line's type marker. |
 | `render.link(id)` | The node's WorkFlowy address. |
@@ -502,6 +518,20 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.6.0:
+
+- **The day's tasks from Document view.** **📅 Day** / Shift+T opens the board's day pop-up over the document (tasks, groups, + Add task, ‹ › for the day before or after). Shift+S sends the selected line to Today, Tomorrow, Next Monday or another day as a task whose note links back to the line (a ↗ on the board's card). Needs board 1.6.2 (or the standalone 1.7.0).
+
+1.5.0:
+
+- **Formatting bar and colors in the editor popup** (name and note; the highlight swatches show their colors; a color with nothing selected goes on the whole line): bold, italics, underline, strikethrough, code, link, text color and highlight, with Ctrl+B / I / U, Ctrl+E, Ctrl+Shift+X, Ctrl+K and Ctrl+Shift+H (last color). Colors show in the editor, with the tags dimmed.
+- **Notes keep WorkFlowy's formatting.** WorkFlowy notes can be bold, colored and so on, like names: the popup edits them as Markdown marks and saves WorkFlowy's own formatting (typed Markdown such as `**bold**` becomes real bold when the note is saved; headings, lists and code blocks stay as text). The Details pane, Writer and the popup's preview now show a note's formatting and colors (before, notes showed as plain text).
+
+1.4.0:
+
+- **Name | Note in the editor popup.** The editor works on the name or the note (Ctrl+Shift+↑ / ↓); the preview shows both. The name is edited as Markdown and saved as WorkFlowy's own formatting, so bold, italics, strikethrough, code and links can be added or removed by typing. Underline, colors, highlights and dates stay as their WorkFlowy tags and come back unchanged. The small name box at the top is gone.
+- **Colors and highlights.** WorkFlowy's text colors and highlights now show in every view, the Details pane and the popup's preview (before, only the words showed).
 
 1.3.0:
 

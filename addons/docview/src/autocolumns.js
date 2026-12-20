@@ -20,7 +20,10 @@
   const { store, render, TOP } = ol;
   const edit = ol.edit;
   const $ = (id) => document.getElementById(id);
-  const TOP_ID = "None";                                          // the whole outline ("Home")
+  const TOP_ID = "None";
+  const namemd = window.wbOutline.namemd;                 // a name or note as Markdown and back (namemd.js)
+  // the board keeps its outline on this computer (STORAGE=local; the standalone add-on marks the page)
+  const standalone = () => document.documentElement.dataset.storage === "local";                                          // the whole outline ("Home")
   const panel = $("olPanel"), btn = $("olBtn"), colsEl = $("olCols"), crumbsEl = $("olCrumbs"), statusEl = $("olStatus");
   const detailEl = $("olDetail"), hideDoneEl = $("olHideDone"), detailsEl = $("olShowDetails");
   const pickEl = $("olPick"), pickQ = $("olPickQ"), pickList = $("olPickList"), pickMsg = $("olPickMsg"), docBtn = $("olDocBtn");
@@ -337,14 +340,12 @@
     return sec;
   }
   // A note as text: Markdown (through the Markdown add-on, when it is on) or plain text with clickable web links.
+  // A note as WorkFlowy formats it (bold, colors, links …); with the Markdown add-on on, its Markdown too.
   function noteView(raw) {
-    const text = edit.shown(raw || "");                    // encrypted text shows as 🔒
     const box = el("div", "olnotebody");
-    if (window.wbMd && window.wbMd.settings && window.wbMd.settings.enabled) { box.classList.add("nt-view"); window.wbMd.render(text, box); return box; }
-    for (const part of text.split(/(https?:\/\/[^\s<>"')\]]+)/g)) {
-      if (/^https?:\/\//.test(part)) { const a = el("a", null, part); a.href = part; a.target = "_blank"; a.rel = "noopener noreferrer"; box.append(a); }
-      else if (part) box.append(part);
-    }
+    const safe = edit.maskRaw(raw || "");                  // encrypted text shows as 🔒
+    if (window.wbMd && window.wbMd.settings && window.wbMd.settings.enabled) { render.noteMd(namemd.toMd(safe, { note: true }), box); return box; }
+    box.append(render.name(safe, { links: true }));
     return box;
   }
   function drawDetail() {
@@ -393,7 +394,7 @@
       catch (e) { copy.textContent = "Couldn't copy"; }
       setTimeout(() => { if (copy.isConnected) copy.textContent = "Copy link"; }, 1600);
     };
-    acts.append(a, copy);
+    if (!standalone()) acts.append(a, copy);                        // a standalone board has no WorkFlowy to open
     if (hasKids(c)) { const f = el("button", null, "Zoom in"); f.type = "button"; f.title = "Make this the first column (Shift+F)"; f.onclick = () => focusHere(); acts.append(f); }
     if (hasKids(c) && isTree() && mode !== "writer") {
       const ex = el("button", null, "Open whole branch"); ex.type = "button"; ex.title = "Open this line and every line inside it, at every depth (Shift+E)"; ex.onclick = () => expandAll(c.id);
@@ -602,9 +603,9 @@
      pause and when you close it (Esc, Shift+Enter or Done), with the same change check as editing in place. CodeMirror
      is loaded from the server the first time (GET /docview/cm, vendor/codemirror.js); if it can't load, a plain text
      box is used instead. */
-  let pop = null;                      // { id, root, nameIn, ed, prev, timer, name: {base, baseUsed}, note: {base, baseUsed} }
+  let pop = null;                      // { id, root, box, mode, nameEd, noteEd, nameMd0, prev, timer, name: {base, baseUsed}, note: {base, baseUsed} }
   let cmLoad = null;
-  const CM_BUILD = "cm6.34-2";
+  const CM_BUILD = "cm6.34-4";
   function loadCM() {
     if (window.wbCM) return Promise.resolve(window.wbCM);
     if (!cmLoad) cmLoad = new Promise((ok, no) => {
@@ -661,31 +662,52 @@
         handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up);
         box.classList.remove("olpopmoving");
         popRemember(g);
-        if (pop && pop.ed && pop.ed.view) pop.ed.view.requestMeasure();
+        if (pop) pop.edView().requestMeasure();
       };
       handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
     });
   }
   window.addEventListener("resize", () => { if (pop) popPlace(pop.box, popGeometry()); });
+  // the name as it would be saved now: what WorkFlowy has until the Name editor changes it
+  function popNameRaw(p) {
+    const md = p.nameEd.get();
+    if (md === p.nameMd0) { const n = store.node(p.id); return n ? n.name || "" : ""; }
+    const t = edit.todo(md);
+    return namemd.fromMd(t ? t.text : md);
+  }
   function popPreview() {
     if (!pop || pop.prev.closest(".olpopnoprev")) return;            // the preview is off
-    const text = pop.ed.get(), box = pop.prev;
+    const p = pop;
+    p.prevName.replaceChildren(render.name(popNameRaw(p)));
+    if (p.noNote) return;
+    const text = p.noteEd.get(), box = p.prevNote;
     box.replaceChildren();
-    if (!text.trim()) { box.append(el("p", "olmsg", "The preview shows here.")); return; }
-    if (window.wbMd && typeof window.wbMd.render === "function") { box.classList.add("nt-view"); window.wbMd.render(text, box); return; }
-    for (const part of text.split(/(https?:\/\/[^\s<>"')\]]+)/g)) {
-      if (/^https?:\/\//.test(part)) { const a = el("a", null, part); a.href = part; a.target = "_blank"; a.rel = "noopener noreferrer"; box.append(a); }
-      else if (part) box.append(document.createTextNode(part));
-    }
+    if (!text.trim()) { box.append(el("p", "olmsg", "No note yet.")); return; }
+    render.noteMd(text, box);
   }
   function popSave() {
     const p = pop; if (!p || p.checking) return;
     const n = store.node(p.id); if (!n) return;
-    const t = saveTyped(p.id, p.nameIn.value, p.name);
-    if (t) { const at = Math.max(0, (p.nameIn.selectionStart || 0) - t.cut); p.nameIn.value = t.text; try { p.nameIn.setSelectionRange(at, at); } catch (e) { /* not focused */ } }
+    // the name: saved only when the Name editor changed it; its Markdown becomes WorkFlowy's own formatting
+    const md = p.nameEd.get();
+    if (md !== p.nameMd0) {
+      const t = edit.todo(md), body = t ? t.text : md, next = namemd.fromMd(body);
+      if (next !== (n.name || "")) { const base = p.name.baseUsed ? undefined : p.name.base; p.name.baseUsed = true; store.rename(p.id, next, { quiet: true, base }); wrote = true; }
+      if (t) {
+        if ((n.layoutMode || "bullets") !== "todo") { store.setLayout(p.id, "todo", { quiet: true }); wrote = true; }
+        if (t.done && !n.completedAt) { store.setDone(p.id, true); wrote = true; }
+        p.nameEd.set(body);                                             // the brackets became a tick box
+      }
+      p.nameMd0 = body;
+    }
     if (p.noNote) return;
-    const text = p.ed.get(), next = text.trim() ? edit.name(n.note || "", text) : "";
-    if (next !== (n.note || "")) { const base = p.note.baseUsed ? undefined : p.note.base; p.note.baseUsed = true; store.setNote(p.id, next, { quiet: true, base }); wrote = true; }
+    // the note: saved only when changed; its Markdown marks become WorkFlowy's own formatting (as in the name)
+    const text = p.noteEd.get();
+    if (text !== p.noteMd0) {
+      const next = text.trim() ? namemd.fromMd(text, { note: true }) : "";
+      if (next !== (n.note || "")) { const base = p.note.baseUsed ? undefined : p.note.base; p.note.baseUsed = true; store.setNote(p.id, next, { quiet: true, base }); wrote = true; }
+      p.noteMd0 = text;
+    }
   }
   const popLater = () => { if (!pop) return; clearTimeout(pop.timer); pop.timer = setTimeout(popSave, 800); };
   function closePop(refocus = true) {
@@ -693,13 +715,14 @@
     clearTimeout(p.timer); clearTimeout(p.prevTimer);
     popSave();
     pop = null;
-    try { p.ed.destroy(); } catch (e) { /* already gone */ }
+    for (const e of [p.nameEd, p.noteEd]) { try { e.destroy(); } catch (err) { /* already gone */ } }
     p.root.remove();
     store.touch([store.parentOf(p.id), p.id]);
     draw();
     if (refocus && !panel.hidden) focusList();
   }
   function startNoteEdit() { return prefs.notePopup === false ? startNoteInline() : startNotePopup(); }   // Settings > Document view
+  const NOED = { get: () => "", set() {}, focus() {}, destroy() {} };
   async function startNotePopup() {
     if (pop) return;
     if (editing) finish();
@@ -709,7 +732,9 @@
     const noNote = !!(c.label && !render.plain(c.name).trim());          // a table row: its name only
     const root = el("div", "olpop"), box = el("div", "olpopbox"); root.append(box);
     const bar = el("div", "olpopbar");
-    const body = el("div", "olpopbody"), edHost = el("div", "olpoped"), prev = el("div", "olpopprev olnotebody");
+    const body = el("div", "olpopbody"), edHost = el("div", "olpoped"), prev = el("div", "olpopprev");
+    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"); edHost.append(nameHost, noteHost);
+    const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);
     /* Where the preview goes: beside the editor (left and right), below it (top and bottom), or off. The divider between
@@ -728,7 +753,7 @@
       else { body.style.gridTemplateRows = "minmax(0, 1fr)"; body.style.gridTemplateColumns = track(shareOf(v)); }
       for (const b of lay.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === v));
       if (v !== "off") popPreview();
-      if (pop && pop.ed && pop.ed.view) pop.ed.view.requestMeasure();
+      if (pop) pop.edView().requestMeasure();
     };
     split.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || layout === "off") return;
@@ -744,7 +769,7 @@
         split.removeEventListener("pointermove", move); split.removeEventListener("pointerup", up); split.removeEventListener("pointercancel", up);
         split.classList.remove("on");
         lsSet("popsplit", Math.round(r * 1000) / 1000);
-        if (pop && pop.ed && pop.ed.view) pop.ed.view.requestMeasure();
+        if (pop) pop.edView().requestMeasure();
       };
       split.addEventListener("pointermove", move); split.addEventListener("pointerup", up); split.addEventListener("pointercancel", up);
     });
@@ -759,53 +784,175 @@
     bar.title = "Drag to move; drag an edge or the bottom-right corner to resize; double-click to put it back in the middle";
     for (const k of ["e", "s", "w", "se", "sw"]) { const h = el("div", "olpoprs olpoprs-" + k); h.setAttribute("aria-hidden", "true"); box.append(h); popDrag(box, h, k); }
     popDrag(box, bar, "move");
-    bar.addEventListener("dblclick", () => { try { localStorage.removeItem("ol.popbox"); } catch (e) { /* not remembered */ } popPlace(box, popDefault()); if (pop && pop.ed && pop.ed.view) pop.ed.view.requestMeasure(); });
+    bar.addEventListener("dblclick", () => { try { localStorage.removeItem("ol.popbox"); } catch (e) { /* not remembered */ } popPlace(box, popDefault()); if (pop) pop.edView().requestMeasure(); });
     root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Edit the line and its note");
-    const head = el("div", "olpophead"), nameIn = el("input", "olpopname"); nameIn.type = "text"; nameIn.value = edit.text(c.name || ""); nameIn.setAttribute("aria-label", "Name"); nameIn.placeholder = "Name";
+    /* Name | Note: the editor works on one of them at a time (the preview shows both). The name is written as Markdown
+       (**bold**, *italics*, ~~struck~~, `code`, [link](address)) and saved as WorkFlowy's own formatting. */
+    const head = el("div", "olpophead"), tabs = el("span", "olpoptabs"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Edit");
+    const tab = (m, label, tip) => { const b = el("button", null, label); b.type = "button"; b.dataset.m = m; b.title = tip; b.setAttribute("role", "tab"); b.onclick = () => setMode(m); tabs.append(b); return b; };
+    tab("name", "Name", "Edit the name (Ctrl+Shift+↑)");
+    const noteTab = tab("note", "Note", "Edit the note (Ctrl+Shift+↓)");
+    if (noNote) noteTab.hidden = true;
+    const modeHint = el("span", "olpopmodehint");
+    /* The formatting bar: for the name or the note, whichever is being edited. Bold, italics, underline, strikethrough,
+       code and links go in as Markdown marks (and <u>); colors as WorkFlowy's own tag. A color on words that already
+       have one replaces it; None takes it off (the tag goes when no color is left). Ctrl+Shift+H puts the last color
+       on again, as in WorkFlowy. */
+    const fmtBar = el("span", "olfmt"); fmtBar.setAttribute("role", "toolbar"); fmtBar.setAttribute("aria-label", "Formatting");
+    const curEd = () => (p.mode === "name" ? p.nameEd : p.noteEd);
+    const edSel = (ed) => { if (ed.sel) return { ...ed.sel(), text: ed.get() }; const ta = ed.ta; return ta ? { from: ta.selectionStart, to: ta.selectionEnd, text: ta.value } : { from: 0, to: 0, text: "" }; };
+    const edPut = (ed, from, to, ins, a, b) => {
+      if (ed.replace) { ed.replace(from, to, ins, a, b); return; }
+      const ta = ed.ta; if (!ta) return;
+      ta.setRangeText(ins, from, to, "end"); ta.setSelectionRange(a == null ? from + ins.length : a, b == null ? (a == null ? from + ins.length : a) : b);
+      ta.dispatchEvent(new Event("input")); ta.focus();
+    };
+    const COLORS = ["red", "orange", "yellow", "green", "teal", "sky", "blue", "purple", "pink", "gray"];
+    const fmt = {
+      wrap(open, close) {
+        const ed = curEd(), { from, to, text } = edSel(ed);
+        if (text.slice(from - open.length, from) === open && text.slice(to, to + close.length) === close) {   // already marked: unmark
+          edPut(ed, from - open.length, to + close.length, text.slice(from, to), from - open.length, to - open.length); return;
+        }
+        const sel = text.slice(from, to);
+        if (sel.length >= open.length + close.length && sel.startsWith(open) && sel.endsWith(close)) {
+          const inner = sel.slice(open.length, sel.length - close.length); edPut(ed, from, to, inner, from, from + inner.length); return;
+        }
+        const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(sel), a = from + m[1].length, b = to - m[3].length, inner = text.slice(a, b);
+        edPut(ed, a, b, open + inner + close, a + open.length, a + open.length + inner.length);
+      },
+      link() {
+        const ed = curEd(), { from, to, text } = edSel(ed), words = text.slice(from, to).trim() || "link text", ins = "[" + words + "](https://)";
+        const at = from + words.length + 3;
+        if (from === to) edPut(ed, from, to, ins, from + 1, from + 1 + words.length);
+        else edPut(ed, from, to, ins, at, at + 8);                         // the address is selected, ready to paste over
+      },
+      color(kind, color) {
+        const ed = curEd(), { from, to, text } = edSel(ed);
+        if (color) p.lastColor = { kind, color };
+        const re = /<span class="colored((?: (?:c|bc)-[a-z]{2,12})+)">/g;
+        let m, hit = null;
+        while ((m = re.exec(text))) {
+          const a = m.index, b = a + m[0].length, c = text.indexOf("</span>", b);
+          if (c < 0) continue;
+          if (from >= a && to <= c + 7 && (from >= b || to > b) && (to <= c || from < c)) { hit = { a, b, c, cls: m[1].trim().split(/\s+/) }; break; }
+        }
+        if (hit) {                                                       // words already colored: change that stretch
+          const cls = hit.cls.filter((k) => !k.startsWith(kind + "-")); if (color) cls.push(kind + "-" + color);
+          if (!cls.length) { const inner = text.slice(hit.b, hit.c); edPut(ed, hit.a, hit.c + 7, inner, hit.a, hit.a + inner.length); }
+          else { const tag = '<span class="colored ' + cls.join(" ") + '">'; edPut(ed, hit.a, hit.b, tag, from - hit.b + hit.a + tag.length, to - hit.b + hit.a + tag.length); }
+          return;
+        }
+        if (!color) return;
+        let f = from, t = to;
+        if (f === t) {                                                   // nothing selected: the whole line the cursor is on
+          f = text.lastIndexOf("\n", f - 1) + 1;
+          t = text.indexOf("\n", t); if (t < 0) t = text.length;
+        }
+        const sel = text.slice(f, t), mm = /^(\s*)([\s\S]*?)(\s*)$/.exec(sel), a = f + mm[1].length, b = t - mm[3].length, inner = text.slice(a, b);
+        if (!inner) { popTell("Type some words first, then choose a color."); return; }
+        const tag = '<span class="colored ' + kind + "-" + color + '">';
+        edPut(ed, a, b, tag + inner + "</span>", a + tag.length, a + tag.length + inner.length);
+      },
+      again() { if (p.lastColor) fmt.color(p.lastColor.kind, p.lastColor.color); else popTell("Choose a color first; Ctrl+Shift+H then puts it on again."); },
+    };
+    const fbtn = (label, tip, run, cls) => { const b = el("button", "olfmtb" + (cls ? " " + cls : ""), label); b.type = "button"; b.title = tip; b.addEventListener("mousedown", (e) => e.preventDefault()); b.onclick = run; fmtBar.append(b); return b; };
+    fbtn("B", "Bold (Ctrl+B)", () => fmt.wrap("**", "**"), "olfmt-b");
+    fbtn("I", "Italics (Ctrl+I)", () => fmt.wrap("*", "*"), "olfmt-i");
+    fbtn("U", "Underline (Ctrl+U)", () => fmt.wrap("<u>", "</u>"), "olfmt-u");
+    fbtn("S", "Strikethrough (Ctrl+Shift+X)", () => fmt.wrap("~~", "~~"), "olfmt-s");
+    fbtn("</>", "Code (Ctrl+E)", () => fmt.wrap("`", "`"), "olfmt-code");
+    fbtn("🔗", "Link (Ctrl+K)", () => fmt.link());
+    let palOpen = null;
+    const closePal = () => { if (palOpen) { palOpen.remove(); palOpen = null; } };
+    const palette = (kind, btn) => {
+      if (palOpen && palOpen.dataset.kind === kind) { closePal(); return; }
+      closePal();
+      const pal = el("div", "olfmtpal"); pal.dataset.kind = kind; pal.setAttribute("role", "menu");
+      pal.append(el("div", "olfmtpalh", kind === "c" ? "Text color" : "Highlight"));
+      const row = el("div", "olfmtpalrow");
+      for (const col of COLORS) {
+        const sw = el("button", "olfmtsw olclr olclr-" + kind + "-" + col, kind === "c" ? "A" : ""); sw.type = "button"; sw.title = col[0].toUpperCase() + col.slice(1); sw.setAttribute("role", "menuitem");
+        sw.addEventListener("mousedown", (e) => e.preventDefault());
+        sw.onclick = () => { closePal(); fmt.color(kind, col); };
+        row.append(sw);
+      }
+      const none = el("button", "olfmtnone", "None"); none.type = "button"; none.title = kind === "c" ? "No text color" : "No highlight";
+      none.addEventListener("mousedown", (e) => e.preventDefault()); none.onclick = () => { closePal(); fmt.color(kind, null); };
+      pal.append(row, none);
+      btn.after(pal); palOpen = pal;
+    };
+    const tc = fbtn("A▾", "Text color", () => palette("c", tc), "olfmt-tc");
+    const hc = fbtn("🖍▾", "Highlight (Ctrl+Shift+H puts the last color on again)", () => palette("bc", hc), "olfmt-hc");
+    root.addEventListener("mousedown", (e) => { if (palOpen && !e.target.closest(".olfmtpal, .olfmt-tc, .olfmt-hc")) closePal(); });
     const done = el("button", "olpopdone", "Done"); done.type = "button";
-    head.append(nameIn, done);
-    const foot = el("div", "olhint", "Esc, Shift+Enter or Done to close · saves as you type · Ctrl+F finds · Ctrl+Z undoes in the box (and afterwards in Document view)");
-    box.append(bar, head, noNote ? el("p", "olmsg", "Table rows have no note here: open a cell to write one.") : body, foot);
+    head.append(tabs, fmtBar, modeHint, done);
+    const popTell = (msg) => { foot.textContent = msg; foot.classList.add("olpoptell"); clearTimeout(p.tellTimer); p.tellTimer = setTimeout(() => { foot.textContent = FOOT; foot.classList.remove("olpoptell"); }, 4000); };
+    const FOOT = "Esc, Shift+Enter or Done to close · Ctrl+Shift+↑ / ↓ name / note · Ctrl+B / I / U, Ctrl+K link, Ctrl+Shift+H last color · saves as you type · Ctrl+F finds · Ctrl+Z undoes";
+    const foot = el("div", "olhint", FOOT);
+    box.append(bar, head, body, foot);
     panel.append(root);
     popPlace(box, popGeometry());
-    pop = { id: c.id, root, box, nameIn, prev, noNote, timer: null, name: { base: c.name || "" }, note: { base: c.note || "" }, ed: { get: () => "", set() {}, focus() {}, destroy() {} } };
+    pop = { id: c.id, root, box, prev, prevName, prevNote, noNote, mode: "note", timer: null, nameEd: NOED, noteEd: NOED, nameMd0: namemd.toMd(c.name || ""), noteMd0: namemd.toMd(c.note || "", { note: true }), lastColor: null,
+      name: { base: c.name || "" }, note: { base: c.note || "" },
+      edView() { const e = this.mode === "name" ? this.nameEd : this.noteEd; return e && e.view ? e.view : { requestMeasure() {} }; } };
     const p = pop;
+    function setMode(m) {
+      if (m === "note" && noNote) m = "name";
+      p.mode = m;
+      nameHost.hidden = m !== "name"; noteHost.hidden = m !== "note";
+      for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.m === m));
+      modeHint.textContent = m === "name" ? "one line" : "";
+      const e = m === "name" ? p.nameEd : p.noteEd;
+      if (e.view) e.view.requestMeasure();
+      e.focus();
+    }
     const closeKeys = (e) => {
       if ((e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); return true; }
+      if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); e.stopPropagation(); setMode(e.key === "ArrowUp" ? "name" : "note"); return true; }
       return false;
     };
     root.addEventListener("keydown", (e) => { if (!closeKeys(e)) e.stopPropagation(); });   // typing stays away from Document view's and the board's keys
     root.addEventListener("mousedown", (e) => { if (e.target === root) { e.preventDefault(); closePop(); } });
     done.onclick = () => closePop();
-    nameIn.addEventListener("input", popLater);
-    nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); p.ed.focus(); } });
-    if (!noNote) {
-      const text = edit.text(c.note || "");
-      const onChange = () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); };
-      try {
-        const CM = await loadCM();
-        if (pop !== p) return;
-        p.ed = CM.create(edHost, text, { onChange, placeholder: "Write a note… (Markdown)", label: "Note" });
-      } catch (err) {
-        if (pop !== p) return;
-        const ta = el("textarea", "olpopta"); ta.value = text; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note");
-        ta.addEventListener("input", onChange); edHost.append(ta);
-        p.ed = { get: () => ta.value, set: (s) => { ta.value = s; }, focus: () => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, destroy() {} };
-        showMsg("The rich editor couldn't load, so this is a plain text box. " + err.message);
-      }
-      popPreview();
+    const nameMd = p.nameMd0, noteText = p.noteMd0;
+    const changed = () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); };
+    const toNote = () => { setMode("note"); return true; };
+    const swap = [{ key: "Ctrl-Shift-ArrowUp", run: () => { setMode("name"); return true; } }, { key: "Ctrl-Shift-ArrowDown", run: () => { setMode("note"); return true; } },
+      { key: "Mod-b", run: () => { fmt.wrap("**", "**"); return true; } }, { key: "Mod-i", run: () => { fmt.wrap("*", "*"); return true; } },
+      { key: "Mod-u", run: () => { fmt.wrap("<u>", "</u>"); return true; } }, { key: "Mod-e", run: () => { fmt.wrap("`", "`"); return true; } },
+      { key: "Mod-Shift-x", run: () => { fmt.wrap("~~", "~~"); return true; } }, { key: "Mod-k", run: () => { fmt.link(); return true; } },
+      { key: "Mod-Shift-h", run: () => { fmt.again(); return true; } }];
+    try {
+      const CM = await loadCM();
+      if (pop !== p) return;
+      p.nameEd = CM.create(nameHost, nameMd, { onChange: changed, placeholder: "Name", label: "Name", singleLine: true, wfTags: true, keys: noNote ? swap : [{ key: "Enter", run: toNote }, ...swap] });
+      if (!noNote) p.noteEd = CM.create(noteHost, noteText, { onChange: changed, placeholder: "Write a note… (Markdown)", label: "Note", wfTags: true, keys: swap });
+    } catch (err) {
+      if (pop !== p) return;
+      const box2 = (host, text, label, one) => {
+        const ta = el("textarea", "olpopta"); ta.value = text; ta.placeholder = label; ta.setAttribute("aria-label", label);
+        ta.addEventListener("input", () => { if (one && /[\r\n]/.test(ta.value)) ta.value = ta.value.replace(/\r?\n/g, " "); changed(); });
+        if (one && !noNote) ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); toNote(); } });
+        host.append(ta);
+        return { ta, get: () => ta.value, set: (v) => { ta.value = v; }, focus: () => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, destroy() {} };
+      };
+      p.nameEd = box2(nameHost, nameMd, "Name", true);
+      if (!noNote) p.noteEd = box2(noteHost, noteText, "Write a note…", false);
+      showMsg("The rich editor couldn't load, so these are plain text boxes. " + err.message);
     }
+    setMode(noNote ? "name" : "note");
+    popPreview();
     // the change check: WorkFlowy (or another computer) may have a newer name or note than this copy
     p.checking = true;
     store.checkLive(p.id).then((r) => {
       p.checking = false;
       if (pop !== p || !r) return;
       const msgs = [];
-      if (r.changed.name && nameIn.value === edit.text(c.name || "")) { store.adopt(p.id, { name: r.name }); p.name.base = r.name; nameIn.value = edit.text(r.name); msgs.push("name"); }
-      if (!noNote && r.changed.note && p.ed.get() === edit.text(c.note || "")) { store.adopt(p.id, { note: r.note }); p.note.base = r.note; p.ed.set(edit.text(r.note)); popPreview(); msgs.push("note"); }
-      if (msgs.length) showMsg("This line's " + msgs.join(" and ") + " changed elsewhere (in WorkFlowy or on another computer). You're editing the latest text.");
+      if (r.changed.name && p.nameEd.get() === p.nameMd0) { store.adopt(p.id, { name: r.name }); p.name.base = r.name; p.nameMd0 = namemd.toMd(r.name); p.nameEd.set(p.nameMd0); msgs.push("name"); }
+      if (!noNote && r.changed.note && p.noteEd.get() === p.noteMd0) { store.adopt(p.id, { note: r.note }); p.note.base = r.note; p.noteMd0 = namemd.toMd(r.note, { note: true }); p.noteEd.set(p.noteMd0); msgs.push("note"); }
+      if (msgs.length) { popPreview(); showMsg("This line's " + msgs.join(" and ") + " changed elsewhere (in WorkFlowy or on another computer). You're editing the latest text."); }
     }, () => { p.checking = false; });
-    if (noNote) nameIn.focus(); else p.ed.focus();
   }
   // Editing the note in a box in the Details pane (Settings > Document view: "Edit notes in the editor popup" off).
   function startNoteInline() {
@@ -1164,8 +1311,9 @@
     const val = useMine ? ev.mine : ev.theirs;
     if (f === "name" && editing && editing.id === ev.id) { editing.input.value = edit.text(val); editing.base = ev.theirs; editing.baseUsed = !!useMine; }
     if (pop && pop.id === ev.id) {
-      if (f === "name") { pop.nameIn.value = edit.text(val); pop.name.base = ev.theirs; pop.name.baseUsed = !!useMine; }
-      else { pop.ed.set(edit.text(val)); pop.note.base = ev.theirs; pop.note.baseUsed = !!useMine; popPreview(); }
+      if (f === "name") { pop.nameMd0 = namemd.toMd(val); pop.nameEd.set(pop.nameMd0); pop.name.base = ev.theirs; pop.name.baseUsed = !!useMine; }
+      else { pop.noteMd0 = namemd.toMd(val, { note: true }); pop.noteEd.set(pop.noteMd0); pop.note.base = ev.theirs; pop.note.baseUsed = !!useMine; }
+      popPreview();
     }
     if (f === "note" && noteEditing && noteEditing.id === ev.id) { noteEditing.ta.value = edit.text(val); noteEditing.base = ev.theirs; noteEditing.baseUsed = !!useMine; }
     if (W() && W().adopted) W().adopted(ev.id);
@@ -1887,6 +2035,11 @@
     if (pop) return;                                                  // so does the editor popup
     if (!pickEl.hidden) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancelPick(); } else if (e.target !== pickQ && e.key.length === 1 && !e.ctrlKey && !e.metaKey) pickQ.focus(); return; }
     const t = e.target;
+    if (dayPopShown()) {                                             // the day pop-up is on top: Esc closes it, its keys are its own
+      if (e.key === "Escape" && !(t && t.closest && t.closest(".movepop"))) { e.preventDefault(); e.stopImmediatePropagation(); window.closeDayPop(); dayBtn.focus(); return; }
+      if (t && t.closest && t.closest("#dayPop, .movepop")) return;
+    }
+    if (sendDlg && !sendDlg.hidden) return;                          // "Send … to a day" handles its own keys
     // typing in a text box is left alone; a checkbox or button inside the panel doesn't swallow the panel's keys
     const typing = t && t.closest && t.closest("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable='false'])");
     if (typing) { if (e.key === "Escape" && panel.contains(t)) { t.blur(); e.preventDefault(); } return; }
@@ -1938,17 +2091,109 @@
       // Shift+letter is a command, by the physical key, so Caps Lock doesn't turn it into type-to-jump. Plain letters jump.
       // Some keyboards (remote desktop, keyboard tools, other layouts) send no physical key code, so fall back to the letter itself.
       const letter = /^Key[A-Z]$/.test(e.code || "") ? e.code.slice(3) : k.toUpperCase();
-      const cmd = e.shiftKey && "FUODVEC".includes(letter) && letter.length === 1 ? letter : null;
+      const cmd = e.shiftKey && "FUODVECTS".includes(letter) && letter.length === 1 ? letter : null;
+      if (cmd === "T") { peekDay(); return; }
+      if (cmd === "S") { sendLine(); return; }
       if (cmd === "E") { expandAll(); return; }
       if (cmd === "C") { collapseAll(); return; }
       if (cmd === "V") { setMode({ columns: "manual", manual: "outline", outline: "writer", writer: "columns" }[mode]); return; }   // Auto → Manual → Outline → Writer
       if (cmd === "F") { focusHere(); return; }
       if (cmd === "U") { up(); return; }
-      if (cmd === "O") { if (c) window.open(render.link(c.id), "_blank", "noopener"); return; }
+      if (cmd === "O") { if (standalone()) showMsg("This board keeps its outline on this computer, so there's no WorkFlowy to open."); else if (c) window.open(render.link(c.id), "_blank", "noopener"); return; }
       if (cmd === "D") { pick(); return; }
       if (k !== " ") typeAhead(k);
     }
   }, true);
+
+  /* The day's tasks from Document view (the board's day pop-up, on top of the document) and sending a line to a day.
+     Both use the board's own functions, so what you add or tick is on the board at once. */
+  const DAY_NAME = /^\s*<time\b(?=[^>]*\bstartYear="(\d{4})")(?=[^>]*\bstartMonth="(\d{1,2})")(?=[^>]*\bstartDay="(\d{1,2})")(?![^>]*\bstartHour=)/i;
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const todayK = () => dateKey(new Date());
+  const keyDate = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+  const dayName = (k) => keyDate(k).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  // the line itself, or the line it's in, when it is a day page in the calendar
+  function dayOfLine(n) {
+    for (let x = n, i = 0; x && i < 6; x = store.node(x.parent_id), i++) {
+      const m = DAY_NAME.exec(x.name || "");
+      if (m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+    }
+    return null;
+  }
+  const dayBtn = $("olDayBtn");
+  const dayPopShown = () => { const p = $("dayPop"); return !!(p && !p.hidden); };
+  async function peekDay() {
+    if (typeof window.showDayPop !== "function") { showMsg("Peeking at a day needs the newer board page (index.html)."); return; }
+    if (dayPopShown()) { window.closeDayPop(); dayBtn.setAttribute("aria-expanded", "false"); return; }
+    const k = dayOfLine(current()) || todayK();
+    const r = dayBtn.getBoundingClientRect();
+    if (await window.showDayPop(k, { left: r.right - 300, top: r.bottom + 6 })) dayBtn.setAttribute("aria-expanded", "true");
+  }
+  dayBtn.addEventListener("click", peekDay);
+  new MutationObserver(() => { if (!dayPopShown()) dayBtn.setAttribute("aria-expanded", "false"); })
+    .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  window.addEventListener("weekboard:show-board", () => { if (!panel.hidden) close(); });   // "Show this week on the board"
+
+  // Writes made from the day pop-up or by "Send to a day" go to day pages; unless the open document is the calendar
+  // (or inside it), they can't change it, so the board's "something changed" message is ignored for them.
+  let sentAt = 0;
+  const docHasDays = () => { for (let x = store.node(root), i = 0; x && i < 8; x = store.node(x.parent_id), i++) if (DAY_NAME.test(x.name || "")) return true;
+    const kids = (store.peek(root) || {}).children || []; return kids.some((c) => /^\s*\d{4}\s*$/.test((c.name || "").replace(/<[^>]*>/g, "")) || DAY_NAME.test(c.name || "")); };
+  store.quiet = () => (dayPopShown() || Date.now() - sentAt < 3000) && !docHasDays();
+  let sendDlg = null;
+  function sendLine() {
+    const c = current();
+    if (!c) { showMsg("Select a line first."); return; }
+    if (typeof window.call !== "function") { showMsg("Sending a line needs the board."); return; }
+    const text = (namemd.toMd(c.name || "") || "").trim();
+    if (!text) { showMsg("That line is empty."); return; }
+    if (!sendDlg) {
+      sendDlg = document.createElement("div"); sendDlg.className = "oldlg olsend"; sendDlg.setAttribute("role", "dialog"); sendDlg.setAttribute("aria-modal", "true");
+      sendDlg.innerHTML = '<div class="oldlgbox"><p class="oldlgq"></p><p class="oldlgd">It becomes a task on that day, with a link back to this line. The line itself doesn\'t change.</p>' +
+        '<div class="oldlgb"><button type="button" data-d="0">Today</button><button type="button" data-d="1">Tomorrow</button><button type="button" data-d="mon">Next Monday</button>' +
+        '<span class="olsenddate"><input type="date" aria-label="Another day"><button type="button" class="olsendgo">Add</button></span></div>' +
+        '<div class="oldlgb" style="margin-top:10px"><button type="button" class="oldlgno">Cancel</button></div></div>';
+      panel.append(sendDlg);
+    }
+    sendDlg.querySelector(".oldlgq").textContent = `Send \u201c${plainOf(c.name)}\u201d to a day`;
+    const dateIn = sendDlg.querySelector("input[type=date]");
+    dateIn.value = todayK();
+    sendDlg.hidden = false;
+    sendDlg.querySelector('[data-d="0"]').focus();
+    const end = () => { sendDlg.hidden = true; sendDlg.onclick = null; sendDlg.onkeydown = null; };
+    const go = (k) => { end(); if (k) sendTo(c, text, k); };
+    sendDlg.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") { e.preventDefault(); end(); }
+      else if (e.key === "Enter" && e.target === dateIn) { e.preventDefault(); go(dateIn.value); }
+    };
+    sendDlg.onclick = (e) => {
+      if (e.target === sendDlg || e.target.closest(".oldlgno")) return end();
+      if (e.target.closest(".olsendgo")) return go(dateIn.value);
+      const b = e.target.closest("[data-d]"); if (!b) return;
+      const d = new Date(); d.setHours(0, 0, 0, 0);
+      if (b.dataset.d === "mon") d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7)); else d.setDate(d.getDate() + Number(b.dataset.d));
+      go(dateKey(d));
+    };
+  }
+  const plainOf = (html) => { const t = document.createElement("template"); t.innerHTML = html || ""; const s = t.content.textContent.trim(); return s.length > 60 ? s.slice(0, 59) + "\u2026" : s || "(empty)"; };
+  async function sendTo(c, text, k) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) { showMsg("Choose a day."); return; }
+    showMsg("Adding to " + dayName(k) + "\u2026");
+    sentAt = Date.now();
+    try {
+      // the link back goes in the task's note, so the name stays plain text (safe to edit on the board); the board shows a ↗ for it
+      await window.call("POST", "/nodes", { parent_id: k, name: `- [ ] ${text}`, note: render.link(c.id), position: "bottom" });
+    } catch (e) { showMsg("Couldn't add it: " + e.message); return; }
+    sentAt = Date.now();
+    showMsg("Added to " + dayName(k) + ". Shift+T shows the day.");
+    try {
+      if (typeof window.loadDay === "function") await window.loadDay(k);
+      if (typeof window.render === "function") window.render();
+      if (dayPopShown() && typeof window.renderDayPop === "function") window.renderDayPop(false);
+    } catch (e) { /* the board catches up on its next refresh */ }
+  }
 
   /* Internals the Writer view (writer.js) builds on: the same document, zoom, selected line, Details and editing commands. */
   ol._dv = {

@@ -140,7 +140,7 @@
   function keyOf(it, c) { return [it.kind, it.level, c.name, c.note, c.completedAt ? 1 : 0, c.layoutMode, it.kind === "table" ? ((e) => (e && e.table ? "t" + (e.v || 0) + "." + e.at : "loading"))(store.peek(it.id)) : ""].join("\u0001"); }
   function noteEl(raw) {
     const n = el("div", "wnote"); n.contentEditable = "false";
-    n.textContent = edit.shown(raw);                       // encrypted text shows as 🔒, as everywhere else
+    n.append(render.name(raw, { links: true }));           // WorkFlowy's formatting and colors; encrypted text shows as 🔒
     n.title = "Note — click to edit it (Shift+Enter)";
     return n;
   }

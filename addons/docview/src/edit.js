@@ -15,6 +15,8 @@
       if (typeof visibleText === "function") return visibleText(raw);
       return window.wbOutline.render.plain(raw);
     },
+    // stored text with encrypted parts shown as 🔒, tags kept (for drawing a note with its formatting)
+    maskRaw(raw) { const t = String(raw == null ? "" : raw); return typeof maskTokens === "function" ? maskTokens(t) : t.replace(/wbenc1\.[A-Za-z0-9_-]{20,}/g, "🔒"); },
     shown(raw) {
       const t = edit.text(raw);
       return typeof maskTokens === "function" ? maskTokens(t) : t.replace(/wbenc1\.[A-Za-z0-9_-]{20,}/g, "🔒");

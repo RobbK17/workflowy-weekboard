@@ -17,6 +17,8 @@ What is planned next, and ideas that are designed but parked. The README describ
 | Versions of tracked lines (files next to the board, view and compare) and the change check before editing | Done (1.0) |
 | Settings (on/off, days every version is kept), Inbox and Pages in Document view, lines inside a tracked line | Done (1.1–1.2) |
 | Editor popup: Markdown editor (CodeMirror) with a preview, movable and resizable | Done (1.3) |
+| Name / Note in the popup (names edited as Markdown), WorkFlowy colors and highlights everywhere | Done (1.4) |
+| Formatting bar with text color and highlight; formatted notes (WorkFlowy formatting in notes) | Done (1.5) |
 | Next ideas: one shared version history across computers (synced folder), restore from a version | — |
 | Next: pick from the parked ideas below, or Writer extras (export to Markdown / Word, dragging sections in the heading list, word count) | — |
 
