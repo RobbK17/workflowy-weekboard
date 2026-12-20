@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.6.0) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.0) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -101,6 +101,7 @@ On the right (switch it with **Details**; hidden on narrow screens). Under a **D
 | **Hide completed** | Leave completed lines out. |
 | **Details** | Show or hide the Details pane; the columns get its space at once. |
 | **📅 Day** | Peek at a day's tasks without leaving the document (Shift+T). See [The day's tasks](#the-days-tasks). |
+| **Export ▾** | Export this document, the selected line or the whole outline: Formatted, Markdown, Plain text, OPML, Traverse or Word. See [Export](#export). |
 | Status | When the outline copy was made, or a short message (e.g. *Zoomed out to …*). |
 | **↻** | Get a fresh copy of your outline from WorkFlowy (see below). |
 
@@ -111,6 +112,23 @@ On the right (switch it with **Details**; hidden on narrow screens). Under a **D
 **Shift+S** sends the selected line to a day as a task: choose **Today**, **Tomorrow**, **Next Monday** or another date. The task gets the line's text (with its formatting), and its note holds the link back to the line, which the board shows as a **↗** on the card; the line itself doesn't change. On a standalone board the link opens the line in Document view; on the WorkFlowy board it opens WorkFlowy. In Writer, press Esc first so the keys aren't typed.
 
 These use the board's own page (board 1.6.2 or later, or the standalone 1.7.0); with an older board page, Document view says so.
+
+### Export
+
+The Export window, like WorkFlowy's: a preview, **Download** and **Copy**, and **Include completed lines**. Open it from Document view's **Export ▾** (this document, the selected line, the whole outline), from **Reports > Export…** on the board (the whole outline), or from a line's right-click menu on the board, in the Panes or in Daily notes (that line and what's inside it). The tab you used last is remembered.
+
+| Tab | What you get |
+| --- | --- |
+| **Formatted** | The Markdown shown as a page. Copy puts the formatted page on the clipboard, so it pastes into Word, Outlook or Teams with its bold, colors and indents; Download saves it as a web page. |
+| **Markdown** | As WorkFlowy writes it: the line's name first, then `- ` bullets indented two spaces a level, `- [ ]` / `- [x]` tasks, `#` headings, `> ` notes under their line, `**bold**`, `*italics*`, `~~struck~~`, `` `code` ``, `[links](…)`, `==colored or highlighted text==`, dates as their text. Download saves a `.md` file. |
+| **Plain Text** | The same outline with no marks (`.txt`). |
+| **OPML** | WorkFlowy's own OPML: the line itself on top, names keeping their formatting tags, notes, completed lines marked (`.opml`). |
+| **Traverse** | A Traverse document (`(Traverse).opml`), see below. |
+| **Word** | A Word file (`.docx`): the line's name as the title, H1–H3 as Word headings, bullets by level, ☐ / ☑ for tasks, notes in smaller grey text, bold, italics, strikethrough, code, text colors, highlights and links. The preview is the Formatted page. |
+
+**Traverse.** The file is in the form Traverse (the Mac outliner) keeps its own documents in, so it opens in Traverse as a document of its own: tasks as Traverse tasks (to do / done, with when they were done), H1–H3 as headings, quote and code blocks as quote and code, a color or highlight over a whole line as that line's mark, notes as Traverse's Note, each line's id and when it last changed. Links from one line to another that are both in the file become Traverse node links, and the document opens in the view you exported from. Each export is a new Traverse document, so exporting again doesn't overwrite the first.
+
+On the WorkFlowy board the export uses the outline copy (refreshed at most once a minute); the window says if it was older. A very large outline previews its first 1,500 lines; Download and Copy have them all.
 
 ---
 
@@ -518,6 +536,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.0:
+
+- **Export window** (Export ▾ in the toolbar; also Reports > Export… and a line's right-click menu on the board): Formatted, Markdown, Plain text, OPML (WorkFlowy's form), Traverse (a Traverse document with node links and the view you exported from) and Word (.docx), with a preview, Download and Copy (`src/export.js`, `src/opml.js`; the board's `GET /outline/export`). Needs board 1.6.3 (or the standalone 1.7.0).
 
 1.6.0:
 

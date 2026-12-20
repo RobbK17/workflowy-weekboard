@@ -2040,6 +2040,7 @@
       if (t && t.closest && t.closest("#dayPop, .movepop")) return;
     }
     if (sendDlg && !sendDlg.hidden) return;                          // "Send … to a day" handles its own keys
+    if (!expMenu.hidden) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); expOpen(false); expBtn.focus(); } return; }   // the Export menu
     // typing in a text box is left alone; a checkbox or button inside the panel doesn't swallow the panel's keys
     const typing = t && t.closest && t.closest("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable='false'])");
     if (typing) { if (e.key === "Escape" && panel.contains(t)) { t.blur(); e.preventDefault(); } return; }
@@ -2194,6 +2195,21 @@
       if (dayPopShown() && typeof window.renderDayPop === "function") window.renderDayPop(false);
     } catch (e) { /* the board catches up on its next refresh */ }
   }
+
+  /* Export ▾: this document, the selected line or the whole outline, in the Export window (export.js). */
+  const expBtn = $("olExpBtn"), expMenu = $("olExpMenu");
+  const expOpen = (on) => { expMenu.hidden = !on; expBtn.setAttribute("aria-expanded", on ? "true" : "false"); if (on) expMenu.querySelector("button").focus(); };
+  expBtn.addEventListener("click", () => expOpen(expMenu.hidden));
+  document.addEventListener("mousedown", (e) => { if (!expMenu.hidden && !e.target.closest(".olexp")) expOpen(false); });
+  expMenu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); expOpen(false); expBtn.focus(); } });
+  expMenu.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-exp]"); if (!b) return;
+    expOpen(false);
+    const what = b.dataset.exp, c = current();
+    if (what === "line" && !c) { showMsg("Select a line first."); return; }
+    if (what === "doc" && !root) { showMsg("Choose a document first."); return; }
+    ol.exporter.open({ root: what === "all" ? null : what === "line" ? c.id : root, self: what === "line", view: mode });
+  });
 
   /* Internals the Writer view (writer.js) builds on: the same document, zoom, selected line, Details and editing commands. */
   ol._dv = {

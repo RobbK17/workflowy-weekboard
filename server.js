@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.2";
+const VERSION = "1.6.3";
 
 const http = require("http");
 const fs = require("fs");
@@ -405,6 +405,26 @@ async function serveAllGroups(url, res) {
   }
 }
 
+// A line and everything inside it (or the whole outline), flat, from the outline copy: Document view builds OPML
+// from it (Export). ?root=<id> (none = everything), ?refresh=1 to ask for a fresh copy (WorkFlowy: once a minute).
+async function serveOutlineExport(url, res) {
+  try {
+    const { throttled } = await ensureIndex(url.searchParams.get("refresh") === "1");
+    const root = url.searchParams.get("root") || "";
+    const pick = (n) => ({ id: n.id, parent_id: n.parent_id, priority: n.priority, name: n.name, note: n.note, layoutMode: n.layoutMode, completedAt: n.completedAt, modifiedAt: n.modifiedAt });
+    const out = [];
+    if (root) {
+      const r = idx.byId.get(root);
+      if (!r) return sendJson(res, 404, { error: "That line isn't in the outline copy. Refresh and try again." });
+      const walk = (n) => { out.push(pick(n)); for (const c of idx.kids.get(n.id) || []) walk(c); };
+      walk(r);
+    } else for (const n of idx.byId.values()) out.push(pick(n));
+    sendJson(res, 200, { nodes: out, root: root || null, indexTime: idx.at, throttled });
+  } catch (e) {
+    sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
+  }
+}
+
 // WorkFlowy links end in the last 12 characters of a node's full id. The API wants the full id, so look it up here.
 async function serveResolve(url, res) {
   const p = url.searchParams;
@@ -788,7 +808,7 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/groups/all", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const DATA_PATHS = new Set(["/search", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
@@ -2038,6 +2058,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/resolve-target") return serveResolveTarget(url, res);
   if (req.method === "GET" && url.pathname === "/done") return serveDone(url, res);
   if (req.method === "GET" && url.pathname === "/groups/all") return serveAllGroups(url, res);
+  if (req.method === "GET" && url.pathname === "/outline/export") return serveOutlineExport(url, res);
   if (req.method === "GET" && url.pathname === "/filter") return serveFilter(url, res);
   if (req.method === "GET" && url.pathname === "/encrypted") return serveEncrypted(url, res);
   if (req.method === "GET" && url.pathname === "/reminders") return serveReminders(url, res);

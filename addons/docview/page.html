@@ -263,6 +263,14 @@
   #olPanel .oldlgb { display: flex; justify-content: flex-end; gap: 8px; }
   #olPanel .oldlgb button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
   #olPanel .oldlgb .oldlgyes { background: #c0392b; border-color: #c0392b; color: #fff; }
+  #olPanel .olexp { position: relative; }
+  #olExpBtn { font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--text); cursor: pointer; }
+  #olPanel .olexpmenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; flex-direction: column; min-width: 230px; padding: 6px; background: var(--card); border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  #olPanel .olexpmenu[hidden] { display: none; }
+  #olPanel .olexpmenu button { font: inherit; font-size: 13px; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+  #olPanel .olexpmenu button:hover, #olPanel .olexpmenu button:focus-visible { background: rgba(127,127,127,.14); }
+  #olPanel .olexpmenu .olexphead { font-size: 11px; color: var(--muted); padding: 4px 10px 2px; }
+  #olPanel .olexpmenu label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); padding: 6px 10px 2px; border-top: 1px solid var(--border); margin-top: 4px; }
   #olDayBtn { font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--text); cursor: pointer; }
   #olDayBtn[aria-expanded="true"] { border-color: var(--accent); }
   #olPanel .olsend .oldlgb { flex-wrap: wrap; justify-content: flex-start; }
@@ -419,6 +427,12 @@
     <label class="olchk"><input type="checkbox" id="olHideDone"> Hide completed</label>
     <label class="olchk"><input type="checkbox" id="olShowDetails"> Details</label>
     <button id="olDayBtn" type="button" data-daypop title="Peek at a day's tasks and add to them (Shift+T). Shift+S sends the selected line to a day as a task.">&#128197; Day</button>
+    <span class="olexp"><button id="olExpBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Export: Formatted, Markdown, Plain text, OPML, Traverse or Word">Export &#9662;</button>
+      <span id="olExpMenu" class="olexpmenu" role="menu" hidden>
+        <button type="button" role="menuitem" data-exp="doc">This document…</button>
+        <button type="button" role="menuitem" data-exp="line">The selected line…</button>
+        <button type="button" role="menuitem" data-exp="all">The whole outline…</button>
+      </span></span>
     <span id="olStatus" role="status" aria-live="polite"></span>
     <button id="olRefresh" type="button" title="Get a fresh copy of your outline from WorkFlowy (at most once a minute)" aria-label="Get a fresh copy of your outline from WorkFlowy">&#8635;</button>
   </div>

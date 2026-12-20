@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.3 (2026-12-20)
+
+- **Reports > Today digest:** a day at a glance: a schedule (calendar events and tasks with a time), the other open tasks with their reminder times, groups with open tasks, past due and done, with ‹ › for other days, Open Plan day, Copy as text and Save as HTML.
+- **Export window** (Reports > Export…, a line's right-click menu on cards, in the Panes and in Daily notes, and Document view's Export ▾): Formatted, Markdown and Plain text the way WorkFlowy writes them, OPML in WorkFlowy's form, a Traverse document, and Word (.docx), with a preview, Download and Copy. New server route `GET /outline/export` (it uses the outline copy, refreshed at most once a minute).
+- **Document view 1.7.0** (the Export window; see `addons/docview/README.md`).
+- A hidden item in a pop-up menu stays hidden.
+
 ## 1.6.2 (2026-12-18)
 
 - **Document view 1.6.0** (it was 1.3.0 here). New since 1.3.0: the editor popup edits the name or the note (Name | Note) as Markdown and keeps WorkFlowy's formatting, with a formatting bar for bold, italics, underline, strikethrough, code, links, text colors and highlights; colors and highlights show in every view; and, new in 1.6.0, **📅 Day** / Shift+T peeks at a day's tasks over the document and Shift+S sends the selected line to a day as a task with a link back. See `addons/docview/README.md`.

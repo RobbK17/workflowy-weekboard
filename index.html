@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.2">
+<meta name="version" content="1.6.3">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -83,6 +83,7 @@
          box-shadow: 0 8px 24px rgba(0,0,0,.25); display: flex; flex-direction: column; }
   .pop[hidden] { display: none; }
   .pop label, .setpane label { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  .pop label[hidden] { display: none; }
   .pop label:hover, .setpane label:hover { background: rgba(127,127,127,.14); }
   .pop label span, .setpane label span { flex: 1; min-width: 0; }
   .pop label small, .setpane label small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 1px; }
@@ -718,6 +719,32 @@
   #selDel:not(:disabled) { color: var(--danger); }
   body.selmode .card { cursor: pointer; }
   body.selmode .card .txt { user-select: none; }
+  .dig-box { width: min(760px, 96vw); }
+  .dig-nav { display: flex; gap: 4px; align-items: center; margin-left: auto; margin-right: 8px; }
+  .dig-nav input { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); }
+  .dig-body { padding: 10px 16px 16px; }
+  .dig-body .dg-lead { margin: 4px 0 12px; color: var(--text); }
+  .dig-body h4 { margin: 16px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .dig-body .dg-path { margin: 14px 0 4px; font-size: 12px; color: var(--muted); }
+  .dig-body .dg-row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0 3px 8px; }
+  .dig-body .dg-row .dg-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .dig-body .dg-row .dg-when { flex: none; width: 92px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .dig-body .dg-row .dg-sub { color: var(--muted); font-size: 12px; }
+  .dig-body .dg-note { padding: 0 0 4px 24px; color: var(--muted); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .dig-body .dg-tag { flex: none; font-size: 11px; padding: 0 6px; border-radius: 9px; background: var(--chip, rgba(127,127,127,.15)); color: var(--muted); }
+  .dig-body .dg-tag.added { background: #d7f5e5; color: #11744a; } .dig-body .dg-tag.deleted { background: #fde0e0; color: #b3261e; }
+  .dig-body .dg-tag.completed { background: #e6e9ef; color: #4a5363; } .dig-body .dg-tag.moved { background: #e3ecfd; color: #2858b8; }
+  .dig-body .dg-done .dg-t, .dig-body .dg-del .dg-t { text-decoration: line-through; color: var(--muted); }
+  .dig-body ins { background: #d7f5e5; color: #11744a; text-decoration: none; border-radius: 3px; padding: 0 1px; }
+  .dig-body del { background: #fde0e0; color: #b3261e; border-radius: 3px; padding: 0 1px; }
+  .dig-body .dg-link { color: inherit; text-decoration: none; cursor: pointer; } .dig-body .dg-link:hover { text-decoration: underline; }
+  .dig-body .dg-ev { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--evc, #4285f4); }
+  .dig-body .empty { color: var(--muted); padding: 2px 8px; }
+  .dig-body .dg-stat { padding: 3px 0; font-size: 14.5px; } .dig-body .dg-view { font-size: 12.5px; margin-left: 4px; }
+  .dig-body .dg-bar { display: flex; gap: 10px; align-items: center; padding: 3px 0; }
+  .dig-body .dg-bday { width: 64px; font-size: 12.5px; color: var(--muted); } .dig-body .dg-bnum { width: 40px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .dig-body .dg-btrack { flex: 1; height: 12px; border-radius: 6px; background: rgba(127,127,127,.12); overflow: hidden; } .dig-body .dg-bfill { display: block; height: 100%; background: var(--accent, #3b82f6); border-radius: 6px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dig-body .dg-tag.added, :root:not([data-theme="light"]) .dig-body ins { background: #12402c; color: #8fe0b7; } :root:not([data-theme="light"]) .dig-body .dg-tag.deleted, :root:not([data-theme="light"]) .dig-body del { background: #4a1c1c; color: #f4a6a6; } }
   .card .txt .lnlink { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 5px; font-size: 12px; line-height: 18px; text-decoration: none; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); vertical-align: middle; }
   .card .txt .lnlink:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
   body.selmode .card .del, body.selmode .card .mv, body.selmode .grp .mv { visibility: hidden; }
@@ -1125,6 +1152,10 @@
               <label id="repDone" role="menuitem" tabindex="0"><span>&#10003; Completed tasks<small>What you finished, by the day you completed it</small></span></label>
               <label id="repFlt" role="menuitem" tabindex="0"><span>&#9873; Saved filters<small>Tasks anywhere in your outline by priority, date, estimate or words</small></span></label>
               <label id="repEnc" role="menuitem" tabindex="0"><span>&#128274; Encrypted items<small>Every item with encrypted text, and where it is</small></span></label>
+              <label id="repExport" role="menuitem" tabindex="0"><span>&#8681; Export&hellip;<small>The whole outline as Formatted, Markdown, Plain text, OPML, Traverse or Word</small></span></label>
+              <label id="repToday" role="menuitem" tabindex="0"><span>&#9728;&#65039; Today digest<small>A day at a glance: schedule, tasks, groups, past due</small></span></label>
+              <label id="repWeek" role="menuitem" tabindex="0" hidden><span>&#128202; Your week<small>Lines created, changed, completed and deleted this week; busiest days</small></span></label>
+              <label id="repDaily" role="menuitem" tabindex="0" hidden><span>&#128240; Daily update<small>What changed in your outline on a day</small></span></label>
             </div>
           </span>
         </span>
@@ -1423,6 +1454,18 @@
     </div>
     <div class="sm-results" id="encBody"></div>
     <div class="sm-foot"><span id="encInfo"></span><span><button id="encRefresh" class="mini" title="Download a fresh copy of your outline (allowed once a minute)">Refresh index</button> <button id="encCopy" class="mini">Copy as text</button></span></div>
+  </div>
+</div>
+
+<div class="modal" id="digModal" hidden>
+  <div class="modal-box dig-box" role="dialog" aria-modal="true" aria-labelledby="digTitle">
+    <div class="sm-head">
+      <h3 id="digTitle">Today digest</h3>
+      <span class="dig-nav"><button type="button" id="digPrev" class="mini" title="Day before" aria-label="Day before">&#8249;</button><input type="date" id="digDay" aria-label="Day"><button type="button" id="digNext" class="mini" title="Day after" aria-label="Day after">&#8250;</button></span>
+      <button id="digClose" title="Close (Esc)" aria-label="Close (Esc)">&#10005;</button>
+    </div>
+    <div class="sm-results dig-body" id="digBody"></div>
+    <div class="sm-foot"><span id="digInfo"></span><span><button id="digPlan" class="mini">Open Plan day</button> <button id="digCopy" class="mini">Copy as text</button> <button id="digSave" class="mini" title="Save this report as a web page you can open, print or send">Save as HTML</button></span></div>
   </div>
 </div>
 
@@ -4294,6 +4337,7 @@ function card(n, k, showDate, opts) {
     kbMenu.textContent = "";
     const add = (label, fn, feat) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { kbMenu.hidden = true; fn(); }; if (feat && !wf[feat]) wfOffBtn(b, feat, label); kbMenu.appendChild(b); };
     add(n.completedAt ? "Mark not done" : "Mark done", () => cb.click());
+    if (canExport()) add("Export…", () => openExport(n.id));
     add(parseTag(n.name) || parseTime(plain(n.name)) ? "Change the reminder…" : "Set a reminder…", () => setTimeout(() => openRemPop(el, n, k, nested ? opts.bullet : null, parseTag(n.name) || parseTime(plain(n.name))), 0), "mark");
     add("Repeat…", () => setTimeout(() => openRepeatPop(el, n, k, nested ? opts.bullet : null), 0), "rep");
     if (ISO_DAY.test(k)) add("Time block…", () => setTimeout(() => openTimelinePanel(k), 0), "tb");
@@ -4495,6 +4539,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
     const cb = (ta.closest(".si") || el).querySelector("input[type=checkbox]");
     if (cb && !cb.disabled) add(n.completedAt ? "Mark not done" : "Mark done", () => cb.click());
     add("Edit the note…", () => ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true })), "Shift+Enter");
+    if (canExport()) add("Export…", () => ta._flush().then(() => openExport(n.id)));
     const remNow = () => parseTag(n.name || "") || parseTime(plain(n.name || ""));
     add(remNow() ? "Change the reminder…" : "Set a reminder…", () => setTimeout(() => ta._flush().then(() => openRemPop(el, n, k, bullet, remNow())), 0), "", "mark");
     add("Repeat…", () => setTimeout(() => openRepeatPop(el, n, k, bullet), 0), "", "rep");
@@ -6248,7 +6293,7 @@ function remShow(it) {
   btn("Dismiss", () => {});
   box.appendChild(el);
   if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-    try { const nt = new Notification((it.lead ? `In ${it.leadLabel} · ` : "Reminder · ") + it.time, { body: it.name, tag: remKey(it) }); nt.onclick = () => { window.focus(); nt.close(); }; } catch (e) {}
+    try { const nt = new Notification((it.lead ? `In ${it.leadLabel} · ` : "Reminder · ") + it.time, { body: it.name, tag: remKey(it) }); nt.onclick = () => { if (window.wbDesktop) window.wbDesktop.show(); window.focus(); nt.close(); }; } catch (e) {}      // wbDesktop: the desktop app, whose window may be hidden in the tray
   }
 }
 function remTick() {
@@ -6734,6 +6779,7 @@ function closeDone() { doneModal.hidden = true; modalFocusBack(doneModal); }
 const reportsBtn = document.getElementById("reportsBtn");
 const reportsPop = document.getElementById("reportsPop");
 function setReportsOpen(on) {
+  if (on) for (const id of ["repDaily", "repWeek"]) document.getElementById(id).hidden = document.documentElement.dataset.storage !== "local";   // standalone only: it compares the daily copies kept on this computer
   reportsPop.hidden = !on;
   reportsBtn.setAttribute("aria-expanded", on ? "true" : "false");
   if (!on) return;
@@ -6954,6 +7000,225 @@ function openEnc() { encModal.hidden = false; modalFocusIn(encModal, document.ge
 function closeEnc() { encModal.hidden = true; modalFocusBack(encModal); }
 const repEnc = document.getElementById("repEnc");
 repEnc.onclick = () => { setReportsOpen(false); openEnc(); };
+
+/* ---------- Reports > Today digest and Daily update ----------
+   Today digest: a day at a glance (schedule, open tasks, groups with open tasks, past due, done), from what the board
+   reads anyway. Daily update (standalone only): what changed in the outline on a day, from the server's daily copies
+   (GET /standalone/changes). Both can be copied as text or saved as a web page. */
+const digModal = document.getElementById("digModal"), digBody = document.getElementById("digBody"), digInfo = document.getElementById("digInfo");
+const digDay = document.getElementById("digDay");
+let digMode = "today", digKey = null, digSeq = 0;
+function openDig(mode) {
+  digMode = mode;
+  digKey = mode === "today" ? key(todayDate()) : mode === "week" ? digMonday(key(todayDate())) : addDayKey(key(todayDate()), -1);
+  document.getElementById("digTitle").textContent = mode === "today" ? "Today digest" : mode === "week" ? "Your week" : "Daily update";
+  document.getElementById("digPlan").hidden = mode !== "today";
+  digModal.hidden = false; modalFocusIn(digModal, digDay);
+  digLoad();
+}
+function closeDig() { digModal.hidden = true; digSeq++; modalFocusBack(digModal); }
+document.getElementById("digClose").onclick = closeDig;
+digModal.addEventListener("mousedown", (e) => { if (e.target === digModal) closeDig(); });
+const digMonday = (k) => { const d = keyToDate(k); return addDayKey(k, -((d.getDay() + 6) % 7)); };
+document.getElementById("digPrev").onclick = () => { digKey = addDayKey(digKey, digMode === "week" ? -7 : -1); digLoad(); };
+document.getElementById("digNext").onclick = () => { digKey = addDayKey(digKey, digMode === "week" ? 7 : 1); digLoad(); };
+digDay.onchange = () => { if (ISO_DAY.test(digDay.value)) { digKey = digMode === "week" ? digMonday(digDay.value) : digDay.value; digLoad(); } };
+document.getElementById("repWeek").onclick = () => { setReportsOpen(false); openDig("week"); };
+document.getElementById("repToday").onclick = () => { setReportsOpen(false); openDig("today"); };
+// Export (Document view's export.js): the whole outline from Reports, one line from its right-click menu
+const canExport = () => !!(window.wbOutline && window.wbOutline.exporter);
+function openExport(root) {
+  if (!canExport()) { showToast("Export comes with Document view: turn it on in Settings > Document view."); return; }
+  window.wbOutline.exporter.open(root ? { root, self: true } : {});
+}
+document.getElementById("repExport").onclick = () => { setReportsOpen(false); openExport(null); };
+document.getElementById("repDaily").onclick = () => { setReportsOpen(false); openDig("daily"); };
+document.getElementById("digPlan").onclick = () => { closeDig(); setPlanMode(true, digKey); };
+const digLong = (k) => keyToDate(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+const digEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const digText = (raw) => dropMeta(shownVisible(raw || "")).replace(/\s+/g, " ").trim() || "(empty)";
+const digClock = (mins) => fmtTime(Math.floor(mins / 60) % 24, mins % 60);
+async function digLoad() {
+  const seq = ++digSeq, k = digKey;
+  digDay.value = k;
+  digBody.textContent = ""; digBody.appendChild(digEl("div", "empty", "Loading…")); digInfo.textContent = "";
+  try { if (digMode === "today") await digToday(k, seq); else if (digMode === "week") await digWeek(k, seq); else await digDaily(k, seq); }
+  catch (e) { if (seq === digSeq) { digBody.textContent = ""; digBody.appendChild(digEl("div", "empty", "Couldn't make the report: " + e.message)); } }
+}
+// the board's own readers, for days it hasn't read yet
+async function digRead(keys) {
+  const miss = keys.filter((k) => !(k in cache));
+  for (let i = 0; i < miss.length; i += 8) await Promise.all(miss.slice(i, i + 8).map((k) => loadDay(k).catch(() => { cache[k] = cache[k] || []; })));
+  if (prefs.nested !== "off") {
+    const bs = keys.flatMap((k) => dayBullets[k] || []).filter((b) => !nest[b.id]);
+    for (let i = 0; i < bs.length; i += 8) await Promise.all(bs.slice(i, i + 8).map((b) => reloadBullet(b.id).catch(() => {})));
+  }
+}
+function digRowEl(text, when, opts = {}) {
+  const r = digEl("div", "dg-row" + (opts.done ? " dg-done" : ""));
+  r.appendChild(digEl("span", "dg-when", when || ""));
+  const t = digEl("span", "dg-t"); t.textContent = text;
+  if (opts.sub) { t.append(" "); t.appendChild(digEl("span", "dg-sub", opts.sub)); }
+  r.appendChild(t);
+  return r;
+}
+async function digToday(k, seq) {
+  const past = planPastKeys(k);
+  await digRead([k, ...past]);
+  try { await calEnsure([k]); } catch (e) { /* no calendar */ }
+  if (seq !== digSeq) return;
+  const items = cache[k] || [], open = items.filter((n) => !n.completedAt), done = items.filter((n) => n.completedAt);
+  const groups = (prefs.nested !== "off" ? dayBullets[k] || [] : []).map((b) => ({ b, open: ((nest[b.id] && nest[b.id].todos) || []).filter((t) => !t.completedAt) })).filter((g) => g.open.length);
+  const late = [];
+  for (const pk of past) {
+    for (const n of cache[pk] || []) if (!n.completedAt && !BLK_RE.test(plain(n.name))) late.push({ n, k: pk });
+    if (prefs.nested !== "off") for (const b of dayBullets[pk] || []) for (const t of ((nest[b.id] && nest[b.id].todos) || [])) if (!t.completedAt) late.push({ n: t, k: pk, g: b });
+  }
+  const ev = (CAL.on && CAL.days[k]) || { all: [], timed: [] };
+  digBody.textContent = "";
+  const lead = digEl("p", "dg-lead");
+  lead.append("Here's your "); lead.appendChild(digEl("b", null, digLong(k))); lead.append(": " + [`${open.length} open`, `${done.length} done`, groups.length ? `${groups.length} group${groups.length === 1 ? "" : "s"} with open tasks` : "", late.length ? `${late.length} past due` : ""].filter(Boolean).join(" · ") + ".");
+  digBody.appendChild(lead);
+  // the schedule: events and tasks with a time, by time
+  const sched = [];
+  for (const e of ev.timed) sched.push({ at: e.s, el: () => { const r = digRowEl(e.title || "(busy)", digClock(e.s) + "–" + digClock(e.e), { sub: e.cal || "" }); const dot = digEl("span", "dg-ev"); dot.style.setProperty("--evc", e.color); r.querySelector(".dg-t").prepend(dot); return r; } });
+  for (const n of open) { const tb = timeBlockOf(n); if (tb) { const est = estOf(n); sched.push({ at: tb.mins, el: () => digRowEl(digText(n.name), digClock(tb.mins), { sub: est ? fmtMins(est) : "" }) }); } }
+  sched.sort((a, b) => a.at - b.at);
+  if (ev.all.length || sched.length) {
+    digBody.appendChild(digEl("h4", null, "Schedule"));
+    for (const e of ev.all) { const r = digRowEl(e.title, "All day", { sub: e.cal || "" }); const dot = digEl("span", "dg-ev"); dot.style.setProperty("--evc", e.color); r.querySelector(".dg-t").prepend(dot); digBody.appendChild(r); }
+    for (const x of sched) digBody.appendChild(x.el());
+  }
+  const loose = open.filter((n) => !timeBlockOf(n));
+  digBody.appendChild(digEl("h4", null, "Tasks"));
+  if (!loose.length) digBody.appendChild(digEl("div", "empty", sched.length ? "Nothing else planned." : "Nothing planned."));
+  for (const n of loose) { const tm = parseTime(plain(n.name)), est = estOf(n), pr = prioOf(n); digBody.appendChild(digRowEl(digText(n.name), tm ? "🔔 " + fmtTime(tm.h, tm.mi) : "", { sub: [pr ? "P" + pr : "", est ? fmtMins(est) : ""].filter(Boolean).join(" · ") })); }
+  if (groups.length) {
+    digBody.appendChild(digEl("h4", null, "Groups"));
+    for (const g of groups) { digBody.appendChild(digEl("div", "dg-path", digText(g.b.name) + ` (${g.open.length})`)); for (const t of g.open) digBody.appendChild(digRowEl(digText(t.name), "")); }
+  }
+  if (late.length) {
+    digBody.appendChild(digEl("h4", null, `Past due (${late.length})`));
+    for (const it of late) digBody.appendChild(digRowEl(digText(it.n.name), dayLabel(it.k), { sub: it.g ? "in " + digText(it.g.name) : "" }));
+  }
+  if (done.length) {
+    digBody.appendChild(digEl("h4", null, `Done (${done.length})`));
+    for (const n of done) digBody.appendChild(digRowEl(digText(n.name), "", { done: true }));
+  }
+  digInfo.textContent = CAL.on ? "" : "Calendar events show here when a calendar is set up (Settings > Calendar).";
+}
+// word-by-word differences between two texts, as <del>/<ins>
+function digDiff(a, b) {
+  const A = a.split(/(\s+)/), B = b.split(/(\s+)/), frag = document.createDocumentFragment();
+  if (A.length * B.length > 250000) { frag.appendChild(digEl("del", null, a)); frag.append(" "); frag.appendChild(digEl("ins", null, b)); return frag; }
+  const L = Array.from({ length: A.length + 1 }, () => new Uint32Array(B.length + 1));
+  for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let i = 0, j = 0;
+  const put = (tag, t) => { if (!t) return; const last = frag.lastChild; if (tag && last && last.nodeName.toLowerCase() === tag) last.textContent += t; else if (tag) frag.appendChild(digEl(tag, null, t)); else frag.append(t); };
+  while (i < A.length && j < B.length) { if (A[i] === B[j]) { put(null, A[i]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) put("del", A[i++]); else put("ins", B[j++]); }
+  while (i < A.length) put("del", A[i++]); while (j < B.length) put("ins", B[j++]);
+  return frag;
+}
+const DIG_KIND = { added: "Added", edited: "Changed", completed: "Completed", uncompleted: "Not done", deleted: "Deleted", moved: "Moved here" };
+function digOpenLine(id) {
+  const dv = window.wbOutline && window.wbOutline.autoColumns, sw = document.querySelector(".olswitch");
+  if (!dv || (sw && sw.hidden)) { showToast("Turn on Document view (Settings > Document view) to open lines from here."); return; }
+  closeDig(); dv.open(); dv.choose(id);
+}
+// the changed lines under their paths (Daily update; Your week's "view" with kind = only that kind of change)
+function digGroups(groups, kind) {
+  let any = false;
+  for (const g of groups) {
+    const items = kind ? g.items.filter((it) => it.kinds.includes(kind)) : g.items;
+    if (!items.length) continue;
+    any = true;
+    digBody.appendChild(digEl("div", "dg-path", g.path.length ? g.path.map((p) => p.name).join(" › ") : "Top level"));
+    for (const it of items) {
+      const del = it.kinds.includes("deleted"), row = digEl("div", "dg-row" + (del ? " dg-del" : it.kinds.includes("completed") ? " dg-done" : ""));
+      const t = digEl("span", "dg-t");
+      const name = digText(it.name);
+      if (it.kinds.includes("edited") && it.oldName != null && it.oldName !== it.name) t.appendChild(digDiff(digText(it.oldName), name));
+      else t.textContent = name;
+      if (del && it.inside) { t.append(" "); t.appendChild(digEl("span", "dg-sub", `and ${it.inside} line${it.inside === 1 ? "" : "s"} inside`)); }
+      if (!del) { t.classList.add("dg-link"); t.title = "Open this line in Document view"; t.tabIndex = 0; t.onclick = () => digOpenLine(it.id); t.onkeydown = (e) => { if (e.key === "Enter") digOpenLine(it.id); }; }
+      row.appendChild(t);
+      for (const kd of it.kinds) row.appendChild(digEl("span", "dg-tag " + kd, DIG_KIND[kd] || kd));
+      digBody.appendChild(row);
+      const oldNote = plain(it.oldNote || ""), newNote = plain(it.note || "");
+      if (it.kinds.includes("edited") && it.oldNote != null && oldNote !== newNote) { const nt = digEl("div", "dg-note"); nt.appendChild(digDiff(oldNote, newNote)); digBody.appendChild(nt); }
+      else if (newNote && (it.kinds.includes("added") || del)) digBody.appendChild(digEl("div", "dg-note", newNote.length > 300 ? newNote.slice(0, 299) + "…" : newNote));
+    }
+  }
+  if (!any) digBody.appendChild(digEl("div", "empty", "Nothing changed."));
+}
+async function digWeek(k, seq, kind) {
+  const r = await api("/standalone/week?start=" + k);
+  if (seq !== digSeq) return;
+  digBody.textContent = "";
+  const short = (d) => keyToDate(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  if (r.none) { digBody.appendChild(digEl("div", "empty", r.none)); return; }
+  if (kind) {
+    const back = digEl("button", "mini", "\u2190 The week"); back.type = "button"; back.onclick = () => digWeek(k, ++digSeq);
+    digBody.appendChild(back);
+    digBody.appendChild(digEl("h4", null, `${DIG_WEEK_LABEL[kind]} · ${short(r.start)} – ${short(r.end)}`));
+    digGroups(r.groups || [], kind);
+    return;
+  }
+  const lead = digEl("p", "dg-lead");
+  lead.append(r.weeksUsed ? `You've used Week Board for ${r.weeksUsed} week${r.weeksUsed === 1 ? "" : "s"}. ` : "");
+  lead.appendChild(digEl("b", null, `${short(r.start)} – ${short(r.end)}`));
+  digBody.appendChild(lead);
+  if (r.counts) {
+    for (const kd of ["added", "edited", "completed", "deleted", "moved"]) {
+      const row = digEl("div", "dg-stat"); row.appendChild(digEl("b", null, DIG_WEEK_LABEL[kd] + ": ")); row.append(String(r.counts[kd]));
+      if (r.counts[kd]) { const v = digEl("a", "dg-view", "view"); v.href = "#"; v.onclick = (e) => { e.preventDefault(); digWeek(k, ++digSeq, kd); }; row.append(" "); row.appendChild(v); }
+      digBody.appendChild(row);
+    }
+  } else digBody.appendChild(digEl("div", "empty", r.none || "There's no copy of the outline from before this week, so its changes can't be counted."));
+  const tot = digEl("div", "dg-stat"); tot.appendChild(digEl("b", null, "Total lines: ")); tot.append(r.totalLines.toLocaleString()); digBody.appendChild(tot);
+  digBody.appendChild(digEl("h4", null, "Busiest days"));
+  const max = Math.max(1, ...r.days.map((d) => d.total || 0));
+  for (const d of r.days) {
+    const row = digEl("div", "dg-bar");
+    { const dd = keyToDate(d.day); row.appendChild(digEl("span", "dg-bday", dd.toLocaleDateString(undefined, { weekday: "short" }) + " " + dd.getDate())); }
+    const track = digEl("span", "dg-btrack"), fill = digEl("span", "dg-bfill"); fill.style.width = (d.total ? Math.max(2, (d.total / max) * 100) : 0) + "%"; track.appendChild(fill); row.appendChild(track);
+    row.appendChild(digEl("span", "dg-bnum", d.future ? "" : d.total == null ? "–" : String(d.total)));
+    if (d.total) { row.classList.add("dg-link"); row.title = "Show that day's changes"; row.onclick = () => { digMode = "daily"; document.getElementById("digTitle").textContent = "Daily update"; digKey = d.day; digLoad(); }; }
+    digBody.appendChild(row);
+  }
+  digInfo.textContent = r.approx ? "Some of this week is from backups (no start-of-day copy), so changes near midnight can land on the next day." : r.to && r.to.source === "now" ? "So far this week." : "";
+}
+const DIG_WEEK_LABEL = { added: "Lines created", edited: "Lines changed", completed: "Lines completed", deleted: "Lines deleted", moved: "Lines moved" };
+async function digDaily(k, seq) {
+  const r = await api("/standalone/changes?day=" + k);
+  if (seq !== digSeq) return;
+  digBody.textContent = "";
+  if (r.none) { digBody.appendChild(digEl("div", "empty", r.none)); return; }
+  const c = r.counts, n = (v, one, many) => `${v} ${v === 1 ? one : many}`;
+  const parts = [n(c.added, "addition", "additions"), n(c.edited, "edit", "edits"), n(c.completed, "completion", "completions"), n(c.deleted, "deletion", "deletions")];
+  if (c.moved) parts.push(n(c.moved, "move", "moves")); if (c.uncompleted) parts.push(n(c.uncompleted, "task marked not done", "tasks marked not done"));
+  const lead = digEl("p", "dg-lead"); lead.append("On "); lead.appendChild(digEl("b", null, digLong(k))); lead.append(" there were " + parts.slice(0, -1).join(", ") + ", and " + parts[parts.length - 1] + " in your outline.");
+  digBody.appendChild(lead);
+  digGroups(r.groups);
+  const t = (x) => new Date(x.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  digInfo.textContent = r.approx ? `Compared the backups from ${t(r.from)} and ${r.to.source === "now" ? "now" : t(r.to)} (no start-of-day copy for this day).` : r.to.source === "now" ? "So far today." : "";
+}
+document.getElementById("digCopy").onclick = async (e) => {
+  const btn = e.currentTarget, title = document.getElementById("digTitle").textContent;
+  try { await navigator.clipboard.writeText(title + "\n\n" + digBody.innerText); btn.textContent = "Copied ✓"; } catch (err) { btn.textContent = "Copy failed"; }
+  setTimeout(() => { btn.textContent = "Copy as text"; }, 1600);
+};
+document.getElementById("digSave").onclick = () => {
+  const title = `${document.getElementById("digTitle").textContent} – ${digLong(digKey)}`;
+  const css = "body{font:15px/1.5 Segoe UI,system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1d2330}h1{font-size:20px}h4{margin:18px 0 6px;font-size:13px;color:#667085}.dg-path{margin:14px 0 4px;font-size:12px;color:#667085}.dg-row{display:flex;gap:8px;padding:3px 0 3px 8px}.dg-t{flex:1}.dg-when{width:92px;color:#667085;font-size:12px}.dg-sub{color:#667085;font-size:12px}.dg-note{padding:0 0 4px 24px;color:#667085;font-size:13px;white-space:pre-wrap}.dg-tag{font-size:11px;padding:0 6px;border-radius:9px;background:#eef0f4;color:#4a5363}.dg-tag.added{background:#d7f5e5;color:#11744a}.dg-tag.deleted{background:#fde0e0;color:#b3261e}.dg-done .dg-t,.dg-del .dg-t{text-decoration:line-through;color:#667085}ins{background:#d7f5e5;color:#11744a;text-decoration:none}del{background:#fde0e0;color:#b3261e}.dg-ev{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--evc,#4285f4)}.empty{color:#667085}";
+  const body = digBody.cloneNode(true); body.querySelectorAll("[onclick],[tabindex],[title]").forEach((x) => { x.removeAttribute("tabindex"); x.removeAttribute("title"); });
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeMarkup(title)}</title><style>${css}</style></head><body><h1>${escapeMarkup(title)}</h1>${body.innerHTML}</body></html>`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  a.download = (digMode === "today" ? "today-digest-" : "daily-update-") + digKey + ".html";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
 repEnc.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); repEnc.click(); } });
 document.getElementById("encClose").onclick = closeEnc;
 encModal.addEventListener("click", (e) => { if (e.target === encModal) closeEnc(); });
@@ -8253,6 +8518,7 @@ function kbLineMenu(e, n, ta, sib, ctx) {
       catch (x) { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); const ok = document.execCommand("copy"); t.remove(); kbStat(ok ? "Raw data copied: paste it into the chat" : "Couldn't copy the raw data", ok ? "" : "err", 3000); }
     } catch (x) { kbStat("Couldn't read the line", "err", 3000); }
   });
+  if (canExport()) add("Export…", () => openExport(n.id));
   add("Copy the link", () => { try { navigator.clipboard.writeText(kbLink(n.id)); kbStat("Link copied", "", 2000); } catch (x) { kbStat("Couldn't copy the link", "err", 3000); } });
   add("Delete this line", () => kbDeleteLine(n, ta, sib, ctx), kbK("Alt+Shift+D", "Option+Shift+D"));
   kbMenu.hidden = false;
@@ -8732,8 +8998,9 @@ const addDayKey = (k, n) => key(addDays(keyToDate(k), n));
 // Plan day's Past due covers the same days as the sidebar's Past due for the planned day's week (Past due range, counted
 // back from that week's first day; All = every month in the calendar), and the days from there up to the day before the
 // planned day. It doesn't follow the board's week, so moving the board behind Plan day doesn't change it.
-function planPastKeys() {
-  const anchor = key(startOfWeek(keyToDate(planDay)));
+function planPastKeys(day) {
+  day = day || planDay;
+  const anchor = key(startOfWeek(keyToDate(day)));
   const out = [];
   if (lateRange === "all" && Object.keys(monthInfo).length) {
     const a = keyToDate(anchor);
@@ -8747,7 +9014,7 @@ function planPastKeys() {
     const weeks = lateRange === "all" ? 4 : Number(lateRange);      // All before the calendar's months are known: 4 weeks
     for (let i = weeks * 7; i >= 1; i--) out.push(addDayKey(anchor, -i));
   }
-  for (let k = anchor; k < planDay; k = addDayKey(k, 1)) out.push(k);
+  for (let k = anchor; k < day; k = addDayKey(k, 1)) out.push(k);
   return out;                              // oldest first
 }
 const planAheadKeys = () => [1, 2, 3].map((i) => addDayKey(planDay, i));
@@ -9963,6 +10230,7 @@ document.addEventListener("keydown", (e) => {
   else if (!doneModal.hidden) closeDone();
   else if (!fltModal.hidden) closeFlt();
   else if (!encModal.hidden) closeEnc();
+  else if (!digModal.hidden) closeDig();
 });
 
 /* ---------- The Daily page and its add box are one panel ---------- */
