@@ -2,7 +2,8 @@
 
 ## 1.6.5.2 (2026-12-20)
 
-- **Panes: mirror tags can be clicked.** On a Panes line the tag sat at the right end, where the hover bar (🔔 📅 ✕) covered it, so it couldn't be hovered or clicked (and a click could land on ✕). It now sits before the line's text, and works as on the board: hover for where the other copies are, click for the list.
+- **Mirror icons instead of word tags.** A mirror shows a small **◆** and an original a **◇** (WorkFlowy's sign), right after the text, on the board, in Plan day, in Panes, in search results and on the phone. They take far less room than the "mirror" / "mirrored" tags.
+- **Click or tap the diamond** for where the other copies are: on the desktop the list with each place's day and path (hover gives a short version); on the phone a sheet listing them, and tapping a day goes to it. In Panes the hover buttons (🔔 📅 ✕) now stop before the diamond, so it can always be clicked.
 
 ## 1.6.5.1 (2026-12-20)
 
