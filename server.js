@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.5";
+const VERSION = "1.6.5.1";
 
 const http = require("http");
 const fs = require("fs");
@@ -346,15 +346,37 @@ function mirrorPlaces(n) {
     const onKey = DAY_KEY.test(x.parent_id || "");                   // a line the board added: its parent is still the date
     const parent = onKey ? dayNodeId(x.parent_id) || x.parent_id : x.parent_id;
     const day = onKey ? x.parent_id : (idx.byId.get(x.parent_id) ? dayOfName(idx.byId.get(x.parent_id).name) : "");
-    const path = idx.byId.has(parent) ? pathNames({ parent_id: parent }) : [x.parent_id || "Top level"];        // ends with the parent's name
+    const path = idx.byId.has(parent) ? pathNames({ parent_id: parent }) : [];        // ends with the parent's name; [] = not in the copy
     return { id: x.id, role: x.id === o.id ? "original" : "mirror", self: x.id === n.id, parent_id: parent, day, path };
   });
+}
+// A copy whose parent is newer than the outline copy (a day page made today, say): read the parent and its parents from
+// WorkFlowy (a few lines, once) and add them to the copy, so the place gets its day and path.
+async function fillParents(n) {
+  const o = idx.byId.get(n.mirrorOrigin || n.id);
+  const rows = [o, ...((o && o.mirrorIds) || []).map((id) => idx.byId.get(id)), n].filter(Boolean);
+  for (const r of rows) {
+    if (DAY_KEY.test(r.parent_id || "") && !dayNodeId(r.parent_id)) {      // added by the board under "2026-12-15": find that day's line
+      let real = null; try { real = await calId(r.parent_id); } catch (e) { /* leave it */ }
+      if (real) { removeFromKids(r.parent_id, r); r.parent_id = real; addToKids(idx, real, r); }
+    }
+    let pid = r.parent_id;
+    for (let hop = 0; hop < 6 && pid && !DAY_KEY.test(pid) && !idx.byId.has(pid); hop++) {
+      let got; try { got = await wfGet(`/nodes/${encodeURIComponent(pid)}`); } catch (e) { break; }
+      const nd = got && got.ok && got.json && (got.json.node || got.json);
+      if (!nd || nd.id !== pid) break;
+      const m = makeNode(nd);
+      idx.byId.set(m.id, m); addToKids(idx, m.parent_id, m);
+      pid = m.parent_id;
+    }
+  }
 }
 async function serveMirrors(url, res) {
   try {
     await ensureIndex(false);
     const n = idx.byId.get(url.searchParams.get("id") || "");
     if (!n) return sendJson(res, 404, { error: "That line isn't in the server's copy of your outline yet. Try again in a minute." });
+    await fillParents(n);
     sendJson(res, 200, { places: mirrorPlaces(n), indexTime: idx.at });
   } catch (e) {
     sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });

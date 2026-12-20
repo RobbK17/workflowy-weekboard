@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.5">
+<meta name="version" content="1.6.5.1">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -6070,7 +6070,7 @@ async function mirrorPlaces(id) {
   placesCache.set(id, { at: Date.now(), places });
   return places;
 }
-const placeLabel = (p) => (p.day ? dayLabel(p.day) : (p.path || []).slice(-2).map(shownVisible).join(" › ") || "Top level");
+const placeLabel = (p) => (p.day ? dayLabel(p.day) : (p.path || []).length ? p.path.slice(-2).map(shownVisible).join(" › ") : p.parent_id ? "A new place (shows after the next refresh)" : "Top level");
 let mirrorPopEl = null;
 function closeMirrorPop() { if (mirrorPopEl) { mirrorPopEl.remove(); mirrorPopEl = null; } }
 async function openMirrorPop(anchor, id) {

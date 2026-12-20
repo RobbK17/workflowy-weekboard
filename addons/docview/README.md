@@ -537,6 +537,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 
 ## Changes
 
+1.7.3:
+
+- The Details status line no longer says "Mirrored in N other places"; the **Where it is** heading carries it.
+
 1.7.2:
 
 - **Where it is:** the Details pane of a mirrored line lists the original and every mirror with their paths; a click opens that place (its parent as the document, the line selected), Shift+click opens it in WorkFlowy. Uses the board's `GET /mirrors` (board 1.6.5).

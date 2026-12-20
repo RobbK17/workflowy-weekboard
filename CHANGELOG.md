@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.5.1 (2026-12-20)
+
+- **Mirror places on a new day page:** a copy on a day whose page was made after the server's outline copy showed as a long id. The server now reads that day (and its parents) from WorkFlowy once and adds it to the copy, so the list says "Mon, Dec 21" with its path. A task the board just added on a day is matched to that day's page the same way.
+- **Document view 1.7.3:** the Details status line no longer repeats "Mirrored in 1 other place"; the **Where it is** heading says it ("Where it is · mirrored in 1 other place" or "Where it is · a mirror").
+
 ## 1.6.5 (2026-12-20)
 
 - **Where a mirror is.** Hover a **mirror** or **mirrored** tag on the board (cards, groups, Plan day, Panes) to see where the other copies are ("Original: Tue, Dec 15", "Mirror: Thu, Dec 17"); click it for a list of every place, with its path. A place on a day opens that day's pop-up; anything else opens in the item window.
