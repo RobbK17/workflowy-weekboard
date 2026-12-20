@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.3">
+<meta name="version" content="1.6.4">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -135,6 +135,7 @@
   .gaddbtn { flex: none; height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   .gaddbtn:disabled { background: var(--col); color: var(--muted); cursor: default; }
   .gadd:focus { outline: none; border-style: solid; border-color: var(--accent); background: var(--card); }
+  .mirtag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--border, #ccc); border-radius: 9px; font-size: 11px; color: var(--muted); vertical-align: 1px; }
   .gtag { display: block; font-size: 12px; color: var(--muted); margin-bottom: 1px; overflow-wrap: anywhere; }
   .more { flex: none; width: 36px; height: 36px; margin: -6px -6px -6px 0; border: none; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; border-radius: 8px; }
   .more:active { background: var(--col); }
@@ -2469,6 +2470,7 @@ function cardEl(n, bullet, inZoom) {
     const done = cb.checked; cb.disabled = true;
     try {
       await call("POST", `/nodes/${n.id}/${done ? "complete" : "uncomplete"}`); n.completedAt = done ? Math.floor(Date.now() / 1000) : null; err("");
+      if (isMirror(n) || mirrorCount(n)) reloadDays(Object.keys(cache).filter((k) => ISO_DAY.test(k))).catch(() => {});      // its other copies show the change too
       pushUndo(`${done ? "Completed" : "Reopened"} “${shortText(n)}”`, async () => { await call("POST", `/nodes/${n.id}/${done ? "uncomplete" : "complete"}`); n.completedAt = done ? null : Math.floor(Date.now() / 1000); });
     }
     catch (e) { err(e.message); cb.checked = !done; }
@@ -2481,6 +2483,7 @@ function cardEl(n, bullet, inZoom) {
   if (isOpened(n)) { el.classList.add("dec"); const dm = document.createElement("span"); dm.className = "decmark"; dm.setAttribute("aria-label", "Decrypted"); dm.textContent = "🔓"; t.prepend(dm); }
   const tbk = isTask ? parseTimeBlock(plain(n.name)) : null;
   if (tbk) t.prepend(tbBadge(n, tbk, est));                       // first in the title, so it floats to the right of its first line
+  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); }
   body.appendChild(t);
   const note = plain(n.note || "").trim();
   if (note) { const nn = document.createElement("div"); nn.className = "n"; nn.textContent = showNote(note); body.appendChild(nn); }
@@ -2662,6 +2665,7 @@ function openMenu(n) {
     } else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); }
     if (w && w.day && w.day !== tk) sbtn(s, "↦ Move to today", () => moveTo(n, tk));
     sbtn(s, "→ Move to another day…", () => openMove(n));
+    if (canMirror() && isTask) sbtn(s, "⧉ Mirror to another day…", () => openMove(n, true));
     if (inbox && w && w.day !== inbox.id) sbtn(s, "📥 Move to " + inbox.name, () => moveInto(n, inbox.id, "to " + inbox.name));
     const inInbox = !!(inbox && w && w.day === inbox.id);
     if (w && w.day && (isTask || inInbox)) {                      // tasks anywhere; in the Inbox every kind of item can go under a heading
@@ -2822,7 +2826,8 @@ function openEdit(n) {
     setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 50);
   });
 }
-function openMove(n) {
+function openMove(n, mirror) {
+  if (mirror) return openMirror(n);
   openSheet((s) => {
     head(s, "Move to…", shown(n.name));
     const t0 = today();
@@ -2836,6 +2841,54 @@ function openMove(n) {
     g.onclick = () => { if (di.value) moveTo(n, di.value); };
     row.append(c, g); s.appendChild(row);
   });
+}
+/* ---------- Mirrors (WorkFlowy's live copies): the same task on a second day. Ticking or editing either changes both;
+   removing the mirror leaves the original. Idea and first version: romuloalves (pull request #2). Not on a standalone board. */
+const canMirror = () => document.documentElement.dataset.storage !== "local";
+function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && typeof m.origin_id === "string" && m.origin_id ? m.origin_id : ""; }
+function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
+const isMirror = (n) => !!mirrorOrigin(n);
+function mirrorTagEl(n) {
+  const mine = isMirror(n), cnt = mirrorCount(n);
+  if (!mine && !cnt) return null;
+  const t = document.createElement("span"); t.className = "mirtag"; t.textContent = mine ? "mirror" : "mirrored";
+  t.title = mine ? "A mirror of a task elsewhere: ticking or editing it changes both" : `Mirrored in ${cnt} other place${cnt === 1 ? "" : "s"}`;
+  return t;
+}
+async function dayLineId(k) {                    // WorkFlowy's mirror call needs the day's real line id, not "2026-12-21"
+  if (!ISO_DAY.test(k)) return k;
+  try { const r = await call("GET", `/nodes/${k}`); const nd = r && (r.node || r); if (nd && nd.id && nd.id !== k) return nd.id; } catch (e) { /* not made yet */ }
+  const made = await call("POST", "/nodes", { parent_id: k, name: "·", position: "bottom" });
+  const ph = made && made.item_id; if (!ph) throw new Error("That day couldn't be made in WorkFlowy.");
+  let dayId = "";
+  try { const r = await call("GET", `/nodes/${ph}`); const nd = r && (r.node || r); if (nd && nd.parent_id && nd.parent_id !== k) dayId = nd.parent_id; } finally { await call("DELETE", `/nodes/${ph}`).catch(() => {}); }
+  if (!dayId) throw new Error("Couldn't find that day's line in WorkFlowy.");
+  return dayId;
+}
+function openMirror(n) {
+  openSheet((s) => {
+    head(s, "Mirror to…", shown(n.name));
+    const p = document.createElement("div"); p.className = "sub"; p.textContent = "A live copy on that day. The task stays where it is too."; s.appendChild(p);
+    const t0 = today();
+    for (const [label, d] of [["Today", t0], ["Tomorrow", addDays(t0, 1)], ["Next Monday", addDays(mondayOf(t0), 7)]]) sbtn(s, `${label} · ${d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`, () => mirrorTo(n, key(d)));
+    const di = document.createElement("input"); di.type = "date"; di.value = sel; s.appendChild(di);
+    const row = document.createElement("div"); row.className = "row";
+    const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.onclick = closeSheet;
+    const g = document.createElement("button"); g.type = "button"; g.className = "go"; g.textContent = "Mirror to this date";
+    g.onclick = () => { if (di.value) mirrorTo(n, di.value); };
+    row.append(c, g); s.appendChild(row);
+  });
+}
+async function mirrorTo(n, dest) {
+  closeSheet();
+  const from = whereIs(n.id), origin = mirrorOrigin(n) || n.id;
+  if ((from && from.day === dest) || (cache[dest] || []).some((x) => x.id === origin || mirrorOrigin(x) === origin)) { toast("Already on that day"); return; }
+  try {
+    const r = await call("POST", `/nodes/${n.id}/mirror`, { parent_id: await dayLineId(dest), position: "bottom" });
+    const days = [dest, from && from.day];
+    await reloadDays(days); err("");
+    if (r && r.item_id) pushUndo(`Mirrored “${shortText(n)}” to ${dayText(dest)}`, async () => { await call("DELETE", `/nodes/${r.item_id}/mirror`); await reloadDays(days); });
+  } catch (e) { err(e.message); }
 }
 async function moveTo(n, dest) {
   closeSheet();
@@ -2993,6 +3046,23 @@ function openRepeat(n) {
   });
 }
 function openDelete(n) {
+  if (isMirror(n)) return openSheet((s) => {
+    head(s, "Remove this mirror?", shown(n.name) + " (the original stays where it is)");
+    sbtn(s, "Remove mirror", async () => {
+      closeSheet();
+      const w = whereIs(n.id), origin = mirrorOrigin(n);
+      try {
+        await call("DELETE", `/nodes/${n.id}/mirror`); removeNode(n.id); err(""); draw();
+        await reloadDays(Object.keys(cache));
+        pushUndo("Removed mirror", async () => { await call("POST", `/nodes/${origin}/mirror`, { parent_id: await dayLineId(w ? w.pid : sel), position: "bottom" }); await reloadDays([w && w.day]); });
+      } catch (e) { err(e.message); }
+    }, "danger");
+    sbtn(s, "Cancel", closeSheet, "cancel");
+  });
+  if (mirrorCount(n)) return openSheet((s) => {
+    head(s, "This task is mirrored", `It is also on ${mirrorCount(n)} other day${mirrorCount(n) === 1 ? "" : "s"}. Remove the mirror${mirrorCount(n) === 1 ? "" : "s"} first, then delete it.`);
+    sbtn(s, "OK", closeSheet, "cancel");
+  });
   openSheet((s) => {
     const isTask = typeOf(n) === "todo";
     head(s, isTask ? "Delete this task?" : "Delete this?", shown(n.name) + (isTask ? "" : " (anything indented under it is deleted too)"));

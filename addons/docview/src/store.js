@@ -64,7 +64,7 @@
   function remember(entry) {
     for (const c of entry.children) nodes.set(c.id, c);
     if (entry.id !== TOP) {
-      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.children.length };
+      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.children.length, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
       const had = nodes.get(entry.id);
       if (entry.label && !(had && had.label)) own.label = entry.label;   // keep the label its table gave it ("Header"), so every view reads the same
       if (had) Object.assign(had, own); else nodes.set(entry.id, own);
@@ -106,6 +106,7 @@
       if (index > 0) entry.children.forEach((c, k) => { if (header[k] && txt(header[k])) c.cellLabel = txt(header[k]); });
     }
   }
+  const mirrorOf = (n) => { const m = n && n.data && n.data.mirror; return m && m.origin_id ? { mirrorOf: m.origin_id } : m && Array.isArray(m.mirror_ids) && m.mirror_ids.length ? { mirrors: m.mirror_ids.length } : {}; };
   // One level read straight from WorkFlowy, for a node the server's copy doesn't have yet (just created elsewhere, say).
   async function fromWorkflowy(id) {
     const r = await gate(() => call("GET", "/nodes?parent_id=" + encodeURIComponent(id)));
@@ -113,6 +114,7 @@
     const kids = ((r && r.nodes) || []).slice().sort((a, b) => a.priority - b.priority).map((n) => ({
       id: n.id, name: n.name || "", note: n.note || "", layoutMode: (n.data && n.data.layoutMode) || "bullets",
       completedAt: n.completedAt || null, modifiedAt: n.modifiedAt || null, childCount: null,   // childCount unknown: one level only
+      ...mirrorOf(n),
     }));
     const known = nodes.get(id) || {};
     return { id, name: known.name || "", note: known.note || "", layoutMode: known.layoutMode || "bullets", completedAt: known.completedAt || null,

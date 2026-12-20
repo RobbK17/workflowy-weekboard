@@ -65,7 +65,7 @@
   function remember(entry) {
     for (const c of entry.children) nodes.set(c.id, c);
     if (entry.id !== TOP) {
-      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.children.length };
+      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.children.length, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
       const had = nodes.get(entry.id);
       if (entry.label && !(had && had.label)) own.label = entry.label;   // keep the label its table gave it ("Header"), so every view reads the same
       if (had) Object.assign(had, own); else nodes.set(entry.id, own);
@@ -107,6 +107,7 @@
       if (index > 0) entry.children.forEach((c, k) => { if (header[k] && txt(header[k])) c.cellLabel = txt(header[k]); });
     }
   }
+  const mirrorOf = (n) => { const m = n && n.data && n.data.mirror; return m && m.origin_id ? { mirrorOf: m.origin_id } : m && Array.isArray(m.mirror_ids) && m.mirror_ids.length ? { mirrors: m.mirror_ids.length } : {}; };
   // One level read straight from WorkFlowy, for a node the server's copy doesn't have yet (just created elsewhere, say).
   async function fromWorkflowy(id) {
     const r = await gate(() => call("GET", "/nodes?parent_id=" + encodeURIComponent(id)));
@@ -114,6 +115,7 @@
     const kids = ((r && r.nodes) || []).slice().sort((a, b) => a.priority - b.priority).map((n) => ({
       id: n.id, name: n.name || "", note: n.note || "", layoutMode: (n.data && n.data.layoutMode) || "bullets",
       completedAt: n.completedAt || null, modifiedAt: n.modifiedAt || null, childCount: null,   // childCount unknown: one level only
+      ...mirrorOf(n),
     }));
     const known = nodes.get(id) || {};
     return { id, name: known.name || "", note: known.note || "", layoutMode: known.layoutMode || "bullets", completedAt: known.completedAt || null,
@@ -430,7 +432,7 @@
                                       and nothing else: unknown tags keep only their text, links only http(s)/mailto, and
                                       encrypted text (wbenc1.…) shows as 🔒 through the board's maskTokens().
      wbOutline.render.plain(html)  -> the name as plain text (for titles, type-ahead and breadcrumbs), 🔒 masked
-     wbOutline.render.glyph(node)  -> the marker for a line: • bullet, ☐/☑ todo, H1–H3, ❝ quote, { } code, ▦ table
+     wbOutline.render.glyph(node)  -> the marker for a line: • bullet, ◆ mirrored, ☐/☑ todo, H1–H3, ❝ quote, { } code, ▦ table
      wbOutline.render.link(id)     -> the node's WorkFlowy address
      wbOutline.render.name(html, { links: true })  -> the same, with bare web addresses made into links (for notes)
      wbOutline.render.noteMd(md, box)  -> draws a note given as Markdown (namemd.toMd(note, { note: true })) into box with the
@@ -563,8 +565,14 @@
         case "quote-block": return "❝";
         case "code-block": return "{ }";
         case "table": return "▦";
-        default: return "•";
+        default: return n && (n.mirrorOf || n.mirrors) ? "◆" : "•";     // WorkFlowy draws a mirrored line with a diamond
       }
+    },
+    // "Mirror of a line elsewhere" / "Mirrored in 2 other places", or "" for an ordinary line
+    mirrorText(n) {
+      if (n && n.mirrorOf) return "Mirror of a line elsewhere";
+      const k = n && n.mirrors;
+      return k ? `Mirrored in ${k} other place${k === 1 ? "" : "s"}` : "";
     },
     link(id) { return id && id !== "None" ? "https://workflowy.com/#/" + String(id).replace(/-/g, "").slice(-12) : "https://workflowy.com/"; },
   };
@@ -1367,7 +1375,7 @@
     r.setAttribute("role", "option");
     r.dataset.id = c.id;
     r.dataset.col = i;
-    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = render.glyph(c);
+    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = render.glyph(c); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = document.createElement("span"); t.className = "olt";
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; r.classList.add("oltrow"); if (c.label === "Header") r.classList.add("olthead"); }
     else t.append(render.name(c.name));
@@ -1650,6 +1658,7 @@
     const bits = [];
     if (c.layoutMode === "todo") bits.push(c.completedAt ? "Done" : "To do"); else if (c.completedAt) bits.push("Completed");
     if (c.childCount) bits.push(c.childCount + (c.childCount === 1 ? " item" : " items") + " inside");
+    if (render.mirrorText(c)) bits.push(render.mirrorText(c));
     if (when(c.modifiedAt)) bits.push("Last changed " + when(c.modifiedAt));
     const status = el("div", "olstatus");
     bits.forEach((b, k) => { if (k) status.append(el("span", "oldot", "·")); status.append(el("span", null, b)); });
@@ -2822,7 +2831,7 @@
     const tw = el("span", "oltw", hasKids(c) ? (r.open ? "▾" : "▸") : "");
     const ind = el("span", "olind"); ind.style.width = r.depth * 22 + "px"; ind.setAttribute("aria-hidden", "true");   // indent, drawn with guides
     if (hasKids(c)) { tw.setAttribute("aria-hidden", "true"); row.setAttribute("aria-expanded", String(r.open)); }
-    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true");
+    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true"); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
@@ -2955,7 +2964,7 @@
     const c = store.node(r.id);
     const row = el("div", "olrow mrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     row.dataset.id = c.id; row.id = "olm-" + c.id; row.dataset.depth = r.depth; row.setAttribute("role", "treeitem");
-    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true");
+    const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true"); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
