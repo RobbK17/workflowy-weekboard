@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.5.1">
+<meta name="version" content="1.6.5.2">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -135,7 +135,8 @@
   .gaddbtn { flex: none; height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   .gaddbtn:disabled { background: var(--col); color: var(--muted); cursor: default; }
   .gadd:focus { outline: none; border-style: solid; border-color: var(--accent); background: var(--card); }
-  .mirtag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--border, #ccc); border-radius: 9px; font-size: 11px; color: var(--muted); vertical-align: 1px; }
+  .mirtag { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -3px 0 -3px 2px; vertical-align: -3px; color: var(--muted); border-radius: 6px; }       /* ◆ mirror, ◇ original: tap for where */
+  .mirtag svg { width: 11px; height: 11px; display: block; }
   .gtag { display: block; font-size: 12px; color: var(--muted); margin-bottom: 1px; overflow-wrap: anywhere; }
   .more { flex: none; width: 36px; height: 36px; margin: -6px -6px -6px 0; border: none; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; border-radius: 8px; }
   .more:active { background: var(--col); }
@@ -2856,9 +2857,40 @@ const isMirror = (n) => !!mirrorOrigin(n);
 function mirrorTagEl(n) {
   const mine = isMirror(n), cnt = mirrorCount(n);
   if (!mine && !cnt) return null;
-  const t = document.createElement("span"); t.className = "mirtag"; t.textContent = mine ? "mirror" : "mirrored";
-  t.title = mine ? "A mirror of a task elsewhere: ticking or editing it changes both" : `Mirrored in ${cnt} other place${cnt === 1 ? "" : "s"}`;
+  const t = document.createElement("span"); t.className = "mirtag" + (mine ? "" : " orig");
+  t.innerHTML = mine ? '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8 11.2 6 6 11.2.8 6Z" fill="currentColor"/></svg>'
+    : '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 10.5 6 6 10.5 1.5 6Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  t.setAttribute("aria-label", mine ? "Mirror: tap for where it is" : `Mirrored in ${cnt} other place${cnt === 1 ? "" : "s"}: tap for where`);
+  if (n.id) {                                                  // tap: where the original and the mirrors are
+    t.setAttribute("role", "button"); t.tabIndex = 0;
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); openMirrorPlaces(n); };
+    t.addEventListener("click", go);
+    t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+  }
   return t;
+}
+function openMirrorPlaces(n) {
+  openSheet(async (s) => {
+    head(s, isMirror(n) ? "A mirror" : "Mirrored", shown(n.name));
+    const box = document.createElement("div"); box.className = "sub"; box.textContent = "Looking it up…"; s.appendChild(box);
+    sbtn(s, "Close", closeSheet, "cancel");
+    let ps;
+    try { ps = ((await getJson("/mirrors?id=" + encodeURIComponent(n.id))) || {}).places || []; }
+    catch (e) { box.textContent = "Couldn't look it up: " + e.message; return; }
+    if (!box.isConnected) return;                              // the sheet was closed or replaced meanwhile
+    box.remove();
+    const close = s.lastElementChild;
+    for (const p of ps.slice().sort((a, b) => (b.role === "original") - (a.role === "original"))) {
+      const where = p.day ? dayText(p.day) : (p.path || []).length ? p.path.slice(-2).map(shown).join(" › ") : "A new place (shows after the next refresh)";
+      const b = document.createElement("button"); b.type = "button"; b.className = "sbtn"; b.style.cssText = "text-align:left;white-space:normal";
+      const r1 = document.createElement("div"); r1.textContent = `${p.role === "original" ? "Original" : "Mirror"}${p.self ? " · this one" : ""}: ${where}`;
+      const r2 = document.createElement("div"); r2.className = "sub"; r2.textContent = (p.path || []).map(shown).join(" › ");
+      b.append(r1, r2);
+      if (p.self || !p.day) b.disabled = !p.day || p.self;
+      b.onclick = () => { closeSheet(); view = "day"; weekStart = startOf(keyToDate(p.day)); sel = p.day; draw(); loadWeek(); };
+      s.insertBefore(b, close);
+    }
+  });
 }
 async function dayLineId(k) {                    // WorkFlowy's mirror call needs the day's real line id, not "2026-12-21"
   if (!ISO_DAY.test(k)) return k;

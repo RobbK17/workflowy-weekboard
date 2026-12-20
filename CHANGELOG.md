@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.5.2 (2026-12-20)
+
+- **Mirror icons instead of word tags.** A mirror shows a small **◆** and an original a **◇** (WorkFlowy's sign), right after the text, on the board, in Plan day, in Panes, in search results and on the phone. They take far less room than the "mirror" / "mirrored" tags.
+- **Click or tap the diamond** for where the other copies are: on the desktop the list with each place's day and path (hover gives a short version); on the phone a sheet listing them, and tapping a day goes to it. In Panes the hover buttons (🔔 📅 ✕) now stop before the diamond, so it can always be clicked.
+
 ## 1.6.5.1 (2026-12-20)
 
 - **Mirror places on a new day page:** a copy on a day whose page was made after the server's outline copy showed as a long id. The server now reads that day (and its parents) from WorkFlowy once and adds it to the copy, so the list says "Mon, Dec 21" with its path. A task the board just added on a day is matched to that day's page the same way.
