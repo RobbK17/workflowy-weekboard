@@ -8,7 +8,7 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 ### What's new in 1.6.4
 
-- **Mirrors:** show a task on a second day without moving it (WorkFlowy's live copies). Choose **Mirror** in the Move menu, hold **Alt** while dropping a card on a day, or use **+ Mirror** in Plan day's Bring in; on the phone, **⧉ Mirror to another day…**. Ticking or editing either copy changes both. Mirrors are tagged on the board and the phone, and drawn with a ◆ in Document view. See [Mirrors](#mirrors). If you use the key proxy, deploy its 1.6.4 Worker first.
+- **Mirrors:** show a task on a second day without moving it (WorkFlowy's live copies). Choose **Mirror** in the Move menu, hold **Alt** while dropping a card on a day, use **+ Mirror** or **Mirror all…** in Plan day's Bring in, or the calendar icon on a Panes calendar line; on the phone, **⧉ Mirror to another day…**. Ticking or editing either copy changes both. Mirrors are tagged on the board, in Panes, in search results and on the phone, and drawn with a ◆ in Document view. See [Mirrors](#mirrors). If you use the key proxy, deploy its 1.6.4 Worker first.
 
 ### What's new in 1.6.3
 
@@ -590,8 +590,8 @@ All settings are environment variables, set the same way as the key above.
 
 <a id="mirrors"></a>**Mirrors** (1.6.4)
 - A mirror is WorkFlowy's live copy of a line: the same task in a second place, with the same text, note and done state. Ticking or editing either one changes both, and removing the mirror leaves the original where it was. Use one when a task belongs to a project page or a group and you also want it on a day, or on two days.
-- **Make one:** in the **Move to a date** menu (the calendar icon on a card, a group, or **Move to…** in Selector), switch **Move | Mirror** to Mirror and pick the day. Or hold **Alt** while dropping a card on a day column. In **Plan day**, a Bring in row has **+ Mirror** next to **+ Add**. On the phone, a task's menu has **⧉ Mirror to another day…**. Each has Undo. A task that is already on that day (itself or a mirror of it) is left alone.
-- **How they look:** the copy shows a small **mirror** tag and the original a **mirrored** tag (hover for how many). WorkFlowy shows both with a diamond bullet; Document view does the same, and its Details pane says which one is the mirror.
+- **Make one:** in the **Move to a date** menu (the calendar icon on a card, a group, or **Move to…** in Selector), switch **Move | Mirror** to Mirror and pick the day. Or hold **Alt** while dropping a card on a day column. In **Plan day**, a Bring in row has **+ Mirror** next to **+ Add**, and each list (Past due and your extra sources) has **Mirror all…** next to **Add all…**, with the same preview. A Panes calendar line's calendar icon has the same Move | Mirror switch. On the phone, a task's menu has **⧉ Mirror to another day…**. Each has Undo. A task that is already on that day (itself or a mirror of it) is left alone.
+- **How they look:** the copy shows a small **mirror** tag and the original a **mirrored** tag (hover for how many), on cards, groups, Plan day, Panes lines and cards, and search results. WorkFlowy shows both with a diamond bullet; Document view does the same, and its Details pane says which one is the mirror.
 - **Deleting:** ✕ on a mirror asks "Remove this mirror?" and removes only that copy. An original that still has mirrors can't be deleted (WorkFlowy refuses); remove its mirrors first. Selector's **Delete** removes the selected mirrors, and deletes an original when all of its mirrors are selected too. Plan day's Past due lists a mirrored task once.
 - **Moving** a mirror moves only that copy. A mirror's sub-items are the original's.
 - Mirrors need WorkFlowy (a standalone board has none). With the key proxy, deploy the Worker from this version (it allows `POST` and `DELETE /nodes/:id/mirror`); an older Worker answers "Forbidden".

@@ -303,6 +303,7 @@ function search(params) {
   const hits = found.slice(params.offset, params.offset + params.limit).map(({ n, nameHit }) => ({
     id: n.id, name: stripHtml(n.name), path: pathNames(n),
     todo: n.layoutMode === "todo", done: !!n.completedAt, nameHit,
+    ...(n.mirrorOrigin ? { mirror: true } : n.mirrorIds ? { mirrors: n.mirrorIds.length } : {}),
     snippet: nameHit ? "" : noteSnippet(n, terms),
   }));
   return { terms, total: found.length, hits };

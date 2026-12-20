@@ -5788,6 +5788,7 @@ function resultEl(hit, terms, i) {
   title.className = "st" + (hit.todo && hit.done ? " done" : "");
   if (hit.todo) title.append(hit.done ? "☑ " : "☐ ");
   title.append(...highlight(maskTokens(hit.name) || "(empty)", terms));
+  if (hit.mirror || hit.mirrors) { const mt = mirrorTagEl({ data: { mirror: hit.mirror ? { origin_id: "x" } : { mirror_ids: Array(hit.mirrors).fill("x") } } }); if (mt) title.appendChild(mt); }
   const path = document.createElement("div");
   path.className = "sp"; path.textContent = hit.path.map(maskTokens).join(" › ") || "Top level";
   row.append(title, path);
@@ -6764,12 +6765,16 @@ const rollDate = document.getElementById("rollDate");
 let rollItems = [];
 function updateRollCount() {
   const picked = rollList.querySelectorAll("input[type=checkbox][data-i]:checked").length;
-  document.getElementById("rollInfo").textContent = `${picked} of ${rollItems.length} will move`;
+  document.getElementById("rollInfo").textContent = `${picked} of ${rollItems.length} will ${rollMode}`;
   document.getElementById("rollGo").disabled = !picked || !rollDate.value;
 }
-function openRoll({ title, items, dest }) {
+let rollMode = "move";                                       // "move" or "mirror" (Plan day's Mirror all…)
+function openRoll({ title, items, dest, mode }) {
+  rollMode = mode === "mirror" && canMirror() ? "mirror" : "move";
   items = items.filter((it) => !it.n.completedAt);
-  if (!items.length) { showToast("No open tasks to move", false); return; }
+  if (!items.length) { showToast(`No open tasks to ${rollMode}`, false); return; }
+  document.querySelector('label[for="rollDate"]').textContent = rollMode === "mirror" ? "Mirror onto" : "Move to";
+  document.getElementById("rollGo").textContent = rollMode === "mirror" ? "Mirror" : "Move";
   rollItems = items;
   document.getElementById("rollTitle").textContent = title;
   rollDate.value = dest;
@@ -6784,6 +6789,7 @@ function openRoll({ title, items, dest }) {
     t.className = "rt"; t.textContent = dropMeta(shownName(it.n.name)) || "(empty)"; metaBadges(t, prioOf(it.n), estOf(it.n), it.n.completedAt);
     const d = document.createElement("span");
     d.className = "rd"; d.textContent = it.label || (ISO_DAY.test(it.k) ? dayLabel(it.k) : "");
+    { const mt = mirrorTagEl(it.n); if (mt) t.appendChild(mt); }
     row.append(cb, t, d);
     rollList.appendChild(row);
   });
@@ -6806,9 +6812,9 @@ document.getElementById("rollTomorrow").onclick = () => { rollDate.value = key(a
 document.getElementById("rollGo").onclick = () => {
   const dest = rollDate.value;
   if (!ISO_DAY.test(dest)) return;
-  const items = [...rollList.querySelectorAll("input[data-i]:checked")].map((c) => rollItems[Number(c.dataset.i)]).map((it) => ({ id: it.n.id, from: it.k, name: shortName(it.n) }));
+  const items = [...rollList.querySelectorAll("input[data-i]:checked")].map((c) => rollItems[Number(c.dataset.i)]).map((it) => ({ id: it.n.id, from: it.k, name: shortName(it.n), node: it.n }));
   closeRoll();
-  act(() => moveMany(items, dest));
+  act(() => (rollMode === "mirror" ? mirrorMany(items, dest) : moveMany(items, dest)));
 };
 
 /* ---------- Done window: what you finished, by the day you finished it ---------- */
@@ -7854,6 +7860,7 @@ function kbCardEl(n, col, ctx) {
   if (pr) el.classList.add("prio" + pr);
   const t = document.createElement("span"); t.className = "kct"; t.textContent = dropMeta(shownVisible(n.name)) || "(empty)"; if (kbReadEdit) t.title = "Click to edit here";
   metaBadges(t, pr, estOf(n), n.completedAt);
+  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); }
   el.appendChild(t);
   if (n.note && plain(n.note).trim()) { const i = document.createElement("span"); i.className = "kic"; i.textContent = "≡"; i.title = "Has a note"; el.appendChild(i); }
   if (kbColors[n.id]) el.dataset.color = kbColors[n.id];
@@ -7928,13 +7935,15 @@ function kbCalBar(n, ctx) {
   rb.addEventListener("click", async (e) => { e.stopPropagation(); if (!(await settle(rb))) return; const tag = parseTag(n.name), tm = parseTime(plain(n.name)); openRemPop(rb, n, k, null, tag || tm, async () => { await ctx.reload(); }); });
   mv.addEventListener("click", async (e) => {
     e.stopPropagation(); if (!(await settle(mv))) return;
-    openMovePop(mv, k, async (to) => {
-      if (!ISO_DAY.test(to) || to === k) return;
+    openMovePop(mv, k, async (to, mode) => {
+      if (!ISO_DAY.test(to)) return;
+      if (mode === "mirror") { try { await mirrorMany([{ id: n.id, from: k, name: (shownVisible(n.name) || "task").slice(0, 40), node: n }], to); kbDirty = true; await ctx.reload(); } catch (x) { showError(x.message); } return; }
+      if (to === k) return;
       try {
         await call("POST", `/nodes/${n.id}/move`, { parent_id: to, position: "bottom" }); kbDirty = true; await ctx.reload();
         pushUndo(`Moved “${(shownVisible(n.name) || "task").slice(0, 40)}” to ${dayLabel(to)}`, async () => { await call("POST", `/nodes/${n.id}/move`, { parent_id: k, position: "bottom" }); await ctx.reload(); });
       } catch (x) { showError(x.message); }
-    });
+    }, { mirror: !n.pending });
   });
   dl.addEventListener("click", async (e) => {
     e.stopPropagation();
@@ -8823,6 +8832,7 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
   }
   if (mode === "table" && kbTableOutline.has(n.id) && (n.children || []).length) { const g = document.createElement("button"); g.type = "button"; g.className = "ktgrid"; g.textContent = "Show as grid"; g.title = "Show this table as a grid again"; g.addEventListener("click", () => kbTableShow(n.id, true)); t.appendChild(g); }
   row.appendChild(t);
+  { const mt = n.pending ? null : mirrorTagEl(n); if (mt) row.appendChild(mt); }
   if (ctx.col.kind === "calendar" && mode === "todo" && !kbIsNotesLine(n)) row.appendChild(kbCalBar(n, ctx));        // 🔔 📅 ✕ on hover, hidden while you type in the line (a new line works once it is saved)
   if (n.pending) return row;                                  // a new line that is not in WorkFlowy yet: no buttons until it is saved
   if (out) {
@@ -9212,6 +9222,11 @@ function planPane(title) {
   pane.appendChild(h);
   return pane;
 }
+function mirrorAllBtn(onclick) {
+  const b = document.createElement("button");
+  b.className = "mini"; b.textContent = "Mirror all…"; b.title = `Show them on ${dayLabel(planDay)} too, without moving them`; b.onclick = onclick;
+  return b;
+}
 function planRow(n, k, label) {
   const row = document.createElement("div");
   row.className = "brow";
@@ -9341,8 +9356,10 @@ function renderPlan() {
     if (late.length || lateGroups.length) {
       const all = document.createElement("button");
       all.className = "mini"; all.textContent = "Add all…";
-      all.onclick = () => openRoll({ title: `Bring past-due tasks to ${dayLabel(planDay)}`, items: late.concat(lateGroups.flatMap((g) => g.open.map((n) => ({ n, k: g.b.id, label: `${shownVisible(g.b.name) || "(empty)"} · ${dayLabel(g.k)}` })))), dest: planDay });
+      const lateAll = () => late.concat(lateGroups.flatMap((g) => g.open.map((n) => ({ n, k: g.b.id, label: `${shownVisible(g.b.name) || "(empty)"} · ${dayLabel(g.k)}` }))));
+      all.onclick = () => openRoll({ title: `Bring past-due tasks to ${dayLabel(planDay)}`, items: lateAll(), dest: planDay });
       lh.appendChild(all);
+      if (canMirror()) lh.appendChild(mirrorAllBtn(() => openRoll({ title: `Mirror past-due tasks onto ${dayLabel(planDay)}`, items: lateAll(), dest: planDay, mode: "mirror" })));
     }
     scroll.appendChild(lh);
     if (!late.length && !lateGroups.length && !planLoading) scroll.insertAdjacentHTML("beforeend", '<div class="empty">Nothing past due.</div>');
@@ -9369,6 +9386,7 @@ function renderPlan() {
       all.className = "mini"; all.textContent = "Add all…";
       all.onclick = () => openRoll({ title: `Bring ${src.name} tasks to ${dayLabel(planDay)}`, items: open.map((n) => ({ n, k: src.id })), dest: planDay });
       sh.appendChild(all);
+      if (canMirror()) sh.appendChild(mirrorAllBtn(() => openRoll({ title: `Mirror ${src.name} tasks onto ${dayLabel(planDay)}`, items: open.map((n) => ({ n, k: src.id })), dest: planDay, mode: "mirror" })));
     }
     scroll.appendChild(sh);
     if (st.error) { const er = document.createElement("div"); er.className = "empty"; er.textContent = "Couldn't read it: " + st.error; scroll.appendChild(er); }
