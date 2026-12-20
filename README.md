@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.5**
+**Version 1.6.5.1**
+
+### What's new in 1.6.5.1
+
+- A mirror on a newly made day page shows its day instead of a long id. Document view's Details shows the mirror count once, in **Where it is**.
 
 ### What's new in 1.6.5
 

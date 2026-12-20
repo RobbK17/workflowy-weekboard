@@ -352,7 +352,7 @@
   // parent as the document with the line selected; Shift+click opens it in WorkFlowy.
   function mirrorSection(c) {
     if (!c || !(c.mirrorOf || c.mirrors) || typeof window.api !== "function") return null;
-    const sec = section("Where it is");
+    const sec = section(c.mirrorOf ? "Where it is · a mirror" : `Where it is · mirrored in ${c.mirrors} other place${c.mirrors === 1 ? "" : "s"}`);
     const list = el("div", "olmirs"); list.append(el("p", "olmsg", "Looking it up…")); sec.append(list);
     window.api("/mirrors?id=" + encodeURIComponent(store.realId(c.id))).then((r) => {
       const ps = ((r && r.places) || []).slice().sort((a, b) => (b.role === "original") - (a.role === "original"));
@@ -361,7 +361,7 @@
       for (const p of ps) {
         const row = el("button", "olmir" + (p.self ? " self" : "")); row.type = "button";
         const path = (p.path || []).map((x) => render.plain(x));
-        const where = el("span", "olmirw", path.length ? path[path.length - 1] : "Top level");
+        const where = el("span", "olmirw", path.length ? path[path.length - 1] : p.parent_id ? "A new place (shows after the next refresh)" : "Top level");
         row.append(el("span", "olmirr", (p.role === "original" ? "Original" : "Mirror") + (p.self ? " · this line" : "")), where, el("span", "olmirp", path.slice(0, -1).join(" › ")));
         row.title = p.self ? "This line" : "Open it here (Shift+click: open in WorkFlowy)";
         row.disabled = !!p.self;
@@ -397,7 +397,6 @@
     const bits = [];
     if (c.layoutMode === "todo") bits.push(c.completedAt ? "Done" : "To do"); else if (c.completedAt) bits.push("Completed");
     if (c.childCount) bits.push(c.childCount + (c.childCount === 1 ? " item" : " items") + " inside");
-    if (render.mirrorText(c)) bits.push(render.mirrorText(c));
     if (when(c.modifiedAt)) bits.push("Last changed " + when(c.modifiedAt));
     const status = el("div", "olstatus");
     bits.forEach((b, k) => { if (k) status.append(el("span", "oldot", "·")); status.append(el("span", null, b)); });
