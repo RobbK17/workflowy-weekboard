@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.4.1 (2026-12-20)
+
+- **Phone search: Include completed.** The phone's search only ever found open lines. A new **Include completed** box (off by default, remembered on the phone) searches finished tasks too, and "No open matches" says so when the box is off. Results show the mirror / mirrored tags.
+
 ## 1.6.4 (2026-12-20)
 
 - **Mirrors** (WorkFlowy's live copies; idea and first version by romuloalves, pull request #2). The Move to a date menu (cards, groups, Selector's Move to…) has a **Move | Mirror** switch; **Alt**+drop on a day column mirrors instead of moving; Plan day's Bring in rows have **+ Mirror**, and Past due and each extra source have **Mirror all…** (the Add all… preview, mirroring instead); a Panes calendar line's Move to a date has the same switch; the phone's task menu has **⧉ Mirror to another day…**. All with Undo, and a task already on that day is skipped. Mirrors get a **mirror** tag and originals a **mirrored** tag on the board, in Plan day, in Panes, in search results and on the phone. ✕ on a mirror removes only the mirror; an original with mirrors says to remove them first; Selector's Delete handles both. Ticking or editing one copy refreshes the others on screen. Plan day's Past due lists a mirrored task once.

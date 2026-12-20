@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.4">
+<meta name="version" content="1.6.4.1">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -1408,19 +1408,24 @@ function openSearch(term) {
     inp.style.cssText = "width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:inherit";
     const out = document.createElement("div"); out.style.cssText = "max-height:50vh;overflow:auto;margin-top:8px";
     const done = document.createElement("button"); done.type = "button"; done.className = "sbtn cancel"; done.textContent = "Close"; done.onclick = closeSheet;
-    s.append(inp, out, done);
+    const incl = document.createElement("label"); incl.className = "sub"; incl.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:8px";
+    const inclCb = document.createElement("input"); inclCb.type = "checkbox"; inclCb.checked = store.get("searchDone", "0") === "1";       // off by default, remembered on this phone
+    incl.append(inclCb, "Include completed");
+    inclCb.onchange = () => { store.set("searchDone", inclCb.checked ? "1" : "0"); run(); };
+    s.append(inp, incl, out, done);
     let timer = null;
     const run = async () => {
       const q = inp.value.trim(), my = ++searchSeq; out.textContent = "";
       if (!q) return;
       const m = document.createElement("div"); m.className = "sub"; m.textContent = "Searching…"; out.appendChild(m);
       try {
-        const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: "0", todos: "0", notes: "1" }));
+        const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: inclCb.checked ? "1" : "0", todos: "0", notes: "1" }));
         if (my !== searchSeq) return; out.textContent = "";
-        if (!r.total) { const e = document.createElement("div"); e.className = "sub"; e.textContent = "No matches."; out.appendChild(e); return; }
+        if (!r.total) { const e = document.createElement("div"); e.className = "sub"; e.textContent = inclCb.checked ? "No matches." : "No open matches. Tick Include completed to search finished tasks too."; out.appendChild(e); return; }
         for (const h of r.hits) {
           const row = document.createElement("div"); row.className = "sbtn"; row.style.cssText = "text-align:left;white-space:normal";
           const t = document.createElement("div"); t.textContent = (h.todo ? (h.done ? "☑ " : "☐ ") : "") + (shown(dropRepeat(dropLeads(h.name))) || "(empty)");
+          if (h.mirror || h.mirrors) { const mt = mirrorTagEl({ data: { mirror: h.mirror ? { origin_id: "x" } : { mirror_ids: Array(h.mirrors).fill("x") } } }); if (mt) t.appendChild(mt); }
           const pth = document.createElement("div"); pth.className = "sub"; pth.textContent = (h.path || []).map(shown).join(" › ") || "Top level";
           row.append(t, pth); row.onclick = () => zoomInto({ id: h.id, name: h.name });
           out.appendChild(row);

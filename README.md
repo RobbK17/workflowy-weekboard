@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.4**
+**Version 1.6.4.1**
+
+### What's new in 1.6.4.1
+
+- **Phone search** has an **Include completed** box, so it can find finished tasks.
 
 ### What's new in 1.6.4
 
