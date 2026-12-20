@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.5.1">
+<meta name="version" content="1.6.5.2">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -522,6 +522,7 @@
   .kcol .pl { padding-right: 2px; }
   .kcol .pl input[type=checkbox] { font-size: inherit; margin-top: max(2px, calc(0.7em - 6.5px)); }      /* the box sits level with the first line of text */
   .kcol .pl { position: relative; }
+  .pl > .mirtag { margin: 0 6px 0 0; flex: none; align-self: center; }
   .cbar { position: absolute; top: 1px; right: 0; display: none; background: var(--col, var(--card)); border-radius: 6px; box-shadow: -10px 0 8px -2px var(--col, var(--card)); }
   .cbar button { border: none; background: none; color: var(--muted); width: 24px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
   .cbar .rm, .cbar .mv, .cbar .del { opacity: 1; position: static; box-shadow: none; border: none; width: 24px; height: 22px; background: none; }
@@ -8888,8 +8889,8 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
     });
   }
   if (mode === "table" && kbTableOutline.has(n.id) && (n.children || []).length) { const g = document.createElement("button"); g.type = "button"; g.className = "ktgrid"; g.textContent = "Show as grid"; g.title = "Show this table as a grid again"; g.addEventListener("click", () => kbTableShow(n.id, true)); t.appendChild(g); }
+  { const mt = n.pending ? null : mirrorTagEl(n); if (mt) row.appendChild(mt); }        // before the text: the hover bar (🔔 📅 ✕) covers the right end
   row.appendChild(t);
-  { const mt = n.pending ? null : mirrorTagEl(n); if (mt) row.appendChild(mt); }
   if (ctx.col.kind === "calendar" && mode === "todo" && !kbIsNotesLine(n)) row.appendChild(kbCalBar(n, ctx));        // 🔔 📅 ✕ on hover, hidden while you type in the line (a new line works once it is saved)
   if (n.pending) return row;                                  // a new line that is not in WorkFlowy yet: no buttons until it is saved
   if (out) {

@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.5.1**
+**Version 1.6.5.2**
+
+### What's new in 1.6.5.2
+
+- In Panes, a line's mirror tag sits before its text so the hover buttons no longer cover it; hover or click it as on the board.
 
 ### What's new in 1.6.5.1
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.5.2 (2026-12-20)
+
+- **Panes: mirror tags can be clicked.** On a Panes line the tag sat at the right end, where the hover bar (🔔 📅 ✕) covered it, so it couldn't be hovered or clicked (and a click could land on ✕). It now sits before the line's text, and works as on the board: hover for where the other copies are, click for the list.
+
 ## 1.6.5.1 (2026-12-20)
 
 - **Mirror places on a new day page:** a copy on a day whose page was made after the server's outline copy showed as a long id. The server now reads that day (and its parents) from WorkFlowy once and adds it to the copy, so the list says "Mon, Dec 21" with its path. A task the board just added on a day is matched to that day's page the same way.
