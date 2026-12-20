@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.4.1**
+**Version 1.6.5**
+
+### What's new in 1.6.5
+
+- **Where a mirror is:** hover a mirror tag to see where its other copies are, or click it for the list (a day opens its pop-up). Document view's Details pane lists them too, under **Where it is**.
 
 ### What's new in 1.6.4.1
 
@@ -597,6 +601,7 @@ All settings are environment variables, set the same way as the key above.
 - **Make one:** in the **Move to a date** menu (the calendar icon on a card, a group, or **Move to…** in Selector), switch **Move | Mirror** to Mirror and pick the day. Or hold **Alt** while dropping a card on a day column. In **Plan day**, a Bring in row has **+ Mirror** next to **+ Add**, and each list (Past due and your extra sources) has **Mirror all…** next to **Add all…**, with the same preview. A Panes calendar line's calendar icon has the same Move | Mirror switch. On the phone, a task's menu has **⧉ Mirror to another day…**. Each has Undo. A task that is already on that day (itself or a mirror of it) is left alone.
 - **How they look:** the copy shows a small **mirror** tag and the original a **mirrored** tag (hover for how many), on cards, groups, Plan day, Panes lines and cards, and search results. WorkFlowy shows both with a diamond bullet; Document view does the same, and its Details pane says which one is the mirror.
 - **Deleting:** ✕ on a mirror asks "Remove this mirror?" and removes only that copy. An original that still has mirrors can't be deleted (WorkFlowy refuses); remove its mirrors first. Selector's **Delete** removes the selected mirrors, and deletes an original when all of its mirrors are selected too. Plan day's Past due lists a mirrored task once.
+- **Where the copies are** (1.6.5): hover a tag for a short list ("Original: Tue, Dec 15 · Mirror: Thu, Dec 17"); click it for every place with its path. A place on a day opens that day's pop-up, anything else the item window. In Document view, the Details pane of a mirrored line has **Where it is**, and a click opens that place. The list comes from the server's outline copy, so a mirror made in WorkFlowy itself appears within a minute.
 - **Moving** a mirror moves only that copy. A mirror's sub-items are the original's.
 - Mirrors need WorkFlowy (a standalone board has none). With the key proxy, deploy the Worker from this version (it allows `POST` and `DELETE /nodes/:id/mirror`); an older Worker answers "Forbidden".
 - Idea and first version: [@romuloalves](https://github.com/romuloalves) in pull request #2.

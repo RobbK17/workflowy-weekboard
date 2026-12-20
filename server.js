@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.4.1";
+const VERSION = "1.6.5";
 
 const http = require("http");
 const fs = require("fs");
@@ -324,6 +324,41 @@ function itemTree(n, depth, seen = new Set()) {
 function sendJson(res, status, obj) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(JSON.stringify(obj));
+}
+
+// Where a mirrored line lives: its original and every mirror, each with its path and, when it sits on a calendar day,
+// that day ("2026-12-21"). Used by the board's mirror tags and Document view's Details pane.
+const MON_NUM = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+function dayOfName(name) {                     // WorkFlowy names a calendar day "Dec 21, 2026"
+  const m = stripHtml(name || "").trim().match(/^([A-Z][a-z]{2})[a-z]* (\d{1,2}), (\d{4})$/);
+  return m && MON_NUM[m[1]] ? `${m[3]}-${String(MON_NUM[m[1]]).padStart(2, "0")}-${m[2].padStart(2, "0")}` : "";
+}
+function dayNodeId(k) {                        // the calendar line for a day, when the copy has it
+  for (const n of idx.byId.values()) if (dayOfName(n.name) === k) return n.id;
+  return "";
+}
+function mirrorPlaces(n) {
+  const o = idx.byId.get(n.mirrorOrigin || n.id);
+  if (!o) return [];
+  const ids = [...new Set([o.id, ...(o.mirrorIds || []), n.id])];
+  return ids.map((id) => idx.byId.get(id)).filter(Boolean).map((x) => {
+    const onKey = DAY_KEY.test(x.parent_id || "");                   // a line the board added: its parent is still the date
+    const parent = onKey ? dayNodeId(x.parent_id) || x.parent_id : x.parent_id;
+    const day = onKey ? x.parent_id : (idx.byId.get(x.parent_id) ? dayOfName(idx.byId.get(x.parent_id).name) : "");
+    const path = idx.byId.has(parent) ? pathNames({ parent_id: parent }) : [x.parent_id || "Top level"];        // ends with the parent's name
+    return { id: x.id, role: x.id === o.id ? "original" : "mirror", self: x.id === n.id, parent_id: parent, day, path };
+  });
+}
+async function serveMirrors(url, res) {
+  try {
+    await ensureIndex(false);
+    const n = idx.byId.get(url.searchParams.get("id") || "");
+    if (!n) return sendJson(res, 404, { error: "That line isn't in the server's copy of your outline yet. Try again in a minute." });
+    sendJson(res, 200, { places: mirrorPlaces(n), indexTime: idx.at });
+  } catch (e) {
+    sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
+  }
 }
 
 async function serveSearch(url, res) {
@@ -872,7 +907,7 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const DATA_PATHS = new Set(["/search", "/mirrors", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
@@ -2116,6 +2151,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/update-check") return serveUpdate(res);
   if (req.method === "GET" && url.pathname === "/search") return serveSearch(url, res);
+  if (req.method === "GET" && url.pathname === "/mirrors") return serveMirrors(url, res);
   if (req.method === "GET" && url.pathname === "/item") return serveItem(url, res);
   if (req.method === "GET" && url.pathname === "/resolve") return serveResolve(url, res);
   if (req.method === "GET" && url.pathname === "/targets") return serveTargets(res);

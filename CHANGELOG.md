@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.5 (2026-12-20)
+
+- **Where a mirror is.** Hover a **mirror** or **mirrored** tag on the board (cards, groups, Plan day, Panes) to see where the other copies are ("Original: Tue, Dec 15", "Mirror: Thu, Dec 17"); click it for a list of every place, with its path. A place on a day opens that day's pop-up; anything else opens in the item window.
+- **Document view 1.7.2:** the Details pane of a mirrored line has **Where it is**: the original and every mirror, with their paths. Click one to open it there (its parent as the document, the line selected); Shift+click opens it in WorkFlowy.
+- New server route `GET /mirrors?id=` (from the outline copy: the original and its mirrors, each with its path and its day). A mirror made in WorkFlowy itself shows after the copy's next refresh (at most once a minute).
+
 ## 1.6.4.1 (2026-12-20)
 
 - **Phone search: Include completed.** The phone's search only ever found open lines. A new **Include completed** box (off by default, remembered on the phone) searches finished tasks too, and "No open matches" says so when the box is off. Results show the mirror / mirrored tags.

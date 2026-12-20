@@ -1636,6 +1636,33 @@
     box.append(render.name(safe, { links: true }));
     return box;
   }
+  // A mirrored line: where the original and every mirror are (board 1.6.5's GET /mirrors). A click opens that place's
+  // parent as the document with the line selected; Shift+click opens it in WorkFlowy.
+  function mirrorSection(c) {
+    if (!c || !(c.mirrorOf || c.mirrors) || typeof window.api !== "function") return null;
+    const sec = section("Where it is");
+    const list = el("div", "olmirs"); list.append(el("p", "olmsg", "Looking it up…")); sec.append(list);
+    window.api("/mirrors?id=" + encodeURIComponent(store.realId(c.id))).then((r) => {
+      const ps = ((r && r.places) || []).slice().sort((a, b) => (b.role === "original") - (a.role === "original"));
+      list.replaceChildren();
+      if (ps.length < 2) { list.append(el("p", "olmsg", "The server's copy doesn't show the other places yet. Try again in a minute.")); return; }
+      for (const p of ps) {
+        const row = el("button", "olmir" + (p.self ? " self" : "")); row.type = "button";
+        const path = (p.path || []).map((x) => render.plain(x));
+        const where = el("span", "olmirw", path.length ? path[path.length - 1] : "Top level");
+        row.append(el("span", "olmirr", (p.role === "original" ? "Original" : "Mirror") + (p.self ? " · this line" : "")), where, el("span", "olmirp", path.slice(0, -1).join(" › ")));
+        row.title = p.self ? "This line" : "Open it here (Shift+click: open in WorkFlowy)";
+        row.disabled = !!p.self;
+        row.onclick = async (e) => {
+          if (e.shiftKey && !standalone()) { window.open(render.link(p.id), "_blank", "noopener"); return; }
+          if (!p.parent_id || /^\d{4}-\d{2}-\d{2}$/.test(p.parent_id)) { showMsg("That day isn't in the outline copy yet. Try again in a minute."); return; }
+          await choose(p.parent_id); await goTo(p.id);
+        };
+        list.append(row);
+      }
+    }).catch((e) => { if (list.isConnected) list.replaceChildren(el("p", "olmsg", "Couldn't look it up: " + e.message)); });
+    return sec;
+  }
   function drawDetail() {
     panel.classList.toggle("nodetail", !showDetails);
     if (!showDetails) return;
@@ -1691,7 +1718,9 @@
       acts.append(ex, co);
     }
 
-    detailEl.append(nameBox, status, noteSec);
+    detailEl.append(nameBox, status);
+    const mir = mirrorSection(c); if (mir) detailEl.append(mir);
+    detailEl.append(noteSec);
     const tableId = tableFor(c);
     if (tableId) drawGrid(tableId, c.id);
     const ver = versionsSection(c); if (ver) detailEl.append(ver);
