@@ -1720,7 +1720,7 @@ async function serveTimeblocks(req, res) {
    { on, time: "08:30", weekdays, last: "2026-12-21" } kept in the time-blocking state file (no new file to set up).
    The board pages open the digest at that time, or on load later that day if it hasn't been shown; `last` is the day it
    was last shown, so every browser and the desktop app show it once a day between them. */
-const DIGEST_DEF = { on: false, time: "08:30", weekdays: true, last: null };
+const DIGEST_DEF = { on: false, time: "08:30", weekdays: true, last: null, week: { on: false, time: "08:30", last: null } };   // week: Your week (standalone), on Mondays, last = that Monday
 function digestClean(x) {
   const o = { ...DIGEST_DEF };
   if (x && typeof x === "object") {
@@ -1728,6 +1728,9 @@ function digestClean(x) {
     if (typeof x.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)) o.time = x.time;
     if (typeof x.weekdays === "boolean") o.weekdays = x.weekdays;
     if (typeof x.last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.last)) o.last = x.last;
+    const w = x.week && typeof x.week === "object" ? x.week : {};
+    o.week = { on: typeof w.on === "boolean" ? w.on : false, time: typeof w.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.time) ? w.time : "08:30",
+      last: typeof w.last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.last) ? w.last : null };
   }
   return o;
 }
@@ -1735,8 +1738,11 @@ async function serveDigestAuto(req, res) {
   if (req.method === "POST") {
     let body; try { body = JSON.parse((await readBody(req, 4096)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
     const cur = tbLoad(), d = digestClean(cur.digestAuto);
-    if (body && typeof body.seen === "string") { if (/^\d{4}-\d{2}-\d{2}$/.test(body.seen) && (!d.last || body.seen > d.last)) d.last = body.seen; }
-    else Object.assign(d, digestClean({ ...d, ...body, last: d.last }));
+    const day = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if (body && typeof body.seen === "string") { if (day(body.seen) && (!d.last || body.seen > d.last)) d.last = body.seen; }
+    else if (body && typeof body.seenWeek === "string") { if (day(body.seenWeek) && (!d.week.last || body.seenWeek > d.week.last)) d.week.last = body.seenWeek; }
+    else if (body && body.week && typeof body.week === "object") d.week = digestClean({ week: { ...d.week, ...body.week, last: d.week.last } }).week;
+    else Object.assign(d, digestClean({ ...d, ...body, last: d.last, week: d.week }));
     cur.digestAuto = d;
     try { tbSaveFile(cur); } catch (e) { return sendJson(res, 500, { error: "Couldn't save the digest setting: " + e.message }); }
   }

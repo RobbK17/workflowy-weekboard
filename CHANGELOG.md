@@ -3,6 +3,7 @@
 ## 1.6.6 (2026-12-21)
 
 - **Today digest, automatically.** Reports › Today digest has **⏰ Show this automatically at** a time (off by default) and **Weekdays only**. At that time the digest opens by itself, once a day; if the board wasn't open then, it opens the first time you open the board later that day. Opening or closing it counts as seen, and the day it was last shown is kept on the server (`GET`/`POST /digest-auto`, stored in the time-blocking state file), so all your browsers and the desktop app show it once between them. When the page is hidden (a background tab, or the desktop app in the tray) a notification "Today digest is ready" also appears; clicking it brings the board up with the digest.
+- **Your week, automatically** (standalone): Reports › Your week has **⏰ Show last week's report automatically on Monday at** a time. On Monday at that time it opens last week's report (Mon–Sun); if the board wasn't open then, the first time it is opened later that week. If the Today digest opens at the same moment, Your week follows when you close it. Kept with the digest setting (`week` in `/digest-auto`).
 - **Export window:** with a long outline, the format tabs could shrink to a thin line in older browsers (and the standalone desktop app), leaving only the Formatted preview. The tab row, title and buttons now keep their size (Document view 1.7.4).
 
 ## 1.6.5.3 (2026-12-20)

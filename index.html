@@ -740,6 +740,7 @@
   body.selmode .card .txt { user-select: none; }
   .dig-box { width: min(760px, 96vw); }
   .dig-auto { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px 0; font-size: 12.5px; color: var(--muted); }
+  .dig-auto[hidden] { display: none; }
   .dig-auto label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
   .dig-auto input[type=time] { font: inherit; padding: 2px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); }
   .dig-auto input[type=time]:disabled { opacity: .5; } .dig-automsg { margin-left: auto; }
@@ -1489,6 +1490,7 @@
     </div>
     <div class="sm-results dig-body" id="digBody"></div>
     <div class="dig-auto" id="digAuto" hidden><label><input type="checkbox" id="digAutoOn"> &#9200; Show this automatically at</label> <input type="time" id="digAutoTime" value="08:30" aria-label="Time to show the Today digest"> <label><input type="checkbox" id="digAutoWk" checked> Weekdays only</label><span id="digAutoMsg" class="dig-automsg"></span></div>
+    <div class="dig-auto" id="digWkAuto" hidden><label><input type="checkbox" id="digWkAutoOn"> &#9200; Show last week's report automatically on Monday at</label> <input type="time" id="digWkAutoTime" value="08:30" aria-label="Time to show Your week on Mondays"><span id="digWkAutoMsg" class="dig-automsg"></span></div>
     <div class="sm-foot"><span id="digInfo"></span><span><button id="digPlan" class="mini">Open Plan day</button> <button id="digCopy" class="mini">Copy as text</button> <button id="digSave" class="mini" title="Save this report as a web page you can open, print or send">Save as HTML</button></span></div>
   </div>
 </div>
@@ -7215,15 +7217,17 @@ repEnc.onclick = () => { setReportsOpen(false); openEnc(); };
 const digModal = document.getElementById("digModal"), digBody = document.getElementById("digBody"), digInfo = document.getElementById("digInfo");
 const digDay = document.getElementById("digDay");
 let digMode = "today", digKey = null, digSeq = 0;
-function openDig(mode) {
+function openDig(mode, start) {
   digMode = mode;
-  digKey = mode === "today" ? key(todayDate()) : mode === "week" ? digMonday(key(todayDate())) : addDayKey(key(todayDate()), -1);
+  digKey = start || (mode === "today" ? key(todayDate()) : mode === "week" ? digMonday(key(todayDate())) : addDayKey(key(todayDate()), -1));
   document.getElementById("digTitle").textContent = mode === "today" ? "Today digest" : mode === "week" ? "Your week" : "Daily update";
   document.getElementById("digPlan").hidden = mode !== "today";
   document.getElementById("digAuto").hidden = mode !== "today";
+  document.getElementById("digWkAuto").hidden = mode !== "week";
   digModal.hidden = false; modalFocusIn(digModal, digDay);
   digLoad();
   if (mode === "today") { digAutoPaint(); digAutoSeen(); }
+  if (mode === "week") { digWkPaint(); digWkSeen(); }
 }
 function closeDig() { digModal.hidden = true; digSeq++; modalFocusBack(digModal); }
 document.getElementById("digClose").onclick = closeDig;
@@ -7286,10 +7290,51 @@ async function digAutoSave() {
   else if (body.on && typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission().catch(() => {});
 }
 for (const id of ["digAutoOn", "digAutoTime", "digAutoWk"]) document.getElementById(id).addEventListener("change", digAutoSave);
+
+/* Your week (standalone), shown automatically: on Monday at the set time it opens last week's report (Mon–Sun); if the
+   board wasn't open then, the first time it is opened later that week. digAuto.week = { on, time, last: that Monday }. */
+const wkOn = () => document.documentElement.dataset.storage === "local" && !!(digAuto && digAuto.week && digAuto.week.on);
+function digWkDue() {
+  if (!wkOn()) return false;
+  const now = new Date(), today = key(todayDate()), mon = digMonday(today);
+  if (digAuto.week.last === mon) return false;
+  return today > mon || now.getHours() * 60 + now.getMinutes() >= digAutoMins(digAuto.week.time);
+}
+function digWkSeen() {                                       // last week's report opened this week, after Monday's time
+  if (!wkOn() || digKey !== addDayKey(digMonday(key(todayDate())), -7)) return;
+  if (digWkDue()) { const mon = digMonday(key(todayDate())); digAuto.week.last = mon; digAutoPost({ seenWeek: mon }); }
+}
+async function digWkTick() {
+  if (!digWkDue()) return;
+  try { digAuto = await api("/digest-auto"); } catch (e) { return; }
+  if (!digWkDue()) return;
+  if (!digModal.hidden) return;                              // the Today digest (or another report) is open: try again after it closes
+  const mon = digMonday(key(todayDate())), prev = addDayKey(mon, -7);
+  digAuto.week.last = mon; await digAutoPost({ seenWeek: mon });
+  openDig("week", prev);
+  if (document.visibilityState === "hidden" && typeof Notification !== "undefined" && Notification.permission === "granted") {
+    try { const nt = new Notification("Your week is ready", { body: "Last week at a glance: lines created, changed, completed, busiest days.", tag: "wb-week-" + mon }); nt.onclick = () => { if (window.wbDesktop) window.wbDesktop.show(); window.focus(); nt.close(); }; } catch (e) {}
+  }
+}
+function digWkPaint() {
+  const w = digAuto && digAuto.week, on = !!(w && w.on);
+  document.getElementById("digWkAutoOn").checked = on;
+  document.getElementById("digWkAutoTime").value = (w && w.time) || "08:30";
+  document.getElementById("digWkAutoTime").disabled = !on;
+  document.getElementById("digWkAutoMsg").textContent = digAuto ? (on ? "Once a week; catches up later that week" : "") : "Couldn't read this setting from the server";
+}
+async function digWkSave() {
+  const ok = await digAutoPost({ week: { on: document.getElementById("digWkAutoOn").checked, time: document.getElementById("digWkAutoTime").value || "08:30" } });
+  if (ok) digWkSeen();
+  digWkPaint();
+  if (!ok) document.getElementById("digWkAutoMsg").textContent = "Couldn't save this setting";
+  else if (digAuto.week.on && typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+}
+for (const id of ["digWkAutoOn", "digWkAutoTime"]) document.getElementById(id).addEventListener("change", digWkSave);
 (async () => {
   try { digAuto = await api("/digest-auto"); } catch (e) { digAuto = null; }
-  setTimeout(digAutoTick, 2500);                             // catch up once the board has loaded
-  setInterval(digAutoTick, 30000);
+  setTimeout(async () => { await digAutoTick(); await digWkTick(); }, 2500);   // catch up once the board has loaded
+  setInterval(async () => { await digAutoTick(); await digWkTick(); }, 30000);
 })();
 // Export (Document view's export.js): the whole outline from Reports, one line from its right-click menu
 const canExport = () => !!(window.wbOutline && window.wbOutline.exporter);
