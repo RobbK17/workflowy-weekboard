@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.5.3 (2026-12-20)
+
+- **Right-click a card: Move to a date… and Mirror to a date….** The card menu (live and plain cards) had no way to move or mirror; both open the 📅 pop-up, the second with Mirror already chosen.
+- The places lists also recognise day pages named like "Mon, Dec 21, 2026" or with a `<time>` tag (as the standalone outline names them).
+
 ## 1.6.5.2 (2026-12-20)
 
 - **Mirror icons instead of word tags.** A mirror shows a small **◆** and an original a **◇** (WorkFlowy's sign), right after the text, on the board, in Plan day, in Panes, in search results and on the phone. They take far less room than the "mirror" / "mirrored" tags.
