@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.5.2";
+const VERSION = "1.6.5.3";
 
 const http = require("http");
 const fs = require("fs");
@@ -330,8 +330,10 @@ function sendJson(res, status, obj) {
 // that day ("2026-12-21"). Used by the board's mirror tags and Document view's Details pane.
 const MON_NUM = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
-function dayOfName(name) {                     // WorkFlowy names a calendar day "Dec 21, 2026"
-  const m = stripHtml(name || "").trim().match(/^([A-Z][a-z]{2})[a-z]* (\d{1,2}), (\d{4})$/);
+function dayOfName(name) {                     // WorkFlowy names a calendar day "Dec 21, 2026"; the standalone outline "<time …>Mon, Dec 21, 2026</time>"
+  const t = /<time\b[^>]*\bstartYear="(\d{4})"[^>]*\bstartMonth="(\d{1,2})"[^>]*\bstartDay="(\d{1,2})"/i.exec(String(name || ""));
+  if (t && !/startHour=/i.test(t[0])) return `${t[1]}-${t[2].padStart(2, "0")}-${t[3].padStart(2, "0")}`;
+  const m = stripHtml(name || "").trim().match(/^(?:[A-Z][a-z]{2}[a-z]*,? )?([A-Z][a-z]{2})[a-z]* (\d{1,2}), (\d{4})$/);
   return m && MON_NUM[m[1]] ? `${m[3]}-${String(MON_NUM[m[1]]).padStart(2, "0")}-${m[2].padStart(2, "0")}` : "";
 }
 function dayNodeId(k) {                        // the calendar line for a day, when the copy has it

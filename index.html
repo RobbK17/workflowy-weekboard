@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.5.2">
+<meta name="version" content="1.6.5.3">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -4351,7 +4351,8 @@ function card(n, k, showDate, opts) {
       await moveMany([{ id: n.id, from: nested ? opts.bullet.id : k, name: shortName(n) }], to);
     });
   };
-  mv.addEventListener("click", (e) => { e.stopPropagation(); if (n.pending && !(cta && cta.value.trim())) return; cardSettle(cta).then(() => openMovePop(mv, k, moveTo, { mirror: !n.pending })); });
+  mv._open = (mode) => { if (n.pending && !(cta && cta.value.trim())) return; cardSettle(cta).then(() => openMovePop(mv, k, moveTo, { mirror: !n.pending, mode })); };   // also from the right-click menu
+  mv.addEventListener("click", (e) => { e.stopPropagation(); mv._open(); });
 
   if (nested) el.dataset.lock = el.dataset.lock || "nest";
   else if (pinned) el.dataset.lock = el.dataset.lock || "prio";
@@ -4365,6 +4366,8 @@ function card(n, k, showDate, opts) {
     kbMenu.textContent = "";
     const add = (label, fn, feat) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { kbMenu.hidden = true; fn(); }; if (feat && !wf[feat]) wfOffBtn(b, feat, label); kbMenu.appendChild(b); };
     add(n.completedAt ? "Mark not done" : "Mark done", () => cb.click());
+    add("Move to a date…", () => setTimeout(() => mv._open(), 0));
+    if (canMirror()) add("Mirror to a date…", () => setTimeout(() => mv._open("mirror"), 0));
     if (canExport()) add("Export…", () => openExport(n.id));
     add(parseTag(n.name) || parseTime(plain(n.name)) ? "Change the reminder…" : "Set a reminder…", () => setTimeout(() => openRemPop(el, n, k, nested ? opts.bullet : null, parseTag(n.name) || parseTime(plain(n.name))), 0), "mark");
     add("Repeat…", () => setTimeout(() => openRepeatPop(el, n, k, nested ? opts.bullet : null), 0), "rep");
@@ -4567,6 +4570,11 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
     const cb = (ta.closest(".si") || el).querySelector("input[type=checkbox]");
     if (cb && !cb.disabled) add(n.completedAt ? "Mark not done" : "Mark done", () => cb.click());
     add("Edit the note…", () => ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true })), "Shift+Enter");
+    const mvBtn = el.querySelector(":scope > .mv");             // the card's 📅 button (not on a task inside a group)
+    if (mvBtn && mvBtn._open) {
+      add("Move to a date…", () => setTimeout(() => mvBtn._open(), 0));
+      if (canMirror()) add("Mirror to a date…", () => setTimeout(() => mvBtn._open("mirror"), 0));
+    }
     if (canExport()) add("Export…", () => ta._flush().then(() => openExport(n.id)));
     const remNow = () => parseTag(n.name || "") || parseTime(plain(n.name || ""));
     add(remNow() ? "Change the reminder…" : "Set a reminder…", () => setTimeout(() => ta._flush().then(() => openRemPop(el, n, k, bullet, remNow())), 0), "", "mark");
@@ -4819,7 +4827,7 @@ function openMovePop(anchor, from, onPick, opts = {}) {
   const pop = document.createElement("div");
   pop.className = "movepop"; pop._anchor = anchor; pop._t = Date.now();
   pop.addEventListener("click", (e) => e.stopPropagation());
-  let mode = "move";
+  let mode = opts.mode === "mirror" && opts.mirror && canMirror() ? "mirror" : "move";      // opts.mode: start on Mirror (the right-click menu)
   const pick0 = onPick;
   onPick = (to) => pick0(to, mode);
   let modeRow = null, goBtn = null, hint = null;
