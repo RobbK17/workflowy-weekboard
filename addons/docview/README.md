@@ -537,6 +537,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 
 ## Changes
 
+1.7.5:
+
+- **Keyboard shortcuts list:** the strip of key hints at the bottom is replaced by a small **⌨ Keyboard shortcuts ?** button. It, **?** (when not typing) or **Ctrl+/** (Cmd+/ on a Mac, also while typing) opens every shortcut for the view you are in as a list; Esc closes it. **Also show them at the bottom of Document view** in the list brings the strip back (kept per browser).
+
 1.7.4:
 
 - Export window: the format tabs (Formatted, Markdown, …) could shrink to a thin line under a long preview in the desktop app; the tab row, title and buttons now keep their size.

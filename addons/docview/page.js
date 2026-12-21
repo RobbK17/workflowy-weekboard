@@ -3350,8 +3350,10 @@
     if (document.querySelector(".modal:not([hidden])")) return;      // the board's search or settings is on top
     if (dlg && !dlg.hidden) return;                                  // "Delete …?" handles its own keys
     if (verDlg && !verDlg.hidden) return;                            // so does the list of changes
+    if (!keysDlg.hidden) return;                                     // so does the Keyboard shortcuts list
     if (pop) return;                                                  // so does the editor popup
     if (!pickEl.hidden) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cancelPick(); } else if (e.target !== pickQ && e.key.length === 1 && !e.ctrlKey && !e.metaKey) pickQ.focus(); return; }
+    if (keysKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); keysOpen(); return; }   // ? or Ctrl+/: the Keyboard shortcuts list (before type-to-jump takes "?")
     const t = e.target;
     if (dayPopShown()) {                                             // the day pop-up is on top: Esc closes it, its keys are its own
       if (e.key === "Escape" && !(t && t.closest && t.closest(".movepop"))) { e.preventDefault(); e.stopImmediatePropagation(); window.closeDayPop(); dayBtn.focus(); return; }
@@ -3513,6 +3515,55 @@
       if (dayPopShown() && typeof window.renderDayPop === "function") window.renderDayPop(false);
     } catch (e) { /* the board catches up on its next refresh */ }
   }
+
+  /* Keyboard shortcuts: the strip of hints at the bottom is hidden behind ⌨ Keyboard shortcuts (or ? / Ctrl+/), which opens
+     them as a list for the view you're in. "Show them at the bottom" brings the strip back (kept per browser). */
+  const keysDlg = document.createElement("div");
+  keysDlg.className = "olkeysdlg"; keysDlg.hidden = true;
+  keysDlg.innerHTML = `<div class="olkd-box" role="dialog" aria-modal="true" aria-labelledby="olKdTitle"><div class="olkd-head"><h3 id="olKdTitle">Keyboard shortcuts</h3><span class="olkd-view"></span><button type="button" class="olkd-x" title="Close (Esc)" aria-label="Close (Esc)">&#10005;</button></div><div class="olkd-list"></div><div class="olkd-foot"><label><input type="checkbox" class="olkd-strip"> Also show them at the bottom of Document view</label><span style="margin-left:auto">Press <kbd>?</kbd> or <kbd>Ctrl</kbd>+<kbd>/</kbd> to open this</span></div></div>`;
+  document.body.appendChild(keysDlg);
+  const VIEW_NAMES = { cols: "Columns", outline: "Outline", manual: "Manual columns", writer: "Writer" };
+  let keysBack = null;
+  const keysOpen = () => {
+    const which = panel.classList.contains("writer") ? "wri" : panel.classList.contains("outline") ? "out" : panel.classList.contains("manual") ? "man" : "cols";
+    const src = panel.querySelector(".olkeys-" + which);
+    const list = keysDlg.querySelector(".olkd-list"); list.replaceChildren();
+    for (const part of (src ? src.innerHTML : "").split(/\s+·\s+/)) {              // "<kbd>F2</kbd> edit" -> keys | what it does
+      const tmp = document.createElement("div"); tmp.innerHTML = part;
+      const k = document.createElement("span"); k.className = "olkd-k";
+      const d = document.createElement("span");
+      const nodes = [...tmp.childNodes]; let last = -1;
+      nodes.forEach((n, i) => { if (n.nodeName === "KBD") last = i; });
+      if (last < 0) d.append(...nodes);
+      else {
+        nodes.slice(0, last + 1).forEach((n) => k.appendChild(n));
+        const rest = nodes.slice(last + 1); d.append(...rest);
+        if (d.firstChild && d.firstChild.nodeType === 3) d.firstChild.textContent = d.firstChild.textContent.replace(/^\s+/, "");
+      }
+      if (!k.textContent.trim() && !d.textContent.trim()) continue;
+      list.append(k, d);
+    }
+    keysDlg.querySelector(".olkd-view").textContent = (VIEW_NAMES[{ wri: "writer", out: "outline", man: "manual", cols: "cols" }[which]] || "") + " view";
+    keysDlg.querySelector(".olkd-strip").checked = panel.classList.contains("keystrip");
+    keysBack = document.activeElement;
+    keysDlg.hidden = false; keysDlg.querySelector(".olkd-x").focus();
+  };
+  const keysClose = () => { if (keysDlg.hidden) return; keysDlg.hidden = true; if (keysBack && keysBack.isConnected) keysBack.focus(); keysBack = null; };
+  panel.classList.toggle("keystrip", !!lsGet("keystrip", false));
+  $("olKeysBtn").addEventListener("click", keysOpen);
+  keysDlg.querySelector(".olkd-x").addEventListener("click", keysClose);
+  keysDlg.addEventListener("mousedown", (e) => { if (e.target === keysDlg) keysClose(); });
+  keysDlg.querySelector(".olkd-strip").addEventListener("change", (e) => { panel.classList.toggle("keystrip", e.target.checked); lsSet("keystrip", e.target.checked); });
+  function keysKey(e) {                                       // ? (not while typing) or Ctrl+/ (anywhere, Writer included)
+    if (panel.hidden || panel.classList.contains("picking")) return false;
+    if (e.key === "/" && (e.ctrlKey || e.metaKey) && !e.altKey) return true;
+    const t = e.target, typing = t && (t.isContentEditable || (t.closest && t.closest("input, textarea, select")));
+    return e.key === "?" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey;
+  }
+  window.addEventListener("keydown", (e) => {                  // while the list is open it takes Esc; the main handler below opens it
+    if (!keysDlg.hidden) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); keysClose(); } else if (e.key !== "Tab") e.stopImmediatePropagation(); return; }
+    if (keysKey(e) && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); keysOpen(); }   // Ctrl+/ also when a text box has focus
+  }, true);
 
   /* Export ▾: this document, the selected line or the whole outline, in the Export window (export.js). */
   const expBtn = $("olExpBtn"), expMenu = $("olExpMenu");
