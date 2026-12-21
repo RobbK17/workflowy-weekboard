@@ -2834,6 +2834,18 @@ function openTbTpl(startWd) {
   draw();
 }
 let blkBusy = false;
+// Right-click a timed task: make it tick itself after its time (adds the hidden !blk tag), or stop that
+function blkMenuItem(add, n, parent) {
+  if (!wf.tb || n.completedAt || n.pending || !timeBlockOf(n)) return;
+  const on = BLK_RE.test(plain(n.name));
+  add(on ? "Don't tick it by itself" : "Tick it by itself after its time", () => act(async () => {
+    const name = withMarker(n.name, BLK_RE, on ? "" : "!blk");
+    await call("POST", `/nodes/${n.id}`, { name }); n.name = name;
+    await reloadParents([parent]);
+    showToast(on ? "It stays open until you tick it" : "It ticks itself once its time has passed (like a template block)");
+    autoCompleteBlocks();
+  }));
+}
 async function autoCompleteBlocks() {
   if (!wf.tb) return;                      // template blocks whose time has passed are ticked, once; their !blk marker is removed so un-ticking one keeps it open
   if (blkBusy) return; blkBusy = true;
@@ -3080,9 +3092,9 @@ function openTbEdit(n, creating) {
       if (isPlan) {
         if (nm === n.tname && hm === tbHM(tbStartMins(n)) && d2 === n.mins) { closeTbEdit(); return; }
         if (chk.checked) { tbTplDrop(d, n.key); d.tplAdds.push({ name: nm, start: hm, mins: d2 }); }
-        else { const i = d.tplAdds.findIndex((a) => tbKey(a.start, a.name) === n.key); if (i >= 0) d.tplAdds.splice(i, 1); else d.skips.add(n.key); d.adds.push({ tmp: "n" + Date.now().toString(36), name: marked, note: "" }); }
+        else { const i = d.tplAdds.findIndex((a) => tbKey(a.start, a.name) === n.key); if (i >= 0) d.tplAdds.splice(i, 1); else d.skips.add(n.key); d.adds.push({ tmp: "n" + Date.now().toString(36), name: marked + " !blk", note: "" }); }   // still a template block: it ticks itself after its time
       } else if (chk.checked && tbAuto()) d.tplAdds.push({ name: nm, start: hm, mins: d2 });
-      else d.adds.push({ tmp: "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: marked, note: note.value.trim() });
+      else d.adds.push({ tmp: "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: marked + " !blk", note: note.value.trim() });     // a block made here ticks itself after its time too
       closeTbEdit(); renderTimelinePanel(); return;
     }
     const fields = {};
@@ -4373,6 +4385,7 @@ function card(n, k, showDate, opts) {
     kbMenu.textContent = "";
     const add = (label, fn, feat) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { kbMenu.hidden = true; fn(); }; if (feat && !wf[feat]) wfOffBtn(b, feat, label); kbMenu.appendChild(b); };
     add(n.completedAt ? "Mark not done" : "Mark done", () => cb.click());
+    blkMenuItem(add, n, k);
     add("Move to a date…", () => setTimeout(() => mv._open(), 0));
     if (canMirror()) add("Mirror to a date…", () => setTimeout(() => mv._open("mirror"), 0));
     if (canExport()) add("Export…", () => openExport(n.id));
@@ -4576,6 +4589,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
     const add = (label, fn, hint, feat) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { kbMenu.hidden = true; fn(); }; if (feat && !wf[feat]) wfOffBtn(b, feat, label); kbMenu.appendChild(b); };
     const cb = (ta.closest(".si") || el).querySelector("input[type=checkbox]");
     if (cb && !cb.disabled) add(n.completedAt ? "Mark not done" : "Mark done", () => cb.click());
+    blkMenuItem(add, n, bullet ? bullet.id : k);
     add("Edit the note…", () => ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true })), "Shift+Enter");
     const mvBtn = el.querySelector(":scope > .mv");             // the card's 📅 button (not on a task inside a group)
     if (mvBtn && mvBtn._open) {

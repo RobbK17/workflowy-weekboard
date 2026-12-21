@@ -11,6 +11,7 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 - **Today digest, automatically:** in Reports › Today digest, tick **⏰ Show this automatically at** and pick a time (and **Weekdays only** if you like). It opens once a day at that time, or the first time you open the board later that day; in a background tab or the desktop app's tray you also get a notification.
 - **Your week, automatically** (standalone): tick **⏰ Show last week's report automatically on Monday at** in Reports › Your week. It opens last week's report on Monday at that time, or the first time you open the board later that week.
 - **Document view:** the key hints at the bottom are now behind **⌨ Keyboard shortcuts** (or press **?** / **Ctrl+/**), which lists every shortcut for the view you're in.
+- **Time blocks tick themselves more reliably:** blocks changed for one day or made with **+ New block** in the ⏱ day panel now tick themselves after their time too, and right-clicking any task with a time offers **Tick it by itself after its time**.
 - Export window: the format tabs no longer shrink away under a long preview.
 
 ### What's new in 1.6.5.3
