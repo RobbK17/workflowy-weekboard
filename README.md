@@ -4,10 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.5.4**
+**Version 1.6.6**
 
-### What's new in 1.6.5.4
+### What's new in 1.6.6
 
+- **Today digest, automatically:** in Reports › Today digest, tick **⏰ Show this automatically at** and pick a time (and **Weekdays only** if you like). It opens once a day at that time, or the first time you open the board later that day; in a background tab or the desktop app's tray you also get a notification.
 - Export window: the format tabs no longer shrink away under a long preview.
 
 ### What's new in 1.6.5.3
@@ -36,7 +37,7 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 ### What's new in 1.6.3
 
-- **Reports > Today digest:** a day at a glance, with Copy and Save as HTML.
+- **Reports > Today digest:** a day at a glance, with Copy and Save as HTML. It can open by itself at a set time each day (⏰ in the digest, 1.6.6).
 - **Export:** Formatted, Markdown, Plain text, OPML, Traverse or Word, from Reports, a line's right-click menu, or Document view.
 
 ### What's new in 1.6.2

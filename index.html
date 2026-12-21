@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.5.4">
+<meta name="version" content="1.6.6">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -739,6 +739,10 @@
   body.selmode .card { cursor: pointer; }
   body.selmode .card .txt { user-select: none; }
   .dig-box { width: min(760px, 96vw); }
+  .dig-auto { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px 0; font-size: 12.5px; color: var(--muted); }
+  .dig-auto label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .dig-auto input[type=time] { font: inherit; padding: 2px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); }
+  .dig-auto input[type=time]:disabled { opacity: .5; } .dig-automsg { margin-left: auto; }
   .dig-nav { display: flex; gap: 4px; align-items: center; margin-left: auto; margin-right: 8px; }
   .dig-nav input { font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); }
   .dig-body { padding: 10px 16px 16px; }
@@ -1484,6 +1488,7 @@
       <button id="digClose" title="Close (Esc)" aria-label="Close (Esc)">&#10005;</button>
     </div>
     <div class="sm-results dig-body" id="digBody"></div>
+    <div class="dig-auto" id="digAuto" hidden><label><input type="checkbox" id="digAutoOn"> &#9200; Show this automatically at</label> <input type="time" id="digAutoTime" value="08:30" aria-label="Time to show the Today digest"> <label><input type="checkbox" id="digAutoWk" checked> Weekdays only</label><span id="digAutoMsg" class="dig-automsg"></span></div>
     <div class="sm-foot"><span id="digInfo"></span><span><button id="digPlan" class="mini">Open Plan day</button> <button id="digCopy" class="mini">Copy as text</button> <button id="digSave" class="mini" title="Save this report as a web page you can open, print or send">Save as HTML</button></span></div>
   </div>
 </div>
@@ -7215,8 +7220,10 @@ function openDig(mode) {
   digKey = mode === "today" ? key(todayDate()) : mode === "week" ? digMonday(key(todayDate())) : addDayKey(key(todayDate()), -1);
   document.getElementById("digTitle").textContent = mode === "today" ? "Today digest" : mode === "week" ? "Your week" : "Daily update";
   document.getElementById("digPlan").hidden = mode !== "today";
+  document.getElementById("digAuto").hidden = mode !== "today";
   digModal.hidden = false; modalFocusIn(digModal, digDay);
   digLoad();
+  if (mode === "today") { digAutoPaint(); digAutoSeen(); }
 }
 function closeDig() { digModal.hidden = true; digSeq++; modalFocusBack(digModal); }
 document.getElementById("digClose").onclick = closeDig;
@@ -7227,6 +7234,63 @@ document.getElementById("digNext").onclick = () => { digKey = addDayKey(digKey, 
 digDay.onchange = () => { if (ISO_DAY.test(digDay.value)) { digKey = digMode === "week" ? digMonday(digDay.value) : digDay.value; digLoad(); } };
 document.getElementById("repWeek").onclick = () => { setReportsOpen(false); openDig("week"); };
 document.getElementById("repToday").onclick = () => { setReportsOpen(false); openDig("today"); };
+
+/* The Today digest, shown automatically (GET/POST /digest-auto: { on, time, weekdays, last }). Once a day at the set
+   time; if the board wasn't open then, the first time it is opened later that day. `last` is kept on the server, so
+   all browsers and the desktop app show it once between them. When the page is hidden (a background tab, or the
+   desktop app closed to the tray) it also sends a notification; clicking it shows the board with the digest. */
+let digAuto = null;
+const digAutoMins = (t) => { const [h, m] = String(t || "08:30").split(":").map(Number); return h * 60 + m; };
+function digAutoDue() {
+  if (!digAuto || !digAuto.on) return false;
+  const now = new Date(), today = key(todayDate());
+  if (digAuto.last === today) return false;
+  if (digAuto.weekdays && (now.getDay() === 0 || now.getDay() === 6)) return false;
+  return now.getHours() * 60 + now.getMinutes() >= digAutoMins(digAuto.time);
+}
+async function digAutoPost(body) {
+  try { const r = await fetch("/digest-auto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (r.ok) digAuto = await r.json(); return r.ok; }
+  catch (e) { return false; }
+}
+function digAutoSeen() {                                     // opened (by hand or by itself) after today's time: today is done
+  if (!digAuto || !digAuto.on) return;
+  const now = new Date(), today = key(todayDate());
+  if (digAuto.last !== today && now.getHours() * 60 + now.getMinutes() >= digAutoMins(digAuto.time)) { digAuto.last = today; digAutoPost({ seen: today }); }
+}
+async function digAutoTick() {
+  if (!digAutoDue()) return;
+  const today = key(todayDate());
+  try { digAuto = await api("/digest-auto"); } catch (e) { return; }        // another browser may have shown it already
+  if (!digAutoDue()) return;
+  digAuto.last = today; await digAutoPost({ seen: today });
+  if (!digModal.hidden && digMode === "today") return;
+  openDig("today");
+  if (document.visibilityState === "hidden" && typeof Notification !== "undefined" && Notification.permission === "granted") {
+    try { const nt = new Notification("Today digest is ready", { body: "Your day at a glance: schedule, tasks, groups and past due.", tag: "wb-digest-" + today }); nt.onclick = () => { if (window.wbDesktop) window.wbDesktop.show(); window.focus(); nt.close(); }; } catch (e) {}
+  }
+}
+function digAutoPaint() {
+  const on = !!(digAuto && digAuto.on);
+  document.getElementById("digAutoOn").checked = on;
+  document.getElementById("digAutoTime").value = (digAuto && digAuto.time) || "08:30";
+  document.getElementById("digAutoWk").checked = !digAuto || digAuto.weekdays !== false;
+  document.getElementById("digAutoTime").disabled = !on; document.getElementById("digAutoWk").disabled = !on;
+  document.getElementById("digAutoMsg").textContent = digAuto ? (on ? "Once a day; catches up when you open the board later" : "") : "Couldn't read this setting from the server";
+}
+async function digAutoSave() {
+  const body = { on: document.getElementById("digAutoOn").checked, time: document.getElementById("digAutoTime").value || "08:30", weekdays: document.getElementById("digAutoWk").checked };
+  const ok = await digAutoPost(body);
+  if (ok && body.on) digAutoSeen();                         // switched on with the digest open, after today's time: today counts as shown
+  digAutoPaint();
+  if (!ok) document.getElementById("digAutoMsg").textContent = "Couldn't save this setting";
+  else if (body.on && typeof Notification !== "undefined" && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+}
+for (const id of ["digAutoOn", "digAutoTime", "digAutoWk"]) document.getElementById(id).addEventListener("change", digAutoSave);
+(async () => {
+  try { digAuto = await api("/digest-auto"); } catch (e) { digAuto = null; }
+  setTimeout(digAutoTick, 2500);                             // catch up once the board has loaded
+  setInterval(digAutoTick, 30000);
+})();
 // Export (Document view's export.js): the whole outline from Reports, one line from its right-click menu
 const canExport = () => !!(window.wbOutline && window.wbOutline.exporter);
 function openExport(root) {
