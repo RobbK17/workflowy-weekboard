@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.5.3**
+**Version 1.6.5.4**
+
+### What's new in 1.6.5.4
+
+- Export window: the format tabs no longer shrink away under a long preview.
 
 ### What's new in 1.6.5.3
 

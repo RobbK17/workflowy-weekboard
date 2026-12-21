@@ -537,6 +537,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 
 ## Changes
 
+1.7.4:
+
+- Export window: the format tabs (Formatted, Markdown, …) could shrink to a thin line under a long preview in the desktop app; the tab row, title and buttons now keep their size.
+
 1.7.3:
 
 - The Details status line no longer says "Mirrored in N other places"; the **Where it is** heading carries it.

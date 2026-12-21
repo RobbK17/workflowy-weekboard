@@ -1170,14 +1170,15 @@
     document.body.appendChild(modal);
     const css = document.createElement("style");
     css.textContent = `.wbexp .wbexp-box{width:min(760px,96vw);display:flex;flex-direction:column;max-height:90vh}
+      .wbexp .sm-head{flex:none}   /* head, tabs and foot never shrink: older Chromium (the desktop app) squashed the tab row under a long preview */
       .wbexp .wbexp-what{margin-left:10px;color:var(--muted);font-size:13px;flex:1;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .wbexp .wbexp-tabs{display:flex;margin:10px 16px 0;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+      .wbexp .wbexp-tabs{display:flex;flex:none;margin:10px 16px 0;border:1px solid var(--border);border-radius:9px;overflow:hidden}
       .wbexp .wbexp-tabs button{flex:1;font:inherit;font-size:13px;padding:7px 4px;border:0;border-right:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
       .wbexp .wbexp-tabs button:last-child{border-right:0}.wbexp .wbexp-tabs button[aria-selected=true]{background:rgba(127,127,127,.18);font-weight:600}
       .wbexp .wbexp-prev{margin:10px 16px;flex:1;min-height:200px;overflow:auto;border:1px solid var(--border);border-radius:9px;padding:12px 14px;background:var(--bg);color:var(--text)}
       .wbexp .wbexp-prev pre{margin:0;font:12.5px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
       .wbexp .wbexp-prev.doc{background:#fff;color:#222;font:14px/1.5 Calibri,Segoe UI,sans-serif}.wbexp .wbexp-prev.doc a{color:#1565c0}
-      .wbexp .wbexp-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 16px 14px}
+      .wbexp .wbexp-foot{flex:none;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 16px 14px}
       .wbexp .wbexp-foot label{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}.wbexp .wbexp-msg{flex:1;font-size:12px;color:var(--muted)}
       .wbexp .wbexp-btns{display:flex;gap:8px}.wbexp .wbexp-btns button{font:inherit;font-size:13px;padding:6px 16px;border-radius:16px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
       .wbexp .wbexp-btns .wbexp-cp{background:#4ab8ec;border-color:#4ab8ec;color:#fff}`;

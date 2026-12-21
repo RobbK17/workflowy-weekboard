@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.5.4 (2026-12-21)
+
+- **Export window:** with a long outline, the format tabs could shrink to a thin line in older browsers (and the standalone desktop app), leaving only the Formatted preview. The tab row, title and buttons now keep their size (Document view 1.7.4).
+
 ## 1.6.5.3 (2026-12-20)
 
 - **Right-click a card: Move to a date… and Mirror to a date….** The card menu (live and plain cards) had no way to move or mirror; both open the 📅 pop-up, the second with Mirror already chosen.
