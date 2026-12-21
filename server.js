@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.5.3";
+const VERSION = "1.6.6";
 
 const http = require("http");
 const fs = require("fs");
@@ -1716,6 +1716,39 @@ async function serveTimeblocks(req, res) {
   out.tb = features.tb;
   sendJson(res, 200, out);
 }
+/* ---------- Today digest, shown automatically ----------
+   { on, time: "08:30", weekdays, last: "2026-12-21" } kept in the time-blocking state file (no new file to set up).
+   The board pages open the digest at that time, or on load later that day if it hasn't been shown; `last` is the day it
+   was last shown, so every browser and the desktop app show it once a day between them. */
+const DIGEST_DEF = { on: false, time: "08:30", weekdays: true, last: null, week: { on: false, time: "08:30", last: null } };   // week: Your week (standalone), on Mondays, last = that Monday
+function digestClean(x) {
+  const o = { ...DIGEST_DEF };
+  if (x && typeof x === "object") {
+    if (typeof x.on === "boolean") o.on = x.on;
+    if (typeof x.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)) o.time = x.time;
+    if (typeof x.weekdays === "boolean") o.weekdays = x.weekdays;
+    if (typeof x.last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.last)) o.last = x.last;
+    const w = x.week && typeof x.week === "object" ? x.week : {};
+    o.week = { on: typeof w.on === "boolean" ? w.on : false, time: typeof w.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(w.time) ? w.time : "08:30",
+      last: typeof w.last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.last) ? w.last : null };
+  }
+  return o;
+}
+async function serveDigestAuto(req, res) {
+  if (req.method === "POST") {
+    let body; try { body = JSON.parse((await readBody(req, 4096)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+    const cur = tbLoad(), d = digestClean(cur.digestAuto);
+    const day = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if (body && typeof body.seen === "string") { if (day(body.seen) && (!d.last || body.seen > d.last)) d.last = body.seen; }
+    else if (body && typeof body.seenWeek === "string") { if (day(body.seenWeek) && (!d.week.last || body.seenWeek > d.week.last)) d.week.last = body.seenWeek; }
+    else if (body && body.week && typeof body.week === "object") d.week = digestClean({ week: { ...d.week, ...body.week, last: d.week.last } }).week;
+    else Object.assign(d, digestClean({ ...d, ...body, last: d.last, week: d.week }));
+    cur.digestAuto = d;
+    try { tbSaveFile(cur); } catch (e) { return sendJson(res, 500, { error: "Couldn't save the digest setting: " + e.message }); }
+  }
+  sendJson(res, 200, digestClean(tbLoad().digestAuto));
+}
+
 /* ---------- Calendar overlay (read-only) ----------
    Reads one or more private iCal (ICS) feeds, such as Google Calendar's "Secret address in iCal format", and shows them on the
    board as busy time. Nothing is ever written back to the calendar, and events are never copied into WorkFlowy. The feed addresses
@@ -2175,6 +2208,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === "/update-check") return serveUpdate(res);
   if (req.method === "GET" && url.pathname === "/search") return serveSearch(url, res);
+  if ((req.method === "GET" || req.method === "POST") && url.pathname === "/digest-auto") return serveDigestAuto(req, res);
   if (req.method === "GET" && url.pathname === "/mirrors") return serveMirrors(url, res);
   if (req.method === "GET" && url.pathname === "/item") return serveItem(url, res);
   if (req.method === "GET" && url.pathname === "/resolve") return serveResolve(url, res);
