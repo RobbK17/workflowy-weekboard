@@ -383,7 +383,7 @@
 #olPanel .olpopedname, #olPanel .olpopednote, #olPanel .olpopedlines { height: 100%; }
 /* the Lines tab: the lines inside, as a list or as text */
 #olPanel .ollines [hidden] { display: none !important; }
-#olPanel .ollines { display: flex; flex-direction: column; gap: 6px; min-height: 100%; box-sizing: border-box; padding: 8px 10px; }
+#olPanel .ollines { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0; box-sizing: border-box; padding: 8px 10px; }
 #olPanel .ollntop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 #olPanel .ollnlbl { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #olPanel .ollnshow { font-size: 12px; color: var(--muted); }
@@ -392,7 +392,7 @@
 #olPanel .ollnseg > button:first-child { border-left: 0; }
 #olPanel .ollnseg > button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--card)); color: var(--accent); font-weight: 600; }
 #olPanel .ollnseg > button:disabled { opacity: .45; cursor: default; }
-#olPanel .ollnlist { display: flex; flex-direction: column; }
+#olPanel .ollnlist { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; }
 #olPanel .ollnrow { border-radius: 7px; }
 #olPanel .ollnrow:focus-within { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #olPanel .ollnline { display: flex; align-items: center; gap: 4px; min-height: 30px; }
@@ -411,13 +411,13 @@
 #olPanel .ollnx:hover { background: rgba(127,127,127,.16); opacity: 1; }
 #olPanel .ollnnote { display: block; box-sizing: border-box; width: calc(100% - 42px); margin: 0 0 4px 36px; padding: 2px 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12.5px; line-height: 1.45; font-family: inherit; resize: none; overflow: hidden; }
 #olPanel .ollnnote:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--card); color: var(--text); }
-#olPanel .ollnadd { align-self: flex-start; margin-left: 36px; padding: 3px 6px; border: 0; background: none; color: var(--muted); font-size: 13px; font-family: inherit; cursor: pointer; }
+#olPanel .ollnadd { flex: none; align-self: flex-start; margin-left: 36px; padding: 3px 6px; border: 0; background: none; color: var(--muted); font-size: 13px; font-family: inherit; cursor: pointer; }
 #olPanel .ollnadd:hover { color: var(--accent); }
 #olPanel .ollnempty { margin: 12px 4px 0; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 9px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 #olPanel .ollnempty b { color: var(--text); }
-#olPanel .ollntext { flex: 1; min-height: 220px; box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: 13px/1.6 ui-monospace, Consolas, monospace; resize: vertical; white-space: pre; tab-size: 2; }
-#olPanel .ollnhint { font-size: 11.5px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 6px; }
-#olPanel .ollnbar { position: sticky; bottom: -8px; display: flex; align-items: center; gap: 8px; margin: 2px -10px -8px; padding: 6px 10px; background: var(--bg); border-top: 1px solid var(--border); }
+#olPanel .ollntext { flex: 1; min-height: 120px; box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: 13px/1.6 ui-monospace, Consolas, monospace; resize: vertical; white-space: pre; tab-size: 2; }
+#olPanel .ollnhint { flex: none; font-size: 11.5px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 6px; }
+#olPanel .ollnbar { flex: none; display: flex; align-items: center; gap: 8px; margin: auto -10px -8px; padding: 6px 10px; background: var(--bg); border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; }
 #olPanel .ollnsum { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }
 #olPanel .ollnbar.on .ollnsum { color: var(--text); }
 #olPanel .ollnbtn { flex: none; padding: 4px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--text); font-weight: 600; font-size: 12.5px; line-height: 1.4; font-family: inherit; cursor: pointer; }

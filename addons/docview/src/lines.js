@@ -91,7 +91,7 @@
         }
         root = r; walk().forEach(({ it }) => { if (it.dupe) it.locked = true; }); baseline(); applyLevel(); loadedOnce = true;
         locked = walk().some((x) => x.it.locked);
-        draw();
+        draw(); repaint();
       })();
       try { await loading; }
       catch (err) { console.error("Lines tab:", err); fail(err); }
@@ -211,6 +211,15 @@
     }
     function progress(n) { if (!root && mode === "list") list.replaceChildren(el("div", "ollnmsg", "Reading the lines… " + n)); }
     function draw() { try { drawNow(); } catch (err) { console.error("Lines tab:", err); fail(err); } }
+    /* Some Windows graphics drivers didn't paint the popup after the tab's contents changed (it showed only once
+       another window was clicked). Ask for a fresh paint: the desktop app repaints the window, and the box is nudged
+       onto its own layer for two frames in any browser. */
+    function repaint() {
+      try { if (window.wbDesktop && window.wbDesktop.repaint) window.wbDesktop.repaint(); } catch (e) { /* not the desktop app */ }
+      const b = wrap.closest(".olpopbox") || wrap;
+      b.style.willChange = "transform";
+      requestAnimationFrame(() => requestAnimationFrame(() => { b.style.willChange = ""; try { if (window.wbDesktop && window.wbDesktop.repaint) window.wbDesktop.repaint(); } catch (e) { /* */ } }));
+    }
     function drawNow() {
       lbl.textContent = rootName();
       lvSeg.mark(level); mdSeg.mark(mode);
@@ -402,6 +411,7 @@
       if (v === "text" && locked) return;
       if (v === "text") { ta.value = toText(); mode = "text"; draw(); ta.focus(); }
       else { root = fromText(); mode = "list"; draw(); }
+      repaint();
     }
     ta.addEventListener("input", () => changed());
     ta.addEventListener("keydown", (e) => {
@@ -503,7 +513,9 @@
       summary: () => summary(),
       count: () => { const n = store.node(rootId); return n && typeof n.childCount === "number" ? n.childCount : (store.peek(rootId) ? store.peek(rootId).children.length : null); },
       loaded: () => loadedOnce,
+      repaint,
       focus() {
+        repaint();
         if (mode === "text") { ta.focus(); return; }
         const r = (focusKey && list.querySelector(`.ollnrow[data-key="${focusKey}"] .ollnin`)) || list.querySelector(".ollnin");
         if (r) { r.focus(); r.setSelectionRange(r.value.length, r.value.length); }

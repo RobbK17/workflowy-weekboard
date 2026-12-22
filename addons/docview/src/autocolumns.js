@@ -961,6 +961,7 @@
       if (m === "note" && noNote) m = "name";
       if (m === "lines" && noLines) m = noNote ? "name" : "note";
       p.mode = m;
+      try { if (window.wbDesktop && window.wbDesktop.repaint) requestAnimationFrame(() => window.wbDesktop.repaint()); } catch (e) { /* not the desktop app */ }
       nameHost.hidden = m !== "name"; noteHost.hidden = m !== "note"; linesHost.hidden = m !== "lines";
       for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.m === m));
       modeHint.textContent = m === "name" ? "one line" : "";
