@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.10 (2026-12-22)
+
+- **Day headers on one line again.** 1.6.9 moved a long count under the day name; now the whole header stays on one line. When the columns are too narrow for "Wed 23 · 3 open · 2h 30m", every header switches together to the count in a small grey badge followed by the time ("(3) 2h 30m"), and if that is still too wide, a shorter time ("(3) 2h30"). The day name, badge and time share one centre line; a past day with open tasks gets a red-tinted badge next to its ⚠. Hover the count for the full words ("3 open tasks · 2h 30m estimated"). In wider columns nothing changes, and the headers fit again when the window is resized.
+- **Calendar: clicking a dot opens the day again.** Since 1.6.8 the calendar dots days the board hasn't read (from the outline copy), but clicking one of those did nothing, because the day pop-up only opened for days already read. It now reads the day first, then opens it.
+- **Calendar rings follow Hide completed:** a ring (a day whose tasks are all done) only shows when completed tasks are shown; clicking it opens the pop-up with that day's done tasks. With completed tasks hidden there is no ring, and clicking such a day moves the board there, like any day without a dot. So no click opens an empty pop-up.
+
 ## 1.6.9 (2026-12-22)
 
 - **Day headers in narrow columns:** the day name ("Wed 23") no longer breaks over two lines when the count is long ("3 open · 2h 30m"). The name stays together and the count moves under it, on the right.
