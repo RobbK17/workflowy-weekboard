@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.7";
+const VERSION = "1.6.8";
 
 const http = require("http");
 const https = require("https");
@@ -385,6 +385,33 @@ async function fillParents(n) {
       idx.byId.set(m.id, m); addToKids(idx, m.parent_id, m);
       pid = m.parent_id;
     }
+  }
+}
+// The month calendar's dots: for each day from..to, how many tasks sit on it (open / done), and how many open tasks are
+// inside its plain bullets and headings (the board adds those when Nested is on). From the outline copy, so one request
+// and no WorkFlowy calls; days the board has loaded use its live counts instead.
+async function serveCalCounts(url, res) {
+  const from = url.searchParams.get("from") || "", to = url.searchParams.get("to") || "";
+  if (!DAY_KEY.test(from) || !DAY_KEY.test(to) || to < from || (Date.parse(to) - Date.parse(from)) / 864e5 > 62) return sendJson(res, 400, { error: "from and to: dates, at most 62 days apart" });
+  try {
+    await ensureIndex(false);
+    const parents = new Map();                                     // day key -> the lines that are that day (its calendar line, and the date itself for lines the board just added)
+    for (const n of idx.byId.values()) { const k = dayOfName(n.name); if (k && k >= from && k <= to) { if (!parents.has(k)) parents.set(k, []); parents.get(k).push(n.id); } }
+    const days = {};
+    for (let k = from; k <= to; k = addDaysKey(k, 1)) {
+      const c = { open: 0, done: 0, nested: 0 };
+      for (const pid of [...(parents.get(k) || []), k]) {
+        for (const n of idx.kids.get(pid) || []) {
+          if (n.layoutMode === "todo") { if (n.completedAt) c.done++; else c.open++; continue; }
+          if (!/^(bullets|h[1-3])$/.test(n.layoutMode)) continue;
+          for (const t of idx.kids.get(kidsSource(n)) || []) if (t.layoutMode === "todo" && !t.completedAt) c.nested++;
+        }
+      }
+      if (c.open || c.done || c.nested) days[k] = c;
+    }
+    sendJson(res, 200, { days, indexTime: idx.at });
+  } catch (e) {
+    sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
   }
 }
 async function serveMirrors(url, res) {
@@ -966,7 +993,7 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/mirrors", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/digest-auto", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const DATA_PATHS = new Set(["/search", "/mirrors", "/calendar/counts", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
@@ -2343,6 +2370,7 @@ async function handleRequest(req, res) {
   if (req.method === "GET" && url.pathname === "/search") return serveSearch(url, res);
   if ((req.method === "GET" || req.method === "POST") && url.pathname === "/digest-auto") return serveDigestAuto(req, res);
   if (req.method === "GET" && url.pathname === "/mirrors") return serveMirrors(url, res);
+  if (req.method === "GET" && url.pathname === "/calendar/counts") return serveCalCounts(url, res);
   if (req.method === "GET" && url.pathname === "/item") return serveItem(url, res);
   if (req.method === "GET" && url.pathname === "/resolve") return serveResolve(url, res);
   if (req.method === "GET" && url.pathname === "/targets") return serveTargets(res);

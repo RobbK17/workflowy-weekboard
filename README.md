@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.7**
+**Version 1.6.8**
+
+### What's new in 1.6.8
+
+- **Calendar dots for the whole month:** every day with tasks gets a dot (red when a past day still has open tasks, a ring when all are done), including other months, without scrolling the board back. Hover a day for its counts.
 
 ### What's new in 1.6.7
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.7">
+<meta name="version" content="1.6.8">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -318,6 +318,8 @@
   .calgrid .day.istoday { font-weight: 700; box-shadow: inset 0 0 0 1px var(--accent); }
   .calgrid .day i { position: absolute; bottom: 2px; left: 50%; width: 4px; height: 4px; margin-left: -2px;
                     border-radius: 50%; background: var(--accent); }
+  .calgrid .day i.late { background: #d64545; }
+  .calgrid .day i.ring { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); opacity: .8; }
 
   /* Outliner */
   /* Daily page: read from WorkFlowy, nested like the outline */
@@ -4922,6 +4924,32 @@ async function act(fn) {
 
 /* ---------- Calendar ---------- */
 
+// Counts for the days in the calendar grid that the board hasn't loaded, from the server's outline copy (one request
+// per grid, kept a minute). Loaded days use the live counts, so ticking a task changes its dot at once.
+let calCounts = { range: "", at: 0, days: {}, busy: false };
+async function calCountsFor(from, to) {
+  const range = from + "|" + to;
+  if (calCounts.busy || (calCounts.range === range && Date.now() - calCounts.at < 60000)) return;
+  calCounts.busy = true;
+  try {
+    const r = await api(`/calendar/counts?from=${from}&to=${to}`);
+    calCounts = { range, at: Date.now(), days: (r && r.days) || {}, busy: false };
+    renderCal();
+  } catch (e) { calCounts.busy = false; calCounts.at = Date.now(); calCounts.range = range; }   // no dots from the copy this minute; loaded days still have theirs
+}
+function calDayCounts(k) {
+  const c = calCounts.days[k];
+  if (k in cache) {
+    let open = (cache[k] || []).filter((t) => !t.completedAt).length;
+    if (prefs.nested !== "off") {                              // tasks inside the day's bullets: live when those groups are loaded, else from the copy
+      const bs = dayBullets[k] || [];
+      open += bs.every((b) => nest[b.id]) ? bs.reduce((t, b) => t + ((nest[b.id].todos || []).filter((x) => !x.completedAt).length), 0) : (c ? c.nested : 0);
+    }
+    return { open, done: (cache[k] || []).filter((t) => t.completedAt).length };
+  }
+  if (!c) return { open: 0, done: 0 };
+  return { open: c.open + (prefs.nested !== "off" ? c.nested : 0), done: c.done };
+}
 function renderCal() {
   const el = document.getElementById("cal");
   const inWindow = new Set(weekDays().map(key));
@@ -4937,10 +4965,14 @@ function renderCal() {
     if (d.getMonth() !== calMonth.getMonth()) cls.push("other");
     if (inWindow.has(k)) cls.push("inwin");
     if (k === todayK) cls.push("istoday");
-    const hasOpen = k in cache && openCount(k) > 0;   // dot only for days already loaded; counts tasks under bullets too when Nested is on
-    html += `<button class="${cls.join(" ")}" data-key="${k}">${d.getDate()}${hasOpen ? "<i></i>" : ""}</button>`;
+    // dot: open tasks (red on a past day); ring: only done tasks. Loaded days count live (tasks under bullets too when Nested is on)
+    const c = calDayCounts(k);
+    const dot = c.open ? `<i class="${k < todayK ? "late" : ""}"></i>` : c.done ? '<i class="ring"></i>' : "";
+    const tip = c.open || c.done ? ` title="${dayLabel(k)} · ${[c.open ? c.open + " open" : "", c.done ? c.done + " done" : ""].filter(Boolean).join(", ")}"` : "";
+    html += `<button class="${cls.join(" ")}" data-key="${k}"${tip}>${d.getDate()}${dot}</button>`;
   }
   el.innerHTML = html + "</div>";
+  calCountsFor(key(gridStart), key(addDays(gridStart, 41)));
 }
 
 document.getElementById("cal").addEventListener("click", (e) => {
@@ -4951,7 +4983,7 @@ document.getElementById("cal").addEventListener("click", (e) => {
     renderCal();
   } else if (btn.dataset.key) {
     // A day that isn't on screen but has open tasks (it has a dot): peek at its tasks in a popup instead of moving the board.
-    if (btn.querySelector("i") && !weekDays().some((x) => key(x) === btn.dataset.key)) { openDayPop(btn, btn.dataset.key); return; }
+    if (btn.querySelector("i") && !weekDays().some((x) => key(x) === btn.dataset.key)) { openDayPop(btn, btn.dataset.key); return; }   // (a ring: all done, still worth a look)
     const d = keyToDate(btn.dataset.key);
     weekStart = span === 3 ? d : startOfWeek(d);   // jump the board to the week (or 3 days) containing it
     calMonth = firstOfMonth(d);
