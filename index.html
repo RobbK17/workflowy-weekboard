@@ -4990,7 +4990,7 @@ document.getElementById("cal").addEventListener("click", (e) => {
     renderCal();
   } else if (btn.dataset.key) {
     // A day that isn't on screen but has open tasks (it has a dot): peek at its tasks in a popup instead of moving the board.
-    if (btn.querySelector("i") && !weekDays().some((x) => key(x) === btn.dataset.key)) { openDayPop(btn, btn.dataset.key); return; }   // (a ring: all done, still worth a look)
+    if (btn.querySelector("i:not(.ring)") && !weekDays().some((x) => key(x) === btn.dataset.key)) { openDayPop(btn, btn.dataset.key); return; }   // a ring (all done) moves the board there instead
     const d = keyToDate(btn.dataset.key);
     weekStart = span === 3 ? d : startOfWeek(d);   // jump the board to the week (or 3 days) containing it
     calMonth = firstOfMonth(d);

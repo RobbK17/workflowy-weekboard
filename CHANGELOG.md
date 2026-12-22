@@ -2,7 +2,7 @@
 
 ## 1.6.9.1 (2026-12-22)
 
-- **Calendar: clicking a dot opens the day again.** Since 1.6.8 the calendar dots days the board hasn't read (from the outline copy), but clicking one of those did nothing, because the day pop-up only opened for days already read. It now reads the day first, then opens it.
+- **Calendar: clicking a dot opens the day again.** Since 1.6.8 the calendar dots days the board hasn't read (from the outline copy), but clicking one of those did nothing, because the day pop-up only opened for days already read. It now reads the day first, then opens it. A day with only done tasks (the ring) doesn't open an empty pop-up: clicking it moves the board to that week, as a day without a dot does.
 
 ## 1.6.9 (2026-12-22)
 
