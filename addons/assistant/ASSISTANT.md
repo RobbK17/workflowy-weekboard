@@ -50,7 +50,7 @@ There are two switches, so it stays off unless someone means it.
 
    Without `AI_PROVIDER`, the Assistant tab in Settings and the header button do not exist at all.
    - **In `vps` or `fly` mode** (for example the board behind Tailscale) also set `AI_ALLOW_REMOTE=1`, or the Assistant stays off. See "Using it when the board runs in vps or fly mode" below.
-2. **Browser:** open **Settings → Assistant** and tick **Enable AI Assistant**. This is per browser and off by default. The **Assistant** button then appears in the header.
+2. **Browser:** open **Settings → Assistant** and tick **Enable AI Assistant**. This is per browser and off by default. The **✨** (Assistant) button then appears in the header.
 
 ## Using it when the board runs in vps or fly mode
 
@@ -69,7 +69,7 @@ DEPLOY_MODE=vps WORKFLOWY_API_KEY=... BOARD_PASSWORD=... PUBLIC_URL=https://my-m
 
 ## Using it
 
-Click **Assistant** in the header to open the side panel. Enter sends, Shift+Enter adds a new line, Esc closes the panel.
+Click **✨** (Assistant) in the header to open the side panel. Enter sends, Shift+Enter adds a new line, Esc closes the panel.
 
 **Answers appear as they're written**, word by word, and what it looks up shows as it happens ("· Searched “budget”"). While it works, **Send** becomes a red **Stop** button: it cancels the answer at once, keeps what was written so far (marked "■ Stopped"), and stops the model call, so nothing more is charged. Stop only pauses for the moment it takes to apply changes you approved, so their Undo can't be lost.
 
