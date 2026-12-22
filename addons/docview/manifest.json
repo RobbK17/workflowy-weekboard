@@ -1,7 +1,7 @@
 {
   "id": "docview",
   "name": "Document view",
-  "version": "1.7.7",
+  "version": "1.7.8",
   "description": "Open one node of your outline as a document and work in it in four views, Auto columns, Manual columns, Outline and Writer, with editing (WorkFlowy keys, undo, deleting), versions of lines you track, notes, tables and a Details pane. Read from the server's copy of your outline. Off until you turn it on in Settings > Document view.",
   "requires": {
     "board": "1.6.0"

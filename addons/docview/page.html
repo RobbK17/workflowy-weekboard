@@ -380,7 +380,59 @@
 #olPanel .olpoptabs > button:last-child, #olPanel .olpoptabs > button:first-child:nth-last-child(2):has(+ [hidden]) { border-radius: 0 8px 8px 0; margin-left: -1px; }
 #olPanel .olpoptabs > button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 #olPanel .olpopmodehint { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#olPanel .olpopedname, #olPanel .olpopednote { height: 100%; }
+#olPanel .olpopedname, #olPanel .olpopednote, #olPanel .olpopedlines { height: 100%; }
+/* the Lines tab: the lines inside, as a list or as text */
+#olPanel .ollines [hidden] { display: none !important; }
+#olPanel .ollines { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 0; box-sizing: border-box; padding: 8px 10px; }
+#olPanel .ollntop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+#olPanel .ollnlbl { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#olPanel .ollnshow { font-size: 12px; color: var(--muted); }
+#olPanel .ollnseg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+#olPanel .ollnseg > button { padding: 3px 10px; border: 0; border-left: 1px solid var(--border); background: var(--card); color: var(--muted); font-size: 12px; line-height: 1.4; font-family: inherit; cursor: pointer; }
+#olPanel .ollnseg > button:first-child { border-left: 0; }
+#olPanel .ollnseg > button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--card)); color: var(--accent); font-weight: 600; }
+#olPanel .ollnseg > button:disabled { opacity: .45; cursor: default; }
+#olPanel .ollnlist { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; }
+#olPanel .ollnrow { border-radius: 7px; }
+#olPanel .ollnrow:focus-within { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+#olPanel .ollnline { display: flex; align-items: center; gap: 4px; min-height: 30px; }
+#olPanel .ollntw { flex: none; width: 18px; height: 22px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; cursor: pointer; }
+#olPanel .ollntw:disabled { cursor: default; }
+#olPanel .ollnbu { flex: none; width: 14px; text-align: center; color: var(--muted); }
+#olPanel .ollnin { flex: 1; min-width: 0; padding: 3px 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--text); font-size: 14px; line-height: 1.4; font-family: inherit; }
+#olPanel .ollnin:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--card); }
+#olPanel .ollnrow.done .ollnin { color: var(--muted); text-decoration: line-through; }
+#olPanel .ollntag { flex: none; font-size: 11px; color: #1f8a4c; }
+#olPanel .ollntag:not(:empty) { margin-right: 2px; }
+#olPanel .ollntag:is([data-t="changed"]) { color: #b5482f; }
+#olPanel .ollncnt { flex: none; font-size: 11px; color: var(--muted); background: rgba(127,127,127,.14); border-radius: 9px; padding: 0 7px; }
+#olPanel .ollnnb { flex: none; padding: 1px 7px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--muted); font-size: 11.5px; font-family: inherit; cursor: pointer; opacity: 0; }
+#olPanel .ollnrow:hover .ollnnb, #olPanel .ollnrow:focus-within .ollnnb { opacity: .9; }
+#olPanel .ollnnb:hover { border-color: var(--border); color: var(--accent); opacity: 1; }
+#olPanel .ollnx { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; cursor: pointer; }
+#olPanel .ollnrow:hover .ollnx, #olPanel .ollnrow:focus-within .ollnx { opacity: .8; }
+#olPanel .ollnx:hover { background: rgba(127,127,127,.16); opacity: 1; }
+#olPanel .ollnnote { display: block; box-sizing: border-box; width: calc(100% - 42px); margin: 0 0 4px 36px; padding: 2px 6px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12.5px; line-height: 1.45; font-family: inherit; resize: none; overflow: hidden; }
+#olPanel .ollnnote:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--card); color: var(--text); }
+#olPanel .ollnadd { flex: none; align-self: flex-start; margin-left: 36px; padding: 3px 6px; border: 0; background: none; color: var(--muted); font-size: 13px; font-family: inherit; cursor: pointer; }
+#olPanel .ollnadd:hover { color: var(--accent); }
+#olPanel .ollnempty { margin: 12px 4px 0; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 9px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+#olPanel .ollnempty b { color: var(--text); }
+#olPanel .ollntext { flex: 1; min-height: 120px; box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: 13px/1.6 ui-monospace, Consolas, monospace; resize: vertical; white-space: pre; tab-size: 2; }
+#olPanel .ollnhint { flex: none; font-size: 11.5px; color: var(--muted); border-top: 1px dashed var(--border); padding-top: 6px; }
+#olPanel .ollnbar { flex: none; display: flex; align-items: center; gap: 8px; margin: auto -10px -8px; padding: 6px 10px; background: var(--bg); border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; }
+#olPanel .ollnsum { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }
+#olPanel .ollnbar.on .ollnsum { color: var(--text); }
+#olPanel .ollnbtn { flex: none; padding: 4px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); color: var(--text); font-weight: 600; font-size: 12.5px; line-height: 1.4; font-family: inherit; cursor: pointer; }
+#olPanel .ollnbtn:disabled { opacity: .5; cursor: default; }
+#olPanel .ollnsave:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; }
+#olPanel .ollnask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #f1d7a1; border-radius: 8px; background: #fff7e6; color: #5c3b00; font-size: 13px; }
+#olPanel .ollnask > span { flex: 1 1 200px; }
+#olPanel .ollnmsg { color: var(--muted); font-size: 13px; padding: 6px; }
+#olPanel ul.ollnprev { margin: 4px 0 0; padding-left: 20px; }
+#olPanel ul.ollnprev li { margin: 3px 0; }
+#olPanel ul.ollnprev li.done { color: var(--muted); text-decoration: line-through; }
+#olPanel .ollnprevnote { color: var(--muted); font-size: 12.5px; white-space: pre-wrap; }
 #olPanel .olpopedname .cm-content { font-size: 16px; }
 #olPanel .olpopprevname { font-size: 1.2em; line-height: 1.35; font-weight: 500; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 #olPanel .olpopprevname b { font-weight: 750; }
