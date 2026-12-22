@@ -44,7 +44,7 @@ const ask = (t) => ({ messages: [{ role: "user", content: t }], writes: "ask", c
   const kinds = r.events.map((e) => e.t).filter((t, i, a) => t !== a[i - 1]).join(",");
   check("order: round, text, step (search), round, text, done", kinds === "round,delta,step,round,delta,done", kinds);
   const st = r.events.find((e) => e.t === "step");
-  check("tool input rebuilt from JSON fragments", st && st.step.summary === "Searched “water”", st && st.step.summary);
+  check("tool input rebuilt from JSON fragments", st && st.step.summary === "Searched \"water\"", st && st.step.summary);
   check("steps aren't repeated in the final answer", r.done.steps.length === 0);
   check("second call's conversation cache point is on the tool result", (() => { const m = r.reqs[1].body.messages; const b = m[m.length - 1].content.slice(-1)[0]; return b.type === "tool_result" && b.cache_control; })());
   check("second call reads the cache (fixed part unchanged)", JSON.stringify(r.reqs[0].body.system[0]) === JSON.stringify(r.reqs[1].body.system[0]) && r.done.usage.cacheRead > 0, JSON.stringify(r.done.usage));
@@ -58,7 +58,7 @@ const ask = (t) => ({ messages: [{ role: "user", content: t }], writes: "ask", c
   // 4. Approve a change on a streamed answer: Undo arrives (applied) before the reply ends
   r = await stream([{ tool: "add_task", input: { parent: TODAY, name: "Stream test task" } }], ask("add a task"));
   const p = r.done && r.done.pending;
-  check("approval card arrives in the stream", p && /Add task “Stream test task”/.test(p.actions[0].summary));
+  check("approval card arrives in the stream", p && /Add task \"Stream test task\"/.test(p.actions[0].summary));
   r = await stream([{ text: "Added it." }], { resume: p.token, decisions: { [p.actions[0].id]: true } });
   const order = r.events.map((e) => e.t);
   const applied = r.events.find((e) => e.t === "applied");

@@ -19,6 +19,8 @@
 #aiM .aipend .t { font-weight: 700; }
 #aiM .aipend label { display: flex; gap: 10px; align-items: flex-start; }
 #aiM .aipend input { width: 20px; height: 20px; margin: 0; flex: none; }
+#aiM .aipend details { margin-left: 30px; } #aiM .aipend details summary { color: var(--muted); font-size: 13px; }
+#aiM .aipend details pre { margin: 4px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
 #aiM .aipend .btns { display: flex; gap: 8px; }
 #aiM .aipend .btns button { flex: 1; font: inherit; font-weight: 600; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 #aiM .aipend .btns button.go { background: var(--accent); border-color: var(--accent); color: #fff; }

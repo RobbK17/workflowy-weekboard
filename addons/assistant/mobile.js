@@ -57,8 +57,8 @@
   const stepLine = (s) => add("aistep" + (s.done ? " done" : s.error || s.denied ? " bad" : ""), (s.done ? "✓ " : s.denied ? "✕ Declined: " : s.error ? "⚠ " : "· ") + s.summary + (s.error ? " (" + s.error + ")" : ""));
   function applied(undo, changed) {
     if (undo && undo.length) {
-      const ops = undo.slice(), label = "AI: " + [...new Set(undo.map((u) => u.label))].join("; ").slice(0, 60);
-      pushUndo(label, async () => { for (const op of ops.reverse()) await call(op.method, op.path, op.body); await loadWeek(true); });
+      const ops = undo.slice().reverse(), label = "AI: " + [...new Set(undo.map((u) => u.label))].join("; ").slice(0, 60);
+      pushUndo(label, async () => { while (ops.length) { const op = ops[0]; await call(op.method, op.path, op.body); ops.shift(); } await loadWeek(true); });
     }
     if (changed) loadWeek(true).catch(() => {});
   }
@@ -75,6 +75,7 @@
     for (const a of p.actions) {
       const l = document.createElement("label"), x = document.createElement("input"), sp = document.createElement("span");
       x.type = "checkbox"; x.checked = true; x.dataset.id = a.id; checks.push(x); sp.textContent = a.summary; l.append(x, sp); c.appendChild(l);
+      if (a.detail) { const det = document.createElement("details"), sum = document.createElement("summary"), pre = document.createElement("pre"); det.open = true; sum.textContent = "Full text"; pre.textContent = a.detail; det.append(sum, pre); c.appendChild(det); }     // all of what it writes, when the line above doesn't show it
     }
     const btns = document.createElement("div"); btns.className = "btns";
     const no = document.createElement("button"), ok = document.createElement("button");
