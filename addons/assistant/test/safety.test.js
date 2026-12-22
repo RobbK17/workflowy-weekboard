@@ -31,7 +31,7 @@ const ask = (text, extra) => ({ messages: [{ role: "user", content: text }], wri
 
   // 2. Rename keeping both secrets: approval card, then the original encrypted parts are put back
   r = await chat([{ tool: "rename_item", input: { id: SAFE, name: "Vault code ‹secret› and ‹secret› later" } }], ask("rename it"));
-  check("rename that keeps the secrets gets an approval card", r.out.pending && /Rename “Safe code ‹secret›/.test(r.out.pending.actions[0].summary), JSON.stringify(r.out).slice(0, 300));
+  check("rename that keeps the secrets gets an approval card", r.out.pending && /Rename \"Safe code ‹secret›/.test(r.out.pending.actions[0].summary), JSON.stringify(r.out).slice(0, 300));
   await post(A + "/__script", [{ text: "Renamed." }]);
   const done = await post(B + "/ai/chat", { resume: r.out.pending.token, decisions: { [r.out.pending.actions[0].id]: true } }, { Origin: B });
   const log = await fetch(W + "/__log").then(j);
@@ -76,7 +76,7 @@ const ask = (text, extra) => ({ messages: [{ role: "user", content: text }], wri
   r = await chat([{ tool: "delete_item", input: { id: STAMPS } }, { text: "Can't." }], ask("delete stamps"));
   check("can't delete the Notes node itself", !r.out.pending && /that is your Notes/.test(r.sent));
   r = await chat([{ tool: "delete_item", input: { id: BOOKS } }], ask("delete return library books"));
-  check("an ordinary item can still be deleted (approval card)", r.out.pending && /^Delete “Return library books”/.test(r.out.pending.actions[0].summary), JSON.stringify(r.out).slice(0, 200));
+  check("an ordinary item can still be deleted (approval card)", r.out.pending && /^Delete \"Return library books\"/.test(r.out.pending.actions[0].summary), JSON.stringify(r.out).slice(0, 200));
   r = await chat([{ tool: "delete_item", input: { id: BOOKS } }, { text: "Can't." }], ask("delete it", { sources: [{ id: BOOKS, name: "Reading" }] }));
   check("can't delete a Plan day source", !r.out.pending && /Plan day source Reading/.test(r.sent));
 

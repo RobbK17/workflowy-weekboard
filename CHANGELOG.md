@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.6.7 (2026-12-22)
+
+- **Settings > Add-ons** (desktop): the board's version and the version of each add-on in `addons/`, with **Loaded**, **Off** (not used in this mode) or **Problem** and the reason, which was only in the server's log before. It is read from the server each time you open it, and says so when the open page and the server are different versions.
+- `GET /addons` also returns the board's version (`board`).
+- **Calendar addresses on `vps` and `fly`:** the check that keeps the server off your own network now also covers every redirect and the address a name leads to, not only the address as typed. Public addresses that begin with `fc` or `fd` are no longer refused. On these boards a calendar on a private network (Tailscale included) has to be set in `CALENDAR_ICS_URLS`, which only the owner of the server can do; one added in Settings is refused. Calendars added in Settings are read over a direct connection there, not through a proxy set with `NODE_USE_ENV_PROXY`.
+- **Settings** in a narrow window: the section tabs wrap onto a second row, so none is cut off.
+
+Fixes for lost text and Undo:
+
+- **Phone, Make changes offline:** the text of a page written or changed offline is now kept and sent. Before, only the title was, although it said "Saved". A page that is waiting says **Saved on this phone**.
+- **Leaving a page that couldn't be saved** no longer drops the text. The phone asks (try again, copy the text, leave, keep editing), and so does the desktop when you open another page. An all-day note on the phone stays open too.
+- **Deleting, moving, mirroring or completing several lines:** if WorkFlowy stops halfway, you can undo the part that was done, and a message says how far it got. If WorkFlowy asks to slow down, the board waits and goes on.
+- **An Undo that fails** can be tried again, and goes on where it stopped.
+- **Phone, waiting changes:** a task added and ticked offline is no longer added twice when the tick fails. A change to a line that was deleted elsewhere no longer holds up the rest: you see what you typed and can copy it or skip it.
+
+Other fixes:
+
+- **Calendars:** changing the free-time hours or the titles switch no longer resets the names, colors and hidden calendars. A repeating event whose end is a date without a time includes its last day.
+- **Server:** a malformed request, or `index.html` being replaced, can no longer stop it.
+- **Repeating tasks:** a day that can't be read is no longer taken for an empty one (which could add a second copy), and one refused task no longer blocks the others.
+- **Reminders:** when one of ntfy and Pushover fails, only that one is tried again.
+- **Template sync** no longer adds new "templates", "quick-blocks" and "servers" lines each time, and keeps the list of machines. Extra lines from before can be deleted by hand.
+- **Filters:** `-p:`, `-est:`, `-due:`, `-is:done` and `-is:open` leave matches out. The minus was ignored before.
+- **Mirrors:** exporting a mirror includes the lines inside it, and a line and its mirror in the same view both show theirs.
+- **Search and filters** find lines added or changed while the outline copy was being downloaded.
+- **A reorder that WorkFlowy refuses** is no longer kept on the board or offered for Undo.
+- **Assistant (add-on 0.6.1):** safer deletes, exact Undo for moves and renames, renames that keep dates and links, and approval cards that show all the text. See its own changelog.
+- **Hosted boards:** the digest settings go to the sign-in page when you are signed out.
+- **Fly.io:** the image now includes the phone page, the icons and the add-ons.
+- **Fly.io, permanent storage:** `fly.toml` now sets up a small volume and keeps every settings file on it. Before, settings could not be saved there. For a board that is already on Fly, see Option 3 in the README.
+
 ## Document view 1.7.7 (2026-12-22)
 
 - **Enter after changing a line** that was already there saves it and stops; the line stays selected, and Enter again adds one below. While you are adding lines, Enter still goes straight on to the next. (Auto columns, Manual columns and Outline; Writer is unchanged.)

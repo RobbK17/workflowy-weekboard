@@ -17,7 +17,7 @@ const lastNote = async (id) => { const lg = await fetch(W + "/__log").then(j); c
   r = await chat([{ tool: "day_schedule", input: { date: TODAY } }, { text: "ok" }], ask("schedule"));
   check("day_schedule lists blocks in order", /3:00 PM–4:30 PM.*sprint[\s\S]*3:30 PM–4:00 PM.*Review budget[\s\S]*4:30 PM–5:00 PM/.test(r.lastTool.replace(/\\n/g, "\n")), r.lastTool);
   check("day_schedule finds the overlap", /Overlaps:.*sprint.*Review budget/.test(r.lastTool), r.lastTool);
-  check("day_schedule lists free time and loose tasks", /Free: 8:00 AM/.test(r.lastTool) && /no time: .*Water plants/.test(r.lastTool), r.lastTool);
+  check("day_schedule lists free time and loose tasks", /Free: 8:00 AM–11:00 AM/.test(r.lastTool) && /no time: .*Water plants/.test(r.lastTool), r.lastTool);
 
   r = await chat([{ tool: "workload", input: { from: TODAY, to: TODAY } }, { text: "ok" }], ask("am I overbooked"));
   check("workload compares with Plan day hours (2h) and says OVER", /Plan day hours\): 2h/.test(r.lastTool) && /OVER by/.test(r.lastTool), r.lastTool);
@@ -25,7 +25,7 @@ const lastNote = async (id) => { const lg = await fetch(W + "/__log").then(j); c
   check("workload without Plan day hours uses 8h and says so", /8-hour day/.test(r.lastTool) && /spare/.test(r.lastTool), r.lastTool);
 
   r = await chat([{ tool: "set_time_block", input: { id: WATER, start: "10am", length: "2h" } }], ask("block 2 hours at 10 for watering"));
-  check("time block card reads cleanly", r.out.pending && r.out.pending.actions[0].summary === "Block “Water plants” 10:00 AM–12:00 PM (estimate 2h)", r.out.pending && r.out.pending.actions[0].summary);
+  check("time block card reads cleanly", r.out.pending && r.out.pending.actions[0].summary === "Block \"Water plants\" 10:00 AM–12:00 PM (estimate 2h)", r.out.pending && r.out.pending.actions[0].summary);
   await approve(r.out);
   check("time block written as the board's markers", (await lastName(WATER)) === "Water plants ^10am ~2h", await lastName(WATER));
   r = await chat([{ tool: "set_time_block", input: { id: WATER, start: "14:30" } }], ask("move it to 2:30"));
@@ -36,7 +36,7 @@ const lastNote = async (id) => { const lg = await fetch(W + "/__log").then(j); c
   r = await chat([{ tool: "set_estimate", input: { id: WATER, length: "45 min" } }], ask("45 minutes")); await approve(r.out);
   check("set_estimate (45 min)", (await lastName(WATER)) === "Water plants ~45m", await lastName(WATER));
   r = await chat([{ tool: "set_priority", input: { id: WATER, priority: 1 } }], ask("make it urgent"));
-  check("priority card", r.out.pending && /Set “Water plants” to P1 \(urgent\)/.test(r.out.pending.actions[0].summary), r.out.pending && r.out.pending.actions[0].summary);
+  check("priority card", r.out.pending && /Set \"Water plants\" to P1 \(urgent\)/.test(r.out.pending.actions[0].summary), r.out.pending && r.out.pending.actions[0].summary);
   const u = await approve(r.out);
   check("priority written as !p1", (await lastName(WATER)) === "Water plants ~45m !p1", await lastName(WATER));
   check("priority undo restores the old name", (u.undo || []).some((x) => x.body && x.body.name === "Water plants ~45m"));
@@ -46,17 +46,17 @@ const lastNote = async (id) => { const lg = await fetch(W + "/__log").then(j); c
   check("a bad time is refused before a card", !r.out.pending && /start must look like/.test(r.sent));
 
   r = await chat([{ tool: "add_task", input: { parent: TODAY, name: "Gym", start: "7am", length: "1h", priority: 3 } }], ask("add gym at 7 for an hour, medium"));
-  check("add_task card shows priority and block", r.out.pending && /Add task “Gym” to .* \(P3, block 7:00 AM–8:00 AM\)/.test(r.out.pending.actions[0].summary), r.out.pending && r.out.pending.actions[0].summary);
+  check("add_task card shows priority and block", r.out.pending && /Add task \"Gym\" to .* \(P3, block 7:00 AM–8:00 AM\)/.test(r.out.pending.actions[0].summary), r.out.pending && r.out.pending.actions[0].summary);
   await approve(r.out);
   const lg = await fetch(W + "/__log").then(j);
   check("add_task writes the markers", lg.some((x) => x.create && x.name === "Gym ^7am ~1h !p3"), JSON.stringify(lg.filter((x) => x.create).slice(-1)));
 
   r = await chat([{ tool: "add_task", input: { parent: TODAY, name: "Fish & chips <menu>" } }], ask("add fish"));
-  check("a task with & and < shows as typed on the card", r.out.pending && r.out.pending.actions[0].summary.startsWith("Add task “Fish & chips <menu>”"), r.out.pending && r.out.pending.actions[0].summary);
+  check("a task with & and < shows as typed on the card", r.out.pending && r.out.pending.actions[0].summary.startsWith("Add task \"Fish & chips <menu>\""), r.out.pending && r.out.pending.actions[0].summary);
   await approve(r.out);
   check("…and is stored escaped (WorkFlowy names are HTML)", (await fetch(W + "/__log").then(j)).some((x) => x.create && x.name === "Fish &amp; chips &lt;menu&gt;"));
   r = await chat([{ tool: "rename_item", input: { id: SPRINT, name: "Plan Q1 sprint" } }], ask("rename sprint")); await approve(r.out);
-  check("rename keeps the task's markers", /^Plan Q1 sprint( !p2| ~1h30m| \^3pm){3}$/.test(await lastName(SPRINT)), await lastName(SPRINT));
+  check("rename keeps the task's markers", /^<b>Plan<\/b> Q1 sprint( !p2| ~1h30m| \^3pm){3}$/.test(await lastName(SPRINT)), await lastName(SPRINT));
 
   r = await chat([{ tool: "find_tasks", input: { filter: "p:1-2" } }, { text: "ok" }], ask("my urgent and high"));
   check("find_tasks uses the board's filter (p:1-2)", /match/.test(r.lastTool) && /P2 high/.test(r.lastTool) && !/Water plants/.test(r.lastTool), r.lastTool);
@@ -70,7 +70,7 @@ const lastNote = async (id) => { const lg = await fetch(W + "/__log").then(j); c
   r = await chat([{ tool: "read_note", input: { id: WATER } }, { text: "ok" }], ask("x"));
   check("read_note refuses an item that isn't a note", /isn't one of the notes/.test(r.lastTool), r.lastTool);
   r = await chat([{ tool: "create_note", input: { title: "Trip <plan>", text: "Day 1\nDay 2" } }], ask("new note"));
-  check("create_note card", r.out.pending && /Create note “Trip <plan>” in Notes/.test(r.out.pending.actions[0].summary), r.out.pending && r.out.pending.actions[0].summary);
+  check("create_note card", r.out.pending && /Create note \"Trip <plan>\" in Notes/.test(r.out.pending.actions[0].summary), r.out.pending && r.out.pending.actions[0].summary);
   await approve(r.out);
   const lg2 = await fetch(W + "/__log").then(j);
   check("create_note writes under the notes node, at the top, title escaped", lg2.some((x) => x.create && x.parent_id === NL && x.name === "Trip &lt;plan&gt;" && x.note === "Day 1\nDay 2" && x.position === "top"));
@@ -86,7 +86,7 @@ const lastNote = async (id) => { const lg = await fetch(W + "/__log").then(j); c
   const TOM = (() => { const x = new Date(); x.setDate(x.getDate() + 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; })();
   r = await chat([{ tool: "add_task", input: { parent: TOM, name: "Gardening @2:32pm ~20m !blk" } }, { tool: "add_task", input: { parent: TOM, name: "Gardening", start: "2:32pm", length: "20m" } }], ask("block 20 minutes for gardening tomorrow at 2:32pm"));
   check("typed markers are refused, with the right tool named", /reminder time \(@…\): use set_reminder/.test(r.sent) && /never type markers into names/.test(r.sent), r.sent.slice(-600));
-  check("…and the corrected call becomes a time block card", r.out.pending && r.out.pending.actions.length === 1 && r.out.pending.actions[0].summary === `Add task “Gardening” to ${TOM} (block 2:32 PM–2:52 PM)`, r.out.pending && JSON.stringify(r.out.pending.actions));
+  check("…and the corrected call becomes a time block card", r.out.pending && r.out.pending.actions.length === 1 && r.out.pending.actions[0].summary === `Add task \"Gardening\" to ${TOM} (block 2:32 PM–2:52 PM)`, r.out.pending && JSON.stringify(r.out.pending.actions));
   await approve(r.out);
   check("…written as a time block (^, ~), not a reminder (@) or !blk", (await fetch(W + "/__log").then(j)).some((x) => x.create && x.name === "Gardening ^14:32 ~20m" && x.parent_id === TOM));
   r = await chat([{ tool: "add_task", input: { parent: TODAY, name: "Call mum", start: "10am", length: "30m", reminder: "9:50am" } }], ask("call mum at 10 for half an hour, remind me at 9:50"));
@@ -98,7 +98,7 @@ const lastNote = async (id) => { const lg = await fetch(W + "/__log").then(j); c
   r = await chat([{ tool: "list_day", input: { date: TODAY } }, { text: "ok" }], ask("today"));
   check("reading tells a block from a reminder", /Water plants[^\n]*\[block 10:00 AM–10:30 AM · est 30m · reminder 9:50 AM\]/.test(r.lastTool.replace(/\\n/g, "\n")), r.lastTool);
   r = await chat([{ tool: "add_task", input: { parent: TODAY, name: "Buy ~3 apples for @alex" } }], ask("add it"));
-  check("ordinary text that looks a bit like a marker is fine", r.out.pending && r.out.pending.actions[0].summary.startsWith("Add task “Buy ~3 apples for @alex”"), r.out.pending && r.out.pending.actions[0].summary);
+  check("ordinary text that looks a bit like a marker is fine", r.out.pending && r.out.pending.actions[0].summary.startsWith("Add task \"Buy ~3 apples for @alex\""), r.out.pending && r.out.pending.actions[0].summary);
   r = await chat([{ tool: "rename_item", input: { id: WATER, name: "Water plants ^9am" } }, { text: "ok" }], ask("x"));
   check("a rename with a typed marker is refused", !r.out.pending && /time block start \(\^…\)/.test(r.sent));
   check("the instructions explain block vs reminder", /Time block or reminder\? They are different/.test(r.sent));

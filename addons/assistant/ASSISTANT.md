@@ -77,7 +77,7 @@ Click **Assistant** in the header to open the side panel. Enter sends, Shift+Ent
 
 **Looking things up.** It can search your whole outline, read any day (including the Daily page notes, and tasks inside groups), and it is given the open tasks on the days shown on the board. Examples: "What's on my plate today?", "Find tasks about the budget", "What's due Friday?"
 
-**Changing tasks.** It can add a task or a group (a bullet that holds tasks, optionally with tasks inside it), tick or un-tick a task, move an item to a date (or another item, or your Inbox), rename an item, set or remove a reminder, and add a note. Every change appears as an approval card with a checkbox per change. Choose **Apply** (unticked changes are skipped) or **Deny all**. Nothing changes before you approve. Applied changes appear in the board's undo toast. Deleting is off unless you turn on **Allow deleting** (see Settings).
+**Changing tasks.** It can add a task or a group (a bullet that holds tasks, optionally with tasks inside it), tick or un-tick a task, move an item to a date (or another item, or your Inbox), rename an item, set or remove a reminder, and add a note. Every change appears as an approval card with a checkbox per change. Choose **Apply** (unticked changes are skipped) or **Deny all**. Nothing changes before you approve. The card shows all the text a change writes, under **Full text** when the line doesn't hold it. Applied changes appear in the board's undo toast. Deleting is off unless you turn on **Allow deleting** (see Settings).
 
 **Scheduling (time blocks and estimates).** It reads and writes the board's own markers, so what it sets shows on the timeline, the desktop and the phone:
 - "Block 2 hours tomorrow at 10 for the budget": it finds the task (or adds it), moves it to that day if needed, checks the day for clashes, and proposes a time block (`^10am`) with the length as its estimate (`~2h`).
@@ -90,7 +90,7 @@ Click **Assistant** in the header to open the side panel. Enter sends, Shift+Ent
 
 **Time block or reminder?** They're different: a **time block** reserves time on the day's timeline (`^2:30pm`, with its length as the estimate `~20m`) and pops up nothing; a **reminder** is a 🔔 notification at one moment (`@14:30`) with no length. "Block", "reserve" or a length ("for 20 minutes") gets a time block; "remind me", "alert" or "ping" gets a reminder; "put it at 3" on its own makes it ask which you mean. A task can have both: "call mum at 10 for half an hour, remind me at 9:50".
 
-Renaming a task keeps its markers (priority, estimate, time block, reminder, repeat and the rest): it only changes the words. The Assistant never types markers itself: a name with marker text (`@2:32pm`, `^10am`, `~20m`, `!p1`, `!blk` …) is refused, and it uses the right setting instead.
+Renaming a task keeps its markers (priority, estimate, time block, reminder, repeat and the rest) and its WorkFlowy date: it only changes the words. Links and formatting stay when their words do; the card says when one goes. The Assistant never types markers itself: a name with marker text (`@2:32pm`, `^10am`, `~20m`, `!p1`, `!blk` …) is refused, and it uses the right setting instead.
 
 **Your Notes.** With a notes location set (Settings > Week board > Notes, or the phone's Notes location) it can list your notes, read one, start a new note, and add to the end of one ("add 'call the bank' to my Errands note"). It never replaces a note's text. Encrypted words in a note stay `‹secret›`.
 
@@ -128,7 +128,7 @@ If the assistant gives a bad value you see a ⚠ line saying what was wrong, and
 | **Default scope** | What "my tasks" means when you don't name a date: *Days shown on the board* (default), *Board plus Past due and Upcoming*, or *All open tasks* (it may also search your outline). The assistant is given those tasks up front. |
 | **Standing instructions** | Free text (up to 1,000 characters) sent with every message, for example "Keep replies short" or "Open tasks means this week plus Past due". They cannot allow deleting, or changing things without your approval. |
 | **Changes** | *Ask before changing* (default) or *Read-only*, where it can look but never proposes changes. |
-| **Allow deleting** | Off by default. When on, it can propose deleting an item and everything under it, only when you asked for that specific item. The approval card names the item and counts its sub-items, and the toast has **Undo** (the restored copy gets new ids; very large items, over 300 sub-items, are only partly restored). It never deletes day pages, a day's notes bullet, your Inbox, your Notes node or a Plan day source, nor anything that holds one of them. At most 5 deletes are accepted per request. It never applies in Read-only mode. |
+| **Allow deleting** | Off by default. When on, it can propose deleting an item and everything under it, only when you asked for that specific item. The approval card names the item and counts its sub-items, and the toast has **Undo** (the restored copy gets new ids; very large items, over 300 sub-items, are only partly restored). It never deletes day pages (or a month or year of the calendar), a day's notes bullet, your Inbox, your Notes node or a Plan day source, nor anything that holds one of them. At most 5 deletes are accepted per request. It never applies in Read-only mode. |
 
 Model, scope, instructions and the other Assistant settings are saved in this browser only.
 
@@ -168,7 +168,7 @@ WorkFlowy limits how fast it can be asked for things, and a question like "how b
 
 ## Testing
 
-`node addons/assistant/test/run.js` (from the board's folder) runs the Assistant's tests against fake WorkFlowy, Anthropic and Ollama servers in the `test` folder: no network, no API keys, and nothing written outside a temporary folder. Each suite gets fresh fakes and a fresh board on free ports, and the command exits with 1 if anything fails. Name a suite to run just that one: `safety` (encrypted text, renames, the delete guard, Inbox and notes), `streaming` (streaming, Stop, prompt caching), `features` (scheduling, priorities, filters, Notes, the phone switch), `requests` (WorkFlowy's request limit) or `ollama`.
+`node addons/assistant/test/run.js` (from the board's folder) runs the Assistant's tests against fake WorkFlowy, Anthropic and Ollama servers in the `test` folder: no network, no API keys, and nothing written outside a temporary folder. Each suite gets fresh fakes and a fresh board on free ports, and the command exits with 1 if anything fails. Name a suite to run just that one: `safety` (encrypted text, renames, the delete guard, Inbox and notes), `streaming` (streaming, Stop, prompt caching), `changes` (approval cards, Undo, moves, renames, the delete guard), `features` (scheduling, priorities, filters, Notes, the phone switch), `requests` (WorkFlowy's request limit) or `ollama`.
 
 ## What it can and cannot do
 

@@ -107,12 +107,14 @@ function aiGuard(next) {
   bar.onclick = (e) => {
     const a = e.target.dataset && e.target.dataset.a;
     if (!a) return;
+    if (a !== "cancel" && aiBusyNote()) return;
     if (a === "save" && !aiSaveChat()) return;
     bar.hidden = true;
     if (a !== "cancel") next();
   };
 }
 function aiShowLog() { document.getElementById("aiHistory").hidden = true; aiLog.hidden = false; aiForm.hidden = false; }
+function aiBusyNote() { if (aiBusy) showToast("Wait for the answer to finish, or go back to the chat and press Stop", false); return aiBusy; }     // the running answer belongs to the chat on screen
 function aiLoadChat(c) {
   aiClear();
   aiLog.querySelector(".aihint").remove();
@@ -138,7 +140,7 @@ function aiShowHistory() {
     const st = document.createElement("strong"); st.textContent = c.title;
     const sm = document.createElement("small"); sm.textContent = new Date(c.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
     t.append(st, sm);
-    t.onclick = () => aiGuard(() => aiLoadChat(c));
+    t.onclick = () => { if (!aiBusyNote()) aiGuard(() => aiLoadChat(c)); };
     const del = document.createElement("button");
     del.type = "button"; del.textContent = "✕"; del.title = "Delete this saved chat";
     del.onclick = () => {
@@ -313,6 +315,7 @@ const AI_UI = {
 async function aiRunUi(ui, onlyResults) {
   const results = {};
   for (const c of ui.calls) {
+    if (aiStopped) break;
     const fn = Object.prototype.hasOwnProperty.call(AI_UI, c.name) ? AI_UI[c.name] : null;
     try {
       if (!fn) throw new Error("unknown board tool");
@@ -329,8 +332,8 @@ const aiStepLine = (s) => aiAdd("aistep" + (s.done ? " done" : s.error || s.deni
 function aiApplied(undo, changed) {                        // approved changes: Undo in the board's toast, and the board re-read
   if (undo && undo.length) {
     const label = "AI: " + [...new Set(undo.map((u) => u.label))].join("; ").slice(0, 80);
-    const ops = undo.slice();
-    pushUndo(label, async () => { for (const op of ops.reverse()) { if (op.restore) await restoreTree(op.restore.parent, op.restore.snap); else await call(op.method, op.path, op.body); } });
+    const ops = undo.slice().reverse();
+    pushUndo(label, async () => { while (ops.length) { const op = ops[0]; if (op.restore) await restoreTree(op.restore.parent, op.restore.snap); else await call(op.method, op.path, op.body); ops.shift(); } });      // steps already undone aren't repeated if a later one fails and Undo is pressed again
   }
   if (changed) { for (const id in kids) delete kids[id]; for (const id in nest) delete nest[id]; loadWeek(true); loadPage(); }
 }
@@ -367,6 +370,10 @@ function aiPendingCard(p) {
     c.type = "checkbox"; c.checked = true; c.dataset.id = a.id; checks.push(c);
     const s = document.createElement("span"); s.textContent = a.summary;
     l.append(c, s); box.appendChild(l);
+    if (a.detail) {                                      // the whole text this change writes, when the line above doesn't show it all
+      const det = document.createElement("details"), sum = document.createElement("summary"), pre = document.createElement("pre");
+      det.open = true; sum.textContent = "Full text"; pre.textContent = a.detail; det.append(sum, pre); box.appendChild(det);
+    }
   }
   const btns = document.createElement("div"); btns.className = "btns";
   const ok = document.createElement("button"), no = document.createElement("button");
@@ -442,6 +449,7 @@ async function aiStreamTurn(payload, wait) {
       if (out.ui) {                                        // board tools run here, then the same answer carries on
         endLive(true);
         const results = await aiRunUi(out.ui, true);
+        if (aiStopped) throw new Error("stopped");         // Stop was pressed while a board tool ran: don't ask the model again
         payload = { resume: out.ui.token, uiResults: results };
         continue;
       }

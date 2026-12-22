@@ -9,6 +9,7 @@ const SUITES = {
   safety:    { boards: { T_BOARD: {} } },
   streaming: { boards: { T_BOARD: {} } },
   features:  { boards: { T_BOARD: {}, T_PHONE_BOARD: { AI_PHONE: "1" } } },
+  changes:   { boards: { T_BOARD: {}, T_COLD_BOARD: {} } },
   requests:  { boards: { T_BOARD: { AI_WF_BUDGET: "3" } } },
   ollama:    { boards: { T_OLLAMA_BOARD: { AI_PROVIDER: "ollama" } }, ollama: true },
 };

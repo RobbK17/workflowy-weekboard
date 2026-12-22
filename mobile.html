@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.6">
+<meta name="version" content="1.6.7">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -684,7 +684,7 @@ function paintOffNote() {
     n.hidden = false;
     n.textContent = waiting === 1 ? "1 change waiting" : waiting + " changes waiting";
     if (flushHold) {
-      n.textContent += flushHold === "unknown" ? ". This phone couldn't tell whether the day changed — tap to choose." : ". The day changed — tap to choose.";
+      n.textContent += flushHold === "gone" ? ". One is for a line that is no longer in WorkFlowy — tap to choose." : flushHold === "unknown" ? ". This phone couldn't tell whether the day changed — tap to choose." : ". The day changed — tap to choose.";
       n.classList.add("tap");
       n.onclick = () => { flushQueue({ ask: true }); };
     }
@@ -701,7 +701,7 @@ function paintOffNote() {
 function materialize(parent, nodes) {
   let list = (nodes || []).map((n) => ({ ...n, data: n.data ? { ...n.data } : n.data }));
   for (const op of offQueue) {
-    if (op.t === "add" && op.parent === parent && !list.some((n) => n.id === op.tmp)) list.push({ id: op.tmp, parent_id: parent, name: op.name, note: "", priority: 1e9, completedAt: op.done ? 1 : null, data: { layoutMode: op.layoutMode || "bullets" } });
+    if (op.t === "add" && op.parent === parent && !list.some((n) => n.id === op.tmp)) list.push({ id: op.tmp, parent_id: parent, name: op.name, note: op.note || "", priority: 1e9, completedAt: op.done ? 1 : null, data: { layoutMode: op.layoutMode || "bullets" } });
     if (op.t === "move" && op.parent !== parent) list = list.filter((n) => n.id !== op.id);
   }
   for (const op of offQueue) {
@@ -711,7 +711,7 @@ function materialize(parent, nodes) {
     if (found) list.push({ ...found, parent_id: parent });
   }
   for (const n of list) for (const op of offQueue) {
-    if (op.t === "patch" && op.id === n.id) { if (op.name != null) n.name = op.name; if (op.layoutMode) n.data = { ...(n.data || {}), layoutMode: op.layoutMode }; }
+    if (op.t === "patch" && op.id === n.id) { if (op.name != null) n.name = op.name; if (op.note != null) n.note = op.note; if (op.layoutMode) n.data = { ...(n.data || {}), layoutMode: op.layoutMode }; }
     if (op.t === "done" && op.id === n.id) n.completedAt = op.done ? (n.completedAt || 1) : null;
   }
   return list;
@@ -734,7 +734,7 @@ async function qPush(op) {
   if (op.t === "patch" || op.t === "done" || op.t === "move") {
     const add = offQueue.find((x) => x.t === "add" && x.tmp === op.id);
     if (add) {
-      if (op.t === "patch") { if (op.name != null) add.name = op.name; if (op.layoutMode) add.layoutMode = op.layoutMode; }
+      if (op.t === "patch") { if (op.name != null) add.name = op.name; if (op.note != null) add.note = op.note; if (op.layoutMode) add.layoutMode = op.layoutMode; }
       if (op.t === "done") add.done = op.done;
       if (op.t === "move") { add.parent = op.parent; add.position = op.position; }
       await qSave(); paintOffNote(); return;
@@ -759,6 +759,8 @@ function rewriteTmp(tmp, id) {
     if (op.ids) op.ids = op.ids.map((x) => x === tmp ? id : x);
   }
   const fix = (n) => { if (n && n.id === tmp) n.id = id; };
+  if (notesCache[tmp]) { notesCache[id] = notesCache[tmp]; delete notesCache[tmp]; fix(notesCache[id]); }      // a page made offline, also when it is still open
+  fix(currentNote);
   for (const k in allOf) for (const n of allOf[k] || []) fix(n);
   for (const k in cache) for (const n of cache[k] || []) fix(n);
   for (const b in nest) for (const n of (nest[b] && nest[b].todos) || []) fix(n);
@@ -779,7 +781,7 @@ async function offlineTakeWrite(method, path, body) {
   if (method !== "POST") return undefined;
   if (path === "/nodes") {
     const tmp = "off" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    await qPush({ t: "add", tmp, parent: body.parent_id, name: body.name || "", layoutMode: body.layoutMode || "bullets", position: body.position || "bottom", done: false });
+    await qPush({ t: "add", tmp, parent: body.parent_id, name: body.name || "", ...(body.note ? { note: body.note } : {}), layoutMode: body.layoutMode || "bullets", position: body.position || "bottom", done: false });
     return { item_id: tmp };
   }
   const acted = /^\/nodes\/([^/]+)(?:\/(complete|uncomplete|move))?$/.exec(path || "");
@@ -787,9 +789,10 @@ async function offlineTakeWrite(method, path, body) {
   const id = decodeURIComponent(acted[1]), act = acted[2];
   if (act === "complete" || act === "uncomplete") { await qPush({ t: "done", id, done: act === "complete" }); return null; }
   if (act === "move") { await qPush({ t: "move", id, parent: body.parent_id, position: body.position }); return null; }
-  if (body && (typeof body.name === "string" || typeof body.layoutMode === "string")) {
+  if (body && (typeof body.name === "string" || typeof body.note === "string" || typeof body.layoutMode === "string")) {
     const op = { t: "patch", id };
     if (typeof body.name === "string") op.name = body.name;
+    if (typeof body.note === "string") op.note = body.note;
     if (typeof body.layoutMode === "string") op.layoutMode = body.layoutMode;
     await qPush(op);
     return null;
@@ -956,6 +959,29 @@ function askSend(check) {
     });
   });
 }
+// A waiting change for a line that was deleted elsewhere: it can never be sent, so show what was typed and let it be skipped.
+function askGone(op) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const shade = $("shade"), prev = shade.onclick;
+    const done = (yes) => { if (settled) return; settled = true; shade.onclick = prev; closeSheet(); resolve(yes); };
+    shade.onclick = () => done(false);
+    const text = [op.name != null ? plain(op.name) : "", op.note || ""].filter(Boolean).join("\n");
+    openSheet((s) => {
+      head(s, "This line is no longer in WorkFlowy", op.t === "add" ? "The place this was added to was deleted, so it can't be saved there." : op.t === "move" ? "The line, or the place it was moved to, was deleted. This move can't be saved." : "It was deleted after this phone saved it, so your change can't be saved.");
+      if (text) {
+        const ta = document.createElement("textarea"); ta.readOnly = true; ta.value = text; ta.setAttribute("aria-label", "What you typed"); s.appendChild(ta);
+        sbtn(s, "Copy the text", () => copyText(text, ta));
+      }
+      sbtn(s, "Skip this change", () => done(true), "danger");
+      sbtn(s, "Not now", () => done(false), "cancel");
+    });
+  });
+}
+async function copyText(text, ta) {
+  try { await navigator.clipboard.writeText(text); toast("Copied"); }
+  catch (e) { if (ta) { ta.focus(); ta.select(); } toast("Couldn't copy. Select the text and copy it by hand."); }
+}
 async function callNet(method, path, body) {
   const res = await fetch(API + path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out. Redirecting to the sign-in page…"); }
@@ -1012,6 +1038,7 @@ async function flushQueue(opts) {
   if (flushing) return false;
   flushing = true;
   const started = offQueue.length;
+  let skipped = 0;
   const orders = new Map();
   for (const op of offQueue) if (op.t === "order") orders.set(op.day, op.ids.slice());
   const days = new Set();
@@ -1020,19 +1047,22 @@ async function flushQueue(opts) {
       const op = offQueue[0];
       if (op.t === "order") { offQueue.shift(); continue; }
       if (op.t === "move" && typeof op.position === "number" && orders.has(op.parent)) { offQueue.shift(); continue; }
+      try {
       if (op.t === "add") {
         const req = { parent_id: op.parent, name: op.name, position: op.position || "bottom" };
+        if (op.note) req.note = op.note;
         if (op.layoutMode && op.layoutMode !== "bullets") req.layoutMode = op.layoutMode;
         const res = await callNet("POST", "/nodes", req);
         const id = res && (res.item_id || res.id || (res.node && res.node.id));
         if (!id) throw new Error("WorkFlowy did not save the new line.");
         rewriteTmp(op.tmp, id);
         for (const [day, ids] of orders) orders.set(day, ids.map((x) => x === op.tmp ? id : x));
-        if (op.done) await callNet("POST", `/nodes/${id}/complete`);
         if (ISO_DAY.test(op.parent)) days.add(op.parent);
+        if (op.done) { offQueue[0] = { t: "done", id, done: true }; await qSave(); continue; }      // it is in WorkFlowy now: only the tick is left, so a failed tick can't add it twice
       } else if (op.t === "patch") {
         const body = {};
         if (op.name != null) body.name = op.name;
+        if (op.note != null) body.note = op.note;
         if (op.layoutMode) body.layoutMode = op.layoutMode;
         await callNet("POST", `/nodes/${op.id}`, body);
       } else if (op.t === "done") {
@@ -1040,6 +1070,17 @@ async function flushQueue(opts) {
       } else if (op.t === "move") {
         await callNet("POST", `/nodes/${op.id}/move`, { parent_id: op.parent, position: op.position });
         if (ISO_DAY.test(op.parent)) days.add(op.parent);
+      }
+      } catch (e) {
+        if (!/\(404\)/.test((e && e.message) || "")) throw e;
+        if (!(await askGone(op))) { const held = new Error("held"); held.held = true; throw held; }
+        const gone = op.t === "add" ? op.tmp : op.id;
+        if (op.t === "add") for (const [day, ids] of orders) orders.set(day, ids.filter((x) => x !== gone));
+        const left = offQueue.slice(1).filter((x) => op.t === "move" || x.id !== gone);      // the line is gone, so its other changes are too
+        skipped += offQueue.length - left.length;
+        offQueue = left;
+        await qSave();
+        continue;
       }
       offQueue.shift();
       await qSave();
@@ -1053,13 +1094,15 @@ async function flushQueue(opts) {
     usingCache = false;
     err("");
     paintOffNote();
-    toast(started === 1 ? "Saved 1 change" : "Saved " + started + " changes");
+    const sent = Math.max(0, started - skipped);
+    toast((sent === 1 ? "Saved 1 change" : "Saved " + sent + " changes") + (skipped ? ", skipped " + skipped : ""));
     if (days.size) await reloadDays([...days]).catch(() => {});
     return true;
   } catch (e) {
     for (const [day, ids] of orders) if (!offQueue.some((op) => op.t === "order" && op.day === day)) offQueue.push({ t: "order", day, ids });
     try { await qSave(); } catch (e2) { /* still in memory */ }
     flushing = false;
+    if (e && e.held) { flushHold = "gone"; paintOffNote(); return false; }
     paintOffNote();
     if (!/Signed out/.test((e && e.message) || "")) err("Couldn't save the waiting changes: " + ((e && e.message) || "offline"));
     return false;
@@ -1489,15 +1532,17 @@ function openNote(k, n) {
         if (n) { const old = n.name, next = applyEdit(old, v + mkText()); await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; delete dayNotes[k]; pushUndo("Note edited", async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; delete dayNotes[k]; draw(); }); }
         else { const nm = v + mkText(); const r = await call("POST", "/nodes", { parent_id: k, name: nm, layoutMode: "bullets", position: "bottom" }); const nn = { id: r.item_id, name: nm, priority: 1e9 }; (dayNotes[k] || (dayNotes[k] = [])).push(nn); (allOf[k] = allOf[k] || []).push(nn); delete dayNotes[k]; }
         err(""); closeSheet(); draw();
-      } catch (e) { err(e.message); closeSheet(); }
+      } catch (e) { g.disabled = false; bad.textContent = "Not saved: " + e.message; bad.hidden = false; }      // the sheet stays, with what you typed
     };
     row.append(c, g); s.appendChild(row);
+    const bad = document.createElement("div"); bad.className = "sub"; bad.setAttribute("role", "alert"); bad.style.color = "#c62828"; bad.hidden = true; s.appendChild(bad);
     if (n) sbtn(s, "Delete note", async () => {
       closeSheet();
       const old = n.name, b = noteBul[k];
       try {
         await call("DELETE", `/nodes/${n.id}`); dayNotes[k] = (dayNotes[k] || []).filter((x) => x.id !== n.id); allOf[k] = (allOf[k] || []).filter((x) => x.id !== n.id); err(""); draw();
-        pushUndo("Note deleted", async () => { if (n._legacy && !b) return; await call("POST", "/nodes", { parent_id: n._legacy ? b.id : k, name: old, layoutMode: "bullets", position: "bottom" }); delete dayNotes[k]; await loadDay(k); draw(); });
+        let back = false;
+        pushUndo("Note deleted", async () => { if (n._legacy && !b) return; if (!back) { await call("POST", "/nodes", { parent_id: n._legacy ? b.id : k, name: old, layoutMode: "bullets", position: "bottom" }); back = true; } delete dayNotes[k]; await loadDay(k); draw(); });
       } catch (e) { err(e.message); }
     }, "danger");
     setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 50);
@@ -2253,8 +2298,9 @@ async function doSaveNote() {
     }
     cur.note = text;                                       // what WorkFlowy now holds (sealed), so a later lock shows the right 🔒s
     noteTitleEdited = false;
-    status.textContent = "Saved ✓"; status.classList.remove("saving");
-    setTimeout(() => { if (status.textContent === "Saved ✓") status.textContent = ""; }, 2000);     // gone again, so the title gets the room back
+    const okText = offQueue.some((op) => (op.id || op.tmp) === cur.id) ? "Saved on this phone" : "Saved ✓";      // offline: waiting to be sent
+    status.textContent = okText; status.classList.remove("saving");
+    setTimeout(() => { if (status.textContent === okText) status.textContent = ""; }, 2000);     // gone again, so the title gets the room back
   } catch (e) {
     noteDirty = true;
     status.textContent = "Error: " + e.message; status.classList.remove("saving");
@@ -2282,8 +2328,19 @@ $("noteBack").onclick = async () => {
   }
   if (noteSaveTimer) { clearTimeout(noteSaveTimer); noteSaveTimer = null; }
   await saveNote();                                         // also waits for a save already under way
+  if (currentNote && noteDirty) await saveNote();           // typed during that save, or it failed: once more
+  if (currentNote && noteDirty) return askUnsavedPage();
   closeNoteEditor();
 };
+function askUnsavedPage() {                                 // the save failed: the page stays open unless you choose to drop the text
+  openSheet((s) => {
+    head(s, "This page isn't saved", $("noteStatus").textContent.replace(/^Error: /, "") || "The last change couldn't be saved.");
+    sbtn(s, "Try again", () => { closeSheet(); $("noteBack").onclick(); });
+    sbtn(s, "Copy the text", () => copyText($("noteText").value, null));
+    sbtn(s, "Leave without saving", () => { closeSheet(); noteDirty = false; closeNoteEditor(); }, "danger");
+    sbtn(s, "Keep editing", closeSheet, "cancel");
+  });
+}
 $("noteMenu").onclick = () => {
   if (!currentNote) return;
   openSheet((s) => {
@@ -2299,7 +2356,7 @@ $("noteMenu").onclick = () => {
               await call("DELETE", `/nodes/${currentNote.id}`);
               delete notesCache[currentNote.id];
               toast("Page deleted");
-            } catch (e) { err(e.message); }
+            } catch (e) { toast("Couldn't delete the page: " + e.message); return; }
           }
           closeNoteEditor();
         }, "danger");
@@ -2651,7 +2708,12 @@ function pushUndo(label, run) { undoStack.push({ label, run }); if (undoStack.le
 async function doUndo() {
   const u = undoStack.pop(); $("toast").style.display = "none";
   if (!u) { toast("Nothing to undo"); return; }
-  try { await u.run(); err(""); draw(); toast("Undone: " + u.label); } catch (e) { err("Couldn't undo: " + e.message); }
+  try { await u.run(); err(""); draw(); toast("Undone: " + u.label); } catch (e) {
+    const again = !/\((400|403|404)\)/.test(e.message || "");      // refused for good: trying again can't help
+    if (again) undoStack.push(u);
+    err("Couldn't undo: " + e.message); draw();
+    if (again) toast("Undo didn't finish. Try it again:", true);
+  }
 }
 const shortText = (n) => { const x = shown(n.name) || "task"; return x.length > 32 ? x.slice(0, 31) + "…" : x; };
 
@@ -3091,7 +3153,8 @@ function openDelete(n) {
       try {
         await call("DELETE", `/nodes/${n.id}/mirror`); removeNode(n.id); err(""); draw();
         await reloadDays(Object.keys(cache));
-        pushUndo("Removed mirror", async () => { await call("POST", `/nodes/${origin}/mirror`, { parent_id: await dayLineId(w ? w.pid : sel), position: "bottom" }); await reloadDays([w && w.day]); });
+        let back = false;
+        pushUndo("Removed mirror", async () => { if (!back) { await call("POST", `/nodes/${origin}/mirror`, { parent_id: await dayLineId(w ? w.pid : sel), position: "bottom" }); back = true; } await reloadDays([w && w.day]); });
       } catch (e) { err(e.message); }
     }, "danger");
     sbtn(s, "Cancel", closeSheet, "cancel");

@@ -1,5 +1,20 @@
 # AI Assistant Changelog
 
+## 0.6.1
+
+- **Undo of the assistant's changes** can be tried again if WorkFlowy stops it partway: it goes on where it stopped instead of repeating the steps already undone. (Works with board 1.6.7.)
+- **Deleting:** calendar days, months and years are now really refused, and so is an item holding your Inbox, Notes or a Plan day source right after a restart (before, that check could be skipped). The card says so when an item is too large for Undo to restore all of it.
+- **Undo** puts a moved or reordered item back in its old place, not at the top, and a rename back to the text the task had just before.
+- **Renaming** keeps a WorkFlowy date, and links and formatting whose words are still there. The card says when a link or formatting goes. Ordinary words after a repeat (`!every week the plants`) or `@5` are no longer copied into the new name.
+- **Approval cards** show all the text a change writes (notes, a group's tasks, long names).
+- **Bulk moves** keep the items' order.
+- **A group or all-day notes stopped partway** by WorkFlowy can be undone, and the assistant hears what is missing.
+- **Notes with encrypted words** can be replaced when each `‹secret›` is kept.
+- **Long answers:** the limit is higher, and an answer that still gets cut off says so. A change that was cut off is not proposed.
+- **Stop** also works while a board tool runs, and a saved chat can't be opened while an answer is arriving.
+- New test group: `changes`.
+- Files changed: `backend.js`, `page.js`, `page.html`, `mobile.js`, `mobile.css`, `manifest.json`, `ASSISTANT.md`, `test/`.
+
 ## 0.5.0
 
 - **Bulk move** (`move_many`): move 2–20 items to the same destination in one call. Each item gets its own checkbox on the approval card, so you can approve or decline individually. "Move all those to Friday" or "move tasks 1–5 to Inbox" now works in one step instead of repeated `move_task` calls.

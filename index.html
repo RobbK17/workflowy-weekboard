@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.6">
+<meta name="version" content="1.6.7">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -76,7 +76,7 @@
   @media (max-width: 820px) {
     .settings-box { height: 100dvh; }
     .set-body { flex-direction: column; }
-    .set-nav { width: auto; flex-direction: row; border-right: none; border-bottom: 1px solid var(--border); }
+    .set-nav { width: auto; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); }
   }
   .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box;
          background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px;
@@ -98,6 +98,9 @@
   .setrow { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 7px 8px; font-size: 14px; }
   .setrow > span { flex: 1; min-width: 0; }
   .setrow small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 1px; }
+  #adnList .setrow { border-top: 1px solid var(--border); }
+  #adnList .setrow > span:last-child { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+  #adnList .bad small { color: var(--danger); }
   .setrow .seg button { padding: 3px 14px; font-size: 13px; }
   .seg { display: inline-flex; }
   .seg button { border-radius: 0; margin-left: -1px; }
@@ -1211,6 +1214,7 @@
         <button type="button" role="tab" data-sec="write">Features</button>
         <button type="button" role="tab" data-sec="cal">Calendar</button>
         <!--@addons:tab-->
+        <button type="button" role="tab" data-sec="addons">Add-ons</button>
       </nav>
       <div class="set-pane setpane" data-sec="board">
         <label><input type="checkbox" class="readEditCb"><span>Disable the original double-click edit in read mode<small>Everywhere on the desktop. Ticked: in read mode (and on cards with “Edit cards in place” off) clicking or double-clicking a line no longer opens the pop-up editor. Use the pencil, or turn on in-place editing, to type</small></span></label>
@@ -1367,6 +1371,12 @@
       </div>
       </div>
       <!--@addons:pane-->
+      <div class="set-pane setpane" data-sec="addons" hidden>
+      <div class="srcs">
+        <div class="sh">Add-ons<small>What this board is running. Add-ons are loaded when the server starts, so restart it after you update one.</small></div>
+        <div id="adnList" role="status"></div>
+      </div>
+      </div>
     </div>
   </div>
 </div>
@@ -1456,7 +1466,7 @@
       <button id="fltHelpBtn" class="mini" type="button" aria-expanded="false" title="What you can type" aria-label="What you can type">?</button>
     </div>
     <div class="flt-help" id="fltHelp" hidden>
-      <div><b>Words</b> must all match (name or note). <code>"exact phrase"</code>, <code>-word</code> leaves matches out, <code>#tag</code> and <code>@person</code> match whole words.</div>
+      <div><b>Words</b> must all match (name or note). <code>"exact phrase"</code>, <code>-word</code> leaves matches out (<code>-p:1</code> <code>-due:week</code> too), <code>#tag</code> and <code>@person</code> match whole words.</div>
       <div><b>p:</b> priority: <code>p:1</code> <code>p:1-2</code> <code>p:none</code> <code>p:any</code>. Set it with <code>!p1</code>&hellip;<code>!p4</code> in a task.</div>
       <div><b>due:</b> the calendar day it sits on: <code>today</code> <code>tomorrow</code> <code>overdue</code> (last 60 days) <code>week</code> <code>nextweek</code> <code>lastweek</code> <code>7d</code> <code>2026-11-04</code> <code>2026-11-01..2026-11-15</code> <code>none</code> (not on a day) <code>any</code>.</div>
       <div><b>est:</b> time estimate: <code>est:none</code> <code>est:any</code> <code>est:&lt;30m</code> <code>est:&gt;=1h</code>. Set it with <code>~30m</code> or <code>~1h30m</code> in a task.</div>
@@ -2374,13 +2384,15 @@ async function commitReorder(dayKey, ids, id, name) {
   const wfPos = outlinePosition(dayKey, ids, id);
   const prevOrder = sortCache[dayKey] ? sortCache[dayKey].slice() : null;
   const oldApi = (dayAll[dayKey] || []).slice().sort((a, b) => a.priority - b.priority).findIndex((n) => n.id === id);
+  let moved = false;
   await act(async () => {
-    try { await call("POST", `/nodes/${id}/move`, { parent_id: dayKey, position: wfPos }); } catch (err) { showError("Reorder failed: " + err.message); }
+    try { await call("POST", `/nodes/${id}/move`, { parent_id: dayKey, position: wfPos }); } catch (err) { throw new Error("Reorder failed: " + err.message); }      // refused: nothing is saved and there is nothing to undo
+    moved = true;
     await saveSortOrder(dayKey, ids);
     await loadDay(dayKey);
   });
-  pushUndo(`Reordered "${name || "task"}" to position ${shown + 1}`, async () => {
-    try { await call("POST", `/nodes/${id}/move`, { parent_id: dayKey, position: oldApi < 0 ? 0 : oldApi }); } catch (err) { /* best effort */ }
+  if (moved) pushUndo(`Reordered "${name || "task"}" to position ${shown + 1}`, async () => {
+    await call("POST", `/nodes/${id}/move`, { parent_id: dayKey, position: oldApi < 0 ? 0 : oldApi });
     if (prevOrder) await saveSortOrder(dayKey, prevOrder); else await clearSortOrder(dayKey);
     await loadDay(dayKey);
   });
@@ -2504,13 +2516,15 @@ async function tbWfPull() {
     return changed;
   } catch (e) { console.warn("tbWfPull error:", e.message); return false; }
 }
+const newNodeId = (r) => (r && (r.item_id || r.id || (r.node && r.node.id))) || null;      // WorkFlowy answers a new line with item_id
 async function tbWfRegisterServer(syncId) {
   const name = tbSyncGetName(); if (!name) return;
   try {
     if (!tbSyncIds) await tbWfFetchChildren(syncId);
     let servers = [];
     if (tbSyncIds.servers) {
-      try { servers = JSON.parse((await call("GET", `/nodes/${tbSyncIds.servers}`)).note || "[]"); } catch (e) { servers = []; }
+      const got = await call("GET", `/nodes/${tbSyncIds.servers}`), nd = got && (got.node || got);      // { node: … }
+      try { servers = JSON.parse((nd && nd.note) || "[]"); } catch (e) { servers = []; }
       if (!Array.isArray(servers)) servers = [];
     }
     const now = new Date().toISOString();
@@ -2521,7 +2535,7 @@ async function tbWfRegisterServer(syncId) {
       await call("POST", `/nodes/${tbSyncIds.servers}`, { note });
     } else {
       const r = await call("POST", "/nodes", { parent_id: syncId, name: "servers", note, layoutMode: "bullets", position: "bottom" });
-      tbSyncIds.servers = r.id || (r.node && r.node.id);
+      tbSyncIds.servers = newNodeId(r);
     }
   } catch (e) { console.warn("tbWfRegisterServer:", e.message); }
 }
@@ -2534,11 +2548,11 @@ function tbWfPush(which) {
       // Create children if they don't exist yet
       if (!tbSyncIds.tpl) {
         const r = await call("POST", "/nodes", { parent_id: syncId, name: "templates", note: localStorage.getItem("tbTemplate") || "{}", layoutMode: "bullets", position: "bottom" });
-        tbSyncIds.tpl = r.id || (r.node && r.node.id);
+        tbSyncIds.tpl = newNodeId(r);
       }
       if (!tbSyncIds.presets) {
         const r = await call("POST", "/nodes", { parent_id: syncId, name: "quick-blocks", note: localStorage.getItem("tbPresets") || "[]", layoutMode: "bullets", position: "bottom" });
-        tbSyncIds.presets = r.id || (r.node && r.node.id);
+        tbSyncIds.presets = newNodeId(r);
       }
       if (which === "tpl" || which === "both") {
         await call("POST", `/nodes/${tbSyncIds.tpl}`, { note: localStorage.getItem("tbTemplate") || "{}" });
@@ -5351,7 +5365,7 @@ function renderPage() {
       ids.splice(toIdx, 0, dragId);
       // Persist in WorkFlowy with numeric position, then update board overlay as fallback
       const moveId = dragId;
-      try { await call("POST", `/nodes/${moveId}/move`, { parent_id: viewItem, position: toIdx }); } catch (err) { showError("Reorder failed: " + err.message); }
+      try { await call("POST", `/nodes/${moveId}/move`, { parent_id: viewItem, position: toIdx }); } catch (err) { showError("Reorder failed: " + err.message); renderPage(); return; }
       await saveSortOrder(viewItem, ids);
       renderPage();
     });
@@ -5452,7 +5466,7 @@ function addRow(parent, level) {
     const r = await addLines(parent.id, items);
     if (r.error) showError(r.error.message);
     if (r.top.length) pushUndo(`Added ${r.done} ${r.done === 1 ? "line" : "lines"}`, async () => {
-      for (const id of r.top) await call("DELETE", `/nodes/${id}`);
+      for (const id of r.top) await patient(() => deleteItem(id));
       await reloadAfter();
     });
     try { await reloadAfter(); } catch (err) { showError(err.message); }
@@ -5752,6 +5766,38 @@ function showSettingsSection(sec) {
   try { localStorage.setItem("settingsSection", sec); } catch (e) {}
 }
 document.querySelectorAll(".set-nav button").forEach((b) => { b.onclick = () => { showSettingsSection(b.dataset.sec); if (b.dataset.sec === "ai" && typeof loadAiStatus === "function") loadAiStatus(); }; });
+// Settings > Add-ons: the board's own version and each add-on's, with the reason when one was not loaded. Asked again on every
+// visit, so a server that was restarted meanwhile is shown as it is now.
+async function addonsLoad() {
+  const list = document.getElementById("adnList");
+  const row = (name, about, version, status, bad) => {
+    const d = document.createElement("div"); d.className = "setrow" + (bad ? " bad" : "");
+    for (const [text, small] of [[name, about], [version, status]]) {
+      const s = document.createElement("span"), m = document.createElement("small");
+      s.textContent = text; m.textContent = small; s.append(m); d.append(s);
+    }
+    return d;
+  };
+  const say = (text) => { const d = document.createElement("div"); d.className = "setrow"; d.textContent = text; return d; };
+  const page = (document.querySelector('meta[name="version"]') || {}).content || "?";
+  try {
+    const r = await fetch("/addons");
+    if (!r.ok) throw new Error("the server answered " + r.status);
+    const j = await r.json(), server = j.board || (document.querySelector('meta[name="server-version"]') || {}).content || page;
+    const same = server === page, ahead = newer(page, server);        // the page is read from disk at once; the server keeps its version until it restarts
+    const about = same ? "The board itself" : ahead ? `This page is v${page}, newer than the running server. Restart the server; if that doesn't help, update server.js too.` : `This page is v${page}, older than the running server. Reload it; if that doesn't help, update index.html too.`;
+    const rows = [row("Workflowy Week Board", about, "v" + server, same ? "Running" : ahead ? "Restart needed" : "Page is older", !same)];
+    for (const a of j.addons || []) {
+      const v = a.version && a.version !== "?" ? "v" + a.version : "No version";
+      if (a.status === "loaded") rows.push(row(a.name, String(a.description || "").split(/(?<=\.) /)[0], v, "Loaded"));   // the first sentence is enough here
+      else if (a.status === "skipped") rows.push(row(a.name, "Not used here: " + a.error, v, "Off"));
+      else rows.push(row(a.name, "Not loaded: " + (a.error || "unknown problem"), v, "Problem", true));
+    }
+    if (rows.length === 1) rows.push(say("No add-ons are installed."));
+    list.replaceChildren(...rows);
+  } catch (e) { list.replaceChildren(say("Couldn't read the list: " + e.message)); }
+}
+document.querySelector('[data-sec="addons"][role="tab"]').addEventListener("click", addonsLoad);
 function setSettingsOpen(on) {
   settingsPop.hidden = !on;
   settingsBtn.setAttribute("aria-expanded", on ? "true" : "false");
@@ -6153,13 +6199,15 @@ async function mirrorMany(items, dest) {
   const here = [...(cache[dest] || []), ...(dayBullets[dest] || [])];
   const originOf = (n) => mirrorOrigin(n) || (n && n.id);
   const made = [], skipped = [];
-  let parentId = null;
+  let parentId = null, failed = null;
   for (const it of items) {
     const origin = originOf(it.node) || it.id;
     if (it.from === dest || here.some((c) => c.id === origin || mirrorOrigin(c) === origin)) { skipped.push(it); continue; }
-    parentId = parentId || await dayLineId(dest);
-    const r = await call("POST", `/nodes/${it.id}/mirror`, { parent_id: parentId, position: "bottom" });
-    if (r && r.item_id) made.push({ id: r.item_id, name: it.name });
+    try {
+      parentId = parentId || await dayLineId(dest);
+      const r = await patient(() => call("POST", `/nodes/${it.id}/mirror`, { parent_id: parentId, position: "bottom" }));
+      if (r && r.item_id) made.push({ id: r.item_id, name: it.name });
+    } catch (e) { if (!made.length) throw e; failed = e; break; }
   }
   await reloadParents([dest, ...items.map((i) => i.from)]);
   if (skipped.length && !made.length) { showToast(`Already on ${dayLabel(dest)}`, false); return; }
@@ -6168,6 +6216,7 @@ async function mirrorMany(items, dest) {
     for (const m of made) await call("DELETE", `/nodes/${m.id}/mirror`).catch(() => {});
     await reloadParents([dest, ...items.map((i) => i.from)]);
   });
+  if (failed) throw new Error(`Mirrored ${made.length} of ${items.length}, then stopped: ${failed.message}`);
   if (skipped.length) showToast(`${skipped.length} already on ${dayLabel(dest)}, left as ${skipped.length === 1 ? "it was" : "they were"}`, false);
 }
 // a line the board has read (a day's task or bullet, or a task inside a group), by id
@@ -6579,7 +6628,12 @@ async function doUndo() {
   toastEl.hidden = true;
   showError("");
   try { await u.run(); showToast("Undone: " + u.label, false); }
-  catch (e) { showError("Couldn't undo: " + e.message); }
+  catch (e) {
+    const again = !/\((400|403|404)\)/.test(e.message || "");      // refused for good: trying again can't help
+    if (again) undoStack.push(u);                             // what it already put back is remembered, so the next try goes on from there
+    showError("Couldn't undo: " + e.message);
+    if (again) showToast("Undo didn't finish. Try it again:", true);
+  }
   render(); loadPage();
 }
 toastUndo.onclick = doUndo;
@@ -6603,16 +6657,37 @@ async function reloadParents(parents) {
   if (ids.includes(pageKey())) loadPage();                 // the Daily page shows that day too, so it follows the move
 }
 
+// WorkFlowy asked to wait (429): wait as long as it says, a few times, instead of stopping halfway.
+async function patient(fn) {
+  for (let k = 0; ; k++) {
+    try { return await fn(); }
+    catch (e) { if (!e.retryAfter || k >= 3) throw e; await new Promise((r) => setTimeout(r, Math.min(15, e.retryAfter) * 1000 + 200)); }
+  }
+}
+// One change per item, in order, stopping at the first that fails. If some were done, says which, so they can still be undone.
+async function eachItem(items, fn, wait = patient) {
+  const done = [];
+  for (const it of items) {
+    try { if ((await wait(() => fn(it))) !== SKIPPED) done.push(it); }
+    catch (e) { if (!done.length) throw e; return { done, failed: e }; }
+  }
+  return { done, failed: null };
+}
+const SKIPPED = {};
+const deleteItem = (id) => call("DELETE", `/nodes/${id}`).catch((e) => { if (/\(404\)/.test(e.message || "")) return SKIPPED; throw e; });      // already gone: nothing to delete, or to bring back
+const partly = (verb, r, total) => new Error(`${verb} ${r.done.length} of ${total}, then stopped: ${r.failed.message}`);
+
 // Move tasks (or a group's bullet) to the bottom of a day. items: [{ id, from, name }]. Remembered for Undo.
 async function moveMany(items, dest) {
-  const todo = items.filter((it) => it.from !== dest);
-  if (!todo.length) return;
-  for (const it of todo) await call("POST", `/nodes/${it.id}/move`, { parent_id: dest, position: "bottom" });
-  await reloadParents([dest, ...todo.map((i) => i.from)]);
+  const all = items.filter((it) => it.from !== dest);
+  if (!all.length) return;
+  const r = await eachItem(all, (it) => call("POST", `/nodes/${it.id}/move`, { parent_id: dest, position: "bottom" })), todo = r.done;
   pushUndo(todo.length === 1 ? `Moved “${todo[0].name}” to ${dayLabel(dest)}` : `Moved ${todo.length} tasks to ${dayLabel(dest)}`, async () => {
-    for (const it of todo) await call("POST", `/nodes/${it.id}/move`, { parent_id: it.from, position: "bottom" });
+    for (const it of todo) await patient(() => call("POST", `/nodes/${it.id}/move`, { parent_id: it.from, position: "bottom" }));
     await reloadParents([dest, ...todo.map((i) => i.from)]);
   });
+  await reloadParents([dest, ...todo.map((i) => i.from)]);
+  if (r.failed) throw partly("Moved", r, all.length);
 }
 
 // A copy of a node and everything under it, so a delete can be undone (the restored copy gets new ids).
@@ -6634,40 +6709,44 @@ async function snapshotTree(n) {
   top.truncated = budget.cut;
   return top;
 }
+// What it has made is noted on the copy itself: after a failure, calling it again goes on where it stopped instead of adding lines twice.
 async function restoreTree(parent, s, run) {
-  run = run || ((f) => f());
+  run = run || patient;
   const body = { parent_id: parent, name: s.name, layoutMode: s.layoutMode, position: "bottom" };
   if (s.note) body.note = s.note;
-  const res = await run(() => call("POST", "/nodes", body));
-  const id = res && res.item_id;
-  if (id && s.completedAt) await run(() => call("POST", `/nodes/${id}/complete`));
+  if (!s.madeId) { const res = await run(() => call("POST", "/nodes", body)); s.madeId = res && res.item_id; }
+  const id = s.madeId;
+  if (id && s.completedAt && !s.madeDone) { await run(() => call("POST", `/nodes/${id}/complete`)); s.madeDone = true; }
   if (id) for (const c of s.children) await restoreTree(id, c, run);
   return id;
 }
 // items: [{ id, parent, node }]
 async function deleteMany(items) {
-  const snaps = [];
-  for (const it of items) snaps.push({ parent: it.parent, snap: await snapshotTree(it.node) });
-  for (const it of items) await call("DELETE", `/nodes/${it.id}`);
-  await reloadParents(items.map((i) => i.parent));
+  const copies = new Map();
+  for (const it of items) copies.set(it, await patient(() => snapshotTree(it.node)));
+  const r = await eachItem(items, (it) => deleteItem(it.id));
+  const snaps = r.done.map((it) => ({ parent: it.parent, snap: copies.get(it) }));
   const cut = snaps.some((s) => s.snap.truncated);
-  pushUndo((items.length === 1 ? `Deleted “${shortName(items[0].node)}”` : `Deleted ${items.length} tasks`) + (cut ? " (very large: part of it can't be restored)" : ""), async () => {
+  if (snaps.length) pushUndo((snaps.length === 1 ? `Deleted “${shortName(r.done[0].node)}”` : `Deleted ${snaps.length} tasks`) + (cut ? " (very large: part of it can't be restored)" : ""), async () => {
     for (const s of snaps) await restoreTree(s.parent, s.snap);
     await reloadParents(snaps.map((s) => s.parent));
   });
+  await reloadParents(items.map((i) => i.parent));
+  if (r.failed) throw partly("Deleted", r, items.length);
 }
 
 // Remove mirrors (the originals stay). items: [{ id, parent, node }]. Undo mirrors the originals back into the same places.
 async function removeMirrors(items) {
-  const done = [];
-  for (const it of items) { await call("DELETE", `/nodes/${it.id}/mirror`); done.push({ parent: it.parent, origin: mirrorOrigin(it.node), name: shortName(it.node) }); }
-  await reloadParents(items.map((i) => i.parent));
-  await loadWeek().catch(() => {});                          // the originals' days too: they lose their "mirrored" tag
+  const r = await eachItem(items, (it) => call("DELETE", `/nodes/${it.id}/mirror`));
+  const done = r.done.map((it) => ({ parent: it.parent, origin: mirrorOrigin(it.node), name: shortName(it.node), back: false }));
   pushUndo(done.length === 1 ? `Removed mirror “${done[0].name}”` : `Removed ${done.length} mirrors`, async () => {
-    for (const d of done) if (d.origin) await call("POST", `/nodes/${d.origin}/mirror`, { parent_id: await dayLineId(d.parent), position: "bottom" });
+    for (const d of done) if (d.origin && !d.back) { const day = await dayLineId(d.parent); await patient(() => call("POST", `/nodes/${d.origin}/mirror`, { parent_id: day, position: "bottom" })); d.back = true; }
     await reloadParents(done.map((d) => d.parent));
     await loadWeek().catch(() => {});
   });
+  await reloadParents(items.map((i) => i.parent));
+  await loadWeek().catch(() => {});                          // the originals' days too: they lose their "mirrored" tag
+  if (r.failed) throw partly("Removed", r, items.length);
 }
 
 /* ---------- Date words in the Add task box ("Call dentist fri", "Report 11/5", "Pay rent in 3 days") ---------- */
@@ -6823,12 +6902,13 @@ document.getElementById("selDone").onclick = () => {
   if (!list.length) { showToast([...sel.values()].some((s) => s.group) ? "Groups can't be completed (open one and tick its tasks)" : "Those are already done", false); return; }
   setSelMode(false);
   act(async () => {
-    for (const s of list) await call("POST", `/nodes/${s.n.id}/complete`);
-    await reloadParents(list.map((s) => (s.bullet ? s.bullet.id : s.k)));
-    pushUndo(list.length === 1 ? `Completed “${shortName(list[0].n)}”` : `Completed ${list.length} tasks`, async () => {
-      for (const s of list) await call("POST", `/nodes/${s.n.id}/uncomplete`);
-      await reloadParents(list.map((s) => (s.bullet ? s.bullet.id : s.k)));
+    const r = await eachItem(list, (s) => call("POST", `/nodes/${s.n.id}/complete`)), done = r.done;
+    pushUndo(done.length === 1 ? `Completed “${shortName(done[0].n)}”` : `Completed ${done.length} tasks`, async () => {
+      for (const s of done) await patient(() => call("POST", `/nodes/${s.n.id}/uncomplete`));
+      await reloadParents(done.map((s) => (s.bullet ? s.bullet.id : s.k)));
     });
+    await reloadParents(list.map((s) => (s.bullet ? s.bullet.id : s.k)));
+    if (r.failed) throw partly("Completed", r, list.length);
   });
 };
 document.getElementById("selDel").onclick = () => {
@@ -7267,7 +7347,7 @@ function digAutoDue() {
   return now.getHours() * 60 + now.getMinutes() >= digAutoMins(digAuto.time);
 }
 async function digAutoPost(body) {
-  try { const r = await fetch("/digest-auto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (r.ok) digAuto = await r.json(); return r.ok; }
+  try { const r = await fetch("/digest-auto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (r.status === 401) { location.href = "/login"; return false; } if (r.ok) digAuto = await r.json(); return r.ok; }
   catch (e) { return false; }
 }
 function digAutoSeen() {                                     // opened (by hand or by itself) after today's time: today is done
@@ -8302,7 +8382,7 @@ function itemLiveRender() {
       ids.splice(toIdx, 0, dragId);
       // Persist in WorkFlowy with numeric position, then update board overlay as fallback
       const moveId = dragId;
-      try { await call("POST", `/nodes/${moveId}/move`, { parent_id: viewItem, position: toIdx }); } catch (err) { showError("Reorder failed: " + err.message); }
+      try { await call("POST", `/nodes/${moveId}/move`, { parent_id: viewItem, position: toIdx }); } catch (err) { showError("Reorder failed: " + err.message); itemLiveRender(); return; }
       await saveSortOrder(viewItem, ids);
       itemLiveRender();
     });
@@ -8495,8 +8575,10 @@ async function kbDeleteNodes(ctx, nodes) {
   for (const x of nodes) { const p = kbParentInfo(top, ctx.rootId, x.id); if (!p) continue; if (!groups.has(p.parentId)) groups.set(p.parentId, { orig: p.list.map((y) => y.id), dels: [] }); groups.get(p.parentId).dels.push(x); }
   let cut = false;
   try { for (const x of nodes) { const sn = await kbQueued(() => snapshotTree(x)); if (sn.truncated) cut = true; snaps.set(x.id, sn); } } catch (e) { return false; }
-  for (const x of nodes) await kbQueued(() => call("DELETE", `/nodes/${x.id}`));
-  kbDirty = true;
+  const total = nodes.length, r = await eachItem(nodes, (x) => deleteItem(x.id), kbQueued);
+  nodes = r.done; kbDirty = true;
+  if (!nodes.length) return true;
+  for (const g of groups.values()) g.dels = g.dels.filter((x) => nodes.includes(x));      // Undo brings back only what was deleted
   const label = nodes.length === 1 ? `Deleted “${shortName(nodes[0])}”` : `Deleted ${nodes.length} lines`;
   pushUndo(label + (cut ? " (very large: part of it can't be restored)" : ""), async () => {
     for (const [pid, g] of groups) {
@@ -8507,6 +8589,7 @@ async function kbDeleteNodes(ctx, nodes) {
     }
     kbDirty = true; await ctx.reload();
   });
+  if (r.failed) showError(partly("Deleted", r, total).message);
   return true;
 }
 // Selecting several lines (Edit mode): Shift+↓ / Shift+↑ from the end / start of a line, or Shift+click. Delete removes them all.
@@ -10015,8 +10098,15 @@ function ntHook() {                                           // when Encrypt lo
     if (ntCur === cur && !ntDirty) ntShowLocked();
   });
 }
-async function ntShow(n) {                                    // open a note (null: a new one)
+async function ntLeaveOk() {                                  // before another page (or none) takes the editor's place: false keeps the text that couldn't be saved
   await ntFlush();
+  if (ntDirty && ntCur) await ntFlush();                      // typed during that save, or it failed: once more
+  if (!ntDirty || !ntCur) return true;
+  if (!confirm("The page couldn't be saved (" + ntStatus.textContent.replace(/^Not saved: /, "") + "). Leave it anyway and lose the last change?")) return false;
+  ntDirty = false; return true;
+}
+async function ntShow(n) {                                    // open a note (null: a new one)
+  if (!(await ntLeaveOk())) return;
   ntPop.hidden = true;
   ntCur = n ? { ...n, isNew: false } : { id: null, name: ntNameSafe(ntDefaultTitle()), note: "", isNew: true };
   ntEnc = null; ntRev++; ntDirty = false; ntTitleEdited = false; ntUntouched = !n; ntSavedAt = null;
@@ -10197,7 +10287,7 @@ async function ntDelete() {
     const was = ntNotes.find((x) => x.id === cur.id) || cur, parent = (ntWhere || notesWhere()).id;
     ntNotes = ntNotes.filter((x) => x.id !== cur.id); ntCur = null; ntEnc = null; ntUi(); ntRenderList(); refreshNotesCount();
     pushUndo(`Deleted the page “${ntSecret(plain(was.name)) || "(untitled)"}”`, async () => {
-      const res = await call("POST", "/nodes", { parent_id: parent, name: was.name, note: was.note, position: "top" });
+      const res = await call("POST", "/nodes", { parent_id: parent, name: was.name, note: was.note, position: "top" });      // nothing after this can fail, so a retry can't add it twice
       ntNotes.unshift({ id: res && (res.item_id || res.id), name: was.name, note: was.note, priority: -1e9 }); ntRenderList(); refreshNotesCount();
     });
   } catch (e) { showError("Couldn't delete the page: " + e.message); }
@@ -10223,8 +10313,7 @@ async function ntOpen() {
 }
 async function ntCloseWin() {
   ntPop.hidden = true;
-  await ntFlush();
-  if (ntDirty) { if (!confirm("The note couldn't be saved (" + ntStatus.textContent.replace(/^Not saved: /, "") + "). Close anyway and lose the last change?")) return; ntDirty = false; }
+  if (!(await ntLeaveOk())) return;
   if (ntEnc && ntCur) ntShowLocked();                         // nothing readable stays on screen behind a closed window
   ntDialog.close(); modalFocusBack(ntDialog);
   ntUi();                                                     // tells add-ons the window is closed (a preview must drop its readable text)

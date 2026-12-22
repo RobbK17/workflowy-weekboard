@@ -26,6 +26,7 @@ const AI_PHONE = process.env.AI_PHONE === "1";
 const AI_ENABLED = AI_ALLOWED_HERE && (AI_PROVIDER === "ollama" || (AI_PROVIDER === "anthropic" && !!ANTHROPIC_KEY));
 const AI_TIMEOUT_MS = 5 * 60 * 1000;
 const AI_RESULT_MAX = 6000;
+const AI_MAX_TOKENS = 16000;          // the longest reply Anthropic may write in one step (the model's thinking counts too)
 const AI_PENDING_TTL = 15 * 60 * 1000;
 const aiPending = new Map();          // token -> { state, expires }
 
@@ -121,7 +122,6 @@ const clip = (s, n) => { s = String(s == null ? "" : s); return s.length > n ? s
 // Encrypted text: the model only ever sees ‹secret› in its place (never the wbenc1 text, which it could copy, cut or send on).
 const ENC_RE = /wbenc1\.[A-Za-z0-9_-]{59,}/g, SECRET = "‹secret›";
 const hideEnc = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9_-]*/g, SECRET);     // also a token cut short in a snippet
-const hasEnc = (s) => /wbenc1\.[A-Za-z0-9_-]{59,}/.test(String(s || ""));
 const oneLine = (s) => hideEnc(stripHtml(String(s || ""))).replace(/\s+/g, " ").trim();
 // New text from the model may not contain encrypted text or the placeholder (it would be junk, or look like a secret that isn't one).
 // Text the model writes into a name: kept as typed (a "<" is a "<", not markup) and escaped, since WorkFlowy names are HTML.
@@ -132,12 +132,12 @@ function noEnc(s, what) {
   return s;
 }
 // A rename of an item with encrypted parts: the new name must keep each ‹secret› (in order); each is put back as the original encrypted text.
-function restoreEnc(oldRaw, newText) {
+function restoreEnc(oldRaw, newText, what = "name") {
   const toks = String(oldRaw || "").match(ENC_RE) || [];
   const parts = newText.split(SECRET);
-  if (!toks.length) return noEnc(newText, "the new name");
-  if (parts.length - 1 !== toks.length) throw new Error(`this item has ${toks.length} encrypted part${toks.length === 1 ? "" : "s"}, shown as ${SECRET}. The new name must keep ${toks.length === 1 ? "it" : "all " + toks.length} exactly as ${SECRET} (the words around ${toks.length === 1 ? "it" : "them"} can change)`);
-  if (/wbenc1\./.test(newText)) throw new Error("the new name can't contain encrypted text");
+  if (!toks.length) return noEnc(newText, "the new " + what);
+  if (parts.length - 1 !== toks.length) throw new Error(`this item has ${toks.length} encrypted part${toks.length === 1 ? "" : "s"}, shown as ${SECRET}. The new ${what} must keep ${toks.length === 1 ? "it" : "all " + toks.length} exactly as ${SECRET} (the words around ${toks.length === 1 ? "it" : "them"} can change)`);
+  if (/wbenc1\./.test(newText)) throw new Error(`the new ${what} can't contain encrypted text`);
   let out = parts[0];
   for (let i = 0; i < toks.length; i++) out += toks[i] + parts[i + 1];
   return out;
@@ -246,17 +246,40 @@ function protectedIds(ctx) {
   for (const x of (ctx && ctx.sources) || []) m.set(x.id, `the Plan day source ${x.name}`);
   return m;
 }
+// A calendar day is a line whose whole name is a date, as the board reads it ("Dec 21, 2026" or "<time …>Mon, Dec 21, 2026</time>"), and isn't a task.
+function isDayPage(n) {
+  if ((n.layoutMode || (n.data && n.data.layoutMode)) === "todo") return false;
+  const raw = String(n.name || ""), t = stripHtml(raw).trim();
+  if (RE_DATE.test(t) || /^(?:[A-Z][a-z]{2,8},? )?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}, \d{4}$/.test(t)) return true;
+  return /^\s*<time\b[^>]*\bstartYear=[^>]*>[^<]*<\/time>\s*$/i.test(raw) && !/startHour=/i.test(raw);
+}
+// Does this item hold calendar days (a month, a year, the calendar itself)? A day counts when it sits in a month inside a year, as WorkFlowy makes them.
+function holdsDays(id, I) {
+  for (const n of I.byId.values()) {
+    if (!n.parent_id || !isDayPage(n)) continue;
+    const month = I.byId.get(n.parent_id), year = month && month.parent_id && I.byId.get(month.parent_id);
+    if (!year || !/^\d{4}$/.test(stripHtml(year.name).trim())) continue;
+    let cur = month, hops = 0;
+    while (cur && hops++ < 60) { if (cur.id === id) return true; cur = cur.parent_id && I.byId.get(cur.parent_id); }
+  }
+  return false;
+}
 async function deletable(id, ctx) {
+  if (RE_DATE.test(id)) throw new Error("day pages can't be deleted");
   const r = await wfCall("GET", `/nodes/${id}`);
   const n = r && (r.node || r);
   if (!n || typeof n.name !== "string") throw new Error("that item no longer exists");
   const nm = stripHtml(n.name).trim().toLowerCase();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(nm)) throw new Error("day pages can't be deleted");
+  if (isDayPage(n)) throw new Error("day pages can't be deleted");
   if (nm === "wb-notes" || nm === "all-day notes" || (ctx && ctx.notesName && nm === ctx.notesName.trim().toLowerCase())) throw new Error("a day's notes bullet can't be deleted");
   const prot = protectedIds(ctx);
   if (prot.has(id)) throw new Error(`that is ${prot.get(id)}, which the board uses, so it can't be deleted`);
+  // What it holds can only be seen in the outline copy: without one, nothing is deleted.
+  try { await ensureIndex(false); } catch (e) { /* no copy: refused below */ }
   const I = getIndex();
-  if (I && prot.size) {                                   // does it hold one of them? (walk up from each protected node)
+  if (!I) throw new Error("the outline couldn't be read just now to check what this item holds, so it wasn't deleted. Try again in a minute");
+  if (holdsDays(id, I)) throw new Error("it holds calendar days, so it can't be deleted");
+  if (prot.size) {                                   // does it hold one of them? (walk up from each protected node)
     for (const [pid, label] of prot) {
       let cur = I.byId.get(pid), hops = 0;
       while (cur && cur.parent_id && hops++ < 60) { if (cur.parent_id === id) throw new Error(`it holds ${label}, which the board uses, so it can't be deleted`); cur = I.byId.get(cur.parent_id); }
@@ -309,8 +332,12 @@ function metaOf(raw) {
   if (rm) bits.push(`reminder ${clock(rm.h * 60 + rm.mi)}`);
   return bits.length ? `  [${bits.join(" · ")}]` : "";
 }
+// The board's own patterns for a reminder and a repeat, so ordinary words after "!every week", or "@5 people", aren't taken for part of a marker.
+const KEEP_TIME_RE = /(^|\s)@(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\.?(?=$|[\s.,;!?)<])|(^|\s)@(\d{1,2}):(\d{2})(?=$|[\s.,;!?)<])/i;
+const DOW_PAT = "mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?";
+const REPEAT_RE = new RegExp(`(^|\\s)!every\\s+(weekdays|month-end|(?:\\d+\\s*)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:\\s*,\\s*(?:${DOW_PAT}))*)(?:\\s+until\\s+(\\d{4}-\\d{2}-\\d{2}))?(?:\\s+x(\\d+))?(?=$|[\\s.,;!?)<])`, "i");
 // Markers a rename must not lose: priority, estimate, time block, reminder, early alerts, repeat, all-day note, checklist, template block.
-const KEEP_RES = [PRIO_RE, EST_RE, TB_RE, /(^|\s)@\d{1,2}(?::\d{2})?\s?(?:[ap]\.?m\.?)?(?=$|[\s.,;!?)<])/i, /(^|\s)!1[hdw](?=$|[\s.,;!?)<])/gi, /(^|\s)!every\s+[^!@^~<]+?(?=\s*(?:$|[!@^~<]))/i, /(^|\s)!alld[1-9]?(?=$|[\s.,;!?)<])/i, /(^|\s)!list(?=$|[\s.,;!?)<])/i, /(^|\s)!blk(?=$|[\s.,;!?)<])/i];
+const KEEP_RES = [PRIO_RE, EST_RE, TB_RE, KEEP_TIME_RE, /(^|\s)!1[hdw](?=$|[\s.,;!?)<])/gi, REPEAT_RE, /(^|\s)!alld[1-9]?(?=$|[\s.,;!?)<])/i, /(^|\s)!list(?=$|[\s.,;!?)<])/i, /(^|\s)!blk(?=$|[\s.,;!?)<])/i];
 /* The model must never type markers into a name: it gets them wrong (an "@2:32pm" reminder for a time block, a "!blk" that belongs to
    the Day template). New names and renames with marker text are refused with a pointer to the right tool, so it fixes them itself. */
 const TYPED_MARKERS = [                                 // the board's own patterns, so ordinary text ("Buy ~3 apples", "@alex") passes
@@ -334,6 +361,29 @@ function keepMarkers(oldRaw, newText) {
     for (const m of String(stripHtml(oldRaw || "")).match(g) || []) out += " " + m.trim();
   }
   return out;
+}
+/* What a rename keeps besides markers: WorkFlowy's own dates (<time …>) always, and links and formatting where their words are still there.
+   newEsc is the new name, escaped, with ‹secret› still in place. Also says what is kept or lost, for the approval card. */
+function keepRich(oldRaw, newEsc) {
+  const marks = [], dates = [], lostLinks = [];
+  let out = newEsc, rest = hideEnc(oldRaw), lostFormat = false;
+  const label = (html) => escName(asTyped(stripHtml(html)));
+  const place = (html) => {                                // puts the old piece where its words stand in the new name
+    const l = label(html); if (!l) return false;
+    const re = new RegExp("(?<![\\p{L}\\p{N}])" + l.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "u");
+    if (!re.test(out)) return false;
+    out = out.replace(re, () => { marks.push(html); return "\u0001" + (marks.length - 1) + "\u0002"; });
+    return true;
+  };
+  rest = rest.replace(/<time\b[^>]*>[\s\S]*?<\/time>/gi, (m) => { dates.push(asTyped(stripHtml(m))); if (!place(m)) { marks.push(m); out += " \u0001" + (marks.length - 1) + "\u0002"; } return " "; });
+  rest = rest.replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, (m) => { if (label(m) && !place(m)) lostLinks.push(asTyped(stripHtml(m))); return " "; });
+  rest = rest.replace(/<(b|i|u|s|em|strong|code|mark|span)\b[^>]*>[^<]*<\/\1>/gi, (m) => { if (label(m) && !place(m)) lostFormat = true; return " "; });
+  if (/<[a-z]/i.test(rest)) lostFormat = true;
+  return { name: out.replace(/\u0001(\d+)\u0002/g, (_, i) => marks[Number(i)]), dates, lostLinks, lostFormat };
+}
+function newName(oldRaw, typed) {                          // the name a rename writes, and what it keeps or loses
+  const rich = keepRich(oldRaw, escName(asTyped(noMarkers(checkText(typed, "name"), "The new name"))));
+  return { ...rich, name: keepMarkers(oldRaw, restoreEnc(oldRaw, rich.name)) };
 }
 function parseClock(text) {                       // "3pm", "15:30", "9:15 am" -> { h, mi } or null
   const m = TIME_RE.exec("@" + String(text || "").trim().replace(/\s+/g, ""));
@@ -376,6 +426,17 @@ async function noteNode(id, ctx) {
   if ((n.parent_id || "") !== home.id) throw new Error("that isn't one of the notes in " + home.name);
   return n;
 }
+// The text a change will write that its one-line summary leaves out or cuts short: shown in full on the approval card.
+function writeDetail(name, a) {
+  const out = [], cut = (t, n) => { t = String(t == null ? "" : t).trim(); return t.length > n || /\n/.test(t); };
+  if (name === "add_task") { if (cut(a.name, 120)) out.push(asTyped(a.name)); if (a.note) out.push("Note: " + clip(String(a.note), 2000)); }
+  else if (name === "add_group") { if (cut(a.name, 120)) out.push(asTyped(a.name)); out.push(...groupTasks(a).map((t) => "- " + t)); }
+  else if (name === "create_note") { if (cut(a.title, 100)) out.push(asTyped(a.title)); if (a.text) out.push(clip(String(a.text), 20000)); }
+  else if (name === "append_to_note" || name === "set_note") { if (cut(a.text, 100)) out.push(checkText(a.text, "text")); }
+  else if (name === "add_note") { const l = noteLines(a); if (l.length > 1 || cut(l[0], 100)) out.push(...l.map((t) => "- " + t)); }
+  else if (name === "rename_item") { if (cut(a.name, 120)) out.push(asTyped(a.name)); }
+  return out.join("\n");
+}
 async function describeWrite(name, a, ctx) {
   switch (name) {
     case "add_task": {
@@ -413,16 +474,11 @@ async function describeWrite(name, a, ctx) {
     }
     case "delete_item": {
       const n = await deletable(checkId(a.id), ctx), t = await snapTree(n);
-      return `Delete "${clip(oneLine(stripHtml(n.name)), 120)}"` + (t.count ? ` and its ${t.count}${t.cut ? "+" : ""} sub-item${t.count === 1 ? "" : "s"}` : "") + " (can be undone)";
+      return `Delete "${clip(oneLine(stripHtml(n.name)), 120)}"` + (t.count ? ` and its ${t.count}${t.cut ? "+" : ""} sub-item${t.count === 1 ? "" : "s"}` : "") + (t.cut ? " (very large: Undo can bring back only part of it)" : " (can be undone)");
     }
     case "complete_task": return `Tick off "${await infoName(checkId(a.id))}"`;
     case "uncomplete_task": return `Un-tick "${await infoName(checkId(a.id))}"`;
     case "move_task": return `Move "${await infoName(checkId(a.id))}" to ${await parentLabelA(checkParent(a.parent, ctx), ctx)} (${posLabel(normalizePosition(a.position))})`;
-    case "move_many": {
-      const ids = parseManyIds(a.ids); const dest = await parentLabelA(checkParent(a.parent, ctx), ctx);
-      const names = await Promise.all(ids.map((id) => infoName(id)));
-      return names.map((n, i) => `Move "${n}" to ${dest}`).join("\n");
-    }
     case "reorder_task": {
       const pos = Number(a.position);
       if (!Number.isInteger(pos) || pos < 0) throw new Error("position must be a non-negative integer");
@@ -431,13 +487,17 @@ async function describeWrite(name, a, ctx) {
     case "set_note": {
       const id = checkId(a.id), mode = String(a.mode || "replace").toLowerCase();
       if (mode !== "replace" && mode !== "append") throw new Error("mode must be 'replace' or 'append'");
-      noEnc(checkText(a.text, "note text"), "a note");
+      const txt = checkText(a.text, "note text");
+      if (mode === "append") noEnc(txt, "a note"); else restoreEnc((await taskNode(id)).note || "", txt, "note");     // refused here, before the card, if an encrypted part would be lost
       return `${mode === "append" ? "Add to" : "Set"} the note on "${await infoName(id)}": "${clip(asTyped(a.text), 100)}"`;
     }
     case "rename_item": {
-      const id = checkId(a.id), info = await nodeInfo(id), nm = noMarkers(checkText(a.name, "name"), "The new name");
-      restoreEnc(info ? info.name : "", nm);              // refuses here, before the card, if an encrypted part would be lost
-      return `Rename "${await infoName(id)}" to "${clip(asTyped(nm), 120)}"`;
+      const n = await taskNode(checkId(a.id)), r = newName(n.name, a.name);     // refuses here, before the card, if an encrypted part would be lost
+      const bits = [];
+      if (r.dates.length) bits.push(`keeps its date ${r.dates.join(", ")}`);
+      if (r.lostLinks.length) bits.push(`removes the link${r.lostLinks.length === 1 ? "" : "s"} ${r.lostLinks.map((l) => `"${clip(l, 60)}"`).join(", ")}`);
+      if (r.lostFormat) bits.push("some formatting is removed");
+      return `Rename "${clip(bare(n.name) || oneLine(n.name), 60)}" to "${clip(asTyped(a.name), 120)}"` + (bits.length ? ` (${bits.join("; ")})` : "");
     }
   }
   throw new Error("unknown tool");
@@ -445,6 +505,23 @@ async function describeWrite(name, a, ctx) {
 
 // Runs one approved write. Returns { text, undo } where undo is a list of API calls that reverse it.
 const DONE_HINT = "The change was applied. Reply with one short confirmation sentence; do not list other tasks.";
+// A change that WorkFlowy stopped partway: what was made keeps its Undo, and the model hears what is missing so it doesn't add everything again.
+const partly = (what, missing, e, undo) => ({ undo, partial: `only partly done: ${what}, then ${e.message}`,
+  text: `Only partly done: ${what}. Then it failed: ${e.message}. Not added: ${missing.map((m) => `"${clip(m, 80)}"`).join(", ")}. Tell the user; don't add again what is already there.` });
+// Where an item stands now (its parent and 0-based place among the lines there), read live, so Undo can put it back exactly. null: top level or unknown.
+async function placeOf(id) {
+  let parent = (await nodeInfo(id) || {}).parent_id;
+  if (!parent) return null;
+  for (let i = 0; i < 2; i++) {
+    const d = await wfCall("GET", `/nodes?parent_id=${parent}`);
+    const at = ((d && d.nodes) || []).slice().sort((x, y) => x.priority - y.priority).findIndex((n) => n.id === id);
+    if (at >= 0) return { parent_id: parent, position: at };
+    const live = (await taskNode(id)).parent_id;            // the board's copy was out of date: look where it is now
+    if (!live || live === parent) break;
+    parent = live;
+  }
+  return { parent_id: parent, position: "top" };
+}
 async function doWrite(name, a, ctx) {
   if (name === "set_time_block" || name === "set_estimate" || name === "set_priority") {
     const id = checkId(a.id), n = await taskNode(id);
@@ -496,13 +573,14 @@ async function doWrite(name, a, ctx) {
     patchIndex("POST", "/api/v1/nodes", body, res);
     const gid = res && res.item_id;
     let added = 0;
-    if (gid) for (const t of groupTasks(a)) {
+    const undo = gid ? [{ method: "DELETE", path: `/nodes/${gid}` }] : [], want = groupTasks(a);
+    if (gid) for (const t of want) {
       const tb = { parent_id: gid, name: escName(t), layoutMode: "todo", position: "bottom" };
-      const tr = await wfCall("POST", "/nodes", tb);
-      patchIndex("POST", "/api/v1/nodes", tb, tr);
+      try { patchIndex("POST", "/api/v1/nodes", tb, await wfCall("POST", "/nodes", tb)); }
+      catch (e) { return partly(`the group was added (id ${gid}) with ${added} of its ${want.length} tasks`, want.slice(added), e, undo); }
       added++;
     }
-    return { text: `Added group (id ${gid})${added ? ` with ${added} task${added === 1 ? "" : "s"}` : ""}. ${DONE_HINT}`, undo: gid ? [{ method: "DELETE", path: `/nodes/${gid}` }] : [] };
+    return { text: `Added group (id ${gid})${added ? ` with ${added} task${added === 1 ? "" : "s"}` : ""}. ${DONE_HINT}`, undo };
   }
   if (name === "set_reminder") {
     const id = checkId(a.id);
@@ -520,14 +598,17 @@ async function doWrite(name, a, ctx) {
     const lines = noteLines(a);
     if (!lines.length) throw new Error("text is required");
     const day = a.date ? checkDate(a.date) : (ctx && ctx.day) || ctx.today;
-    const ids = [];
+    const ids = [], undoAll = () => ids.map((i) => ({ method: "DELETE", path: `/nodes/${i}` }));
+    let made = 0;
     for (const t of lines) {
       const b = { parent_id: day, name: `${escName(t)} !alld`, layoutMode: "bullets", position: "bottom" };
-      const res = await wfCall("POST", "/nodes", b);
-      patchIndex("POST", "/api/v1/nodes", b, res);
+      let res;
+      try { res = await wfCall("POST", "/nodes", b); }
+      catch (e) { if (!made) throw e; return partly(`${made} of ${lines.length} all-day notes were added to ${day}`, lines.slice(made), e, undoAll()); }
+      patchIndex("POST", "/api/v1/nodes", b, res); made++;
       if (res && res.item_id) ids.push(res.item_id);
     }
-    return { text: `Added ${ids.length} all-day note${ids.length === 1 ? "" : "s"} to ${day}. ${DONE_HINT}`, undo: ids.map((i) => ({ method: "DELETE", path: `/nodes/${i}` })) };
+    return { text: `Added ${ids.length} all-day note${ids.length === 1 ? "" : "s"} to ${day}. ${DONE_HINT}`, undo: undoAll() };
   }
   if (name === "delete_item") {
     const id = checkId(a.id);
@@ -539,7 +620,6 @@ async function doWrite(name, a, ctx) {
     return { text: `Deleted${t.cut ? " (very large: part of it can't be restored by Undo)" : ""}. ${DONE_HINT}`, undo: parent ? [{ restore: { parent, snap: t.snap } }] : [] };
   }
   const id = checkId(a.id);
-  const before = await nodeInfo(id);
   if (name === "complete_task" || name === "uncomplete_task") {
     const act = name === "complete_task" ? "complete" : "uncomplete";
     await wfCall("POST", `/nodes/${id}/${act}`);
@@ -547,69 +627,41 @@ async function doWrite(name, a, ctx) {
     return { text: `Done. ${DONE_HINT}`, undo: [{ method: "POST", path: `/nodes/${id}/${act === "complete" ? "uncomplete" : "complete"}` }] };
   }
   if (name === "move_task") {
-    const body = { parent_id: checkParent(a.parent, ctx), position: normalizePosition(a.position) };
+    const body = { parent_id: checkParent(a.parent, ctx), position: normalizePosition(a.position) }, was = await placeOf(id);
     await wfCall("POST", `/nodes/${id}/move`, body);
     patchIndex("POST", `/api/v1/nodes/${id}/move`, body, null);
-    const undo = before && before.parent_id ? [{ method: "POST", path: `/nodes/${id}/move`, body: { parent_id: before.parent_id, position: "top" } }] : [];
+    const undo = was ? [{ method: "POST", path: `/nodes/${id}/move`, body: was }] : [];
     return { text: `Moved. ${DONE_HINT}`, undo };
-  }
-  if (name === "move_many") {
-    const ids = parseManyIds(a.ids), dest = checkParent(a.parent, ctx), pos = normalizePosition(a.position);
-    const undo = [];
-    let moved = 0;
-    for (const mid of ids) {
-      const prev = await nodeInfo(mid);
-      const body = { parent_id: dest, position: pos };
-      await wfCall("POST", `/nodes/${mid}/move`, body);
-      patchIndex("POST", `/api/v1/nodes/${mid}/move`, body, null);
-      if (prev && prev.parent_id) undo.push({ method: "POST", path: `/nodes/${mid}/move`, body: { parent_id: prev.parent_id, position: "top" }, label: "move" });
-      moved++;
-    }
-    return { text: `Moved ${moved} item${moved === 1 ? "" : "s"}. ${DONE_HINT}`, undo };
   }
   if (name === "reorder_task") {
     const pos = Number(a.position);
     if (!Number.isInteger(pos) || pos < 0) throw new Error("position must be a non-negative integer");
-    const before = await nodeInfo(id);
-    if (!before) throw new Error("item not found");
-    const parentId = before.parent_id;
-    if (!parentId) throw new Error("cannot reorder a top-level item");
-    const body = { parent_id: parentId, position: pos };
+    const was = await placeOf(id);
+    if (!was) throw new Error("cannot reorder a top-level item");
+    const body = { parent_id: was.parent_id, position: pos };
     await wfCall("POST", `/nodes/${id}/move`, body);
     patchIndex("POST", `/api/v1/nodes/${id}/move`, body, null);
-    return { text: `Reordered to position ${pos}. ${DONE_HINT}`, undo: [{ method: "POST", path: `/nodes/${id}/move`, body: { parent_id: parentId, position: "top" } }] };
+    return { text: `Reordered to position ${pos}. ${DONE_HINT}`, undo: [{ method: "POST", path: `/nodes/${id}/move`, body: was }] };
   }
   if (name === "set_note") {
     const nid = checkId(a.id), mode = String(a.mode || "replace").toLowerCase();
     if (mode !== "replace" && mode !== "append") throw new Error("mode must be 'replace' or 'append'");
     const cur = await wfCall("GET", `/nodes/${nid}`), curNode = cur && (cur.node || cur);
     const oldNote = curNode && typeof curNode.note === "string" ? curNode.note : "";
-    const newText = noEnc(checkText(a.text, "note text"), "a note");
+    const txt = checkText(a.text, "note text");
+    // Added text can't hold encrypted parts; a replacement has to keep each ‹secret›, which is put back as the original encrypted text.
+    const newText = mode === "append" ? noEnc(txt, "a note") : restoreEnc(oldNote, txt, "note");
     const body = { note: mode === "append" && oldNote ? oldNote.replace(/\s+$/, "") + "\n" + newText : newText };
-    // Encrypted-text rules: preserve ‹secret› on edits
-    if (mode === "replace" && hasEnc(oldNote)) {
-      // Count encrypted tokens in old note; new text must keep them
-      const oldToks = oldNote.match(ENC_RE) || [];
-      if (oldToks.length) {
-        const parts = body.note.split(SECRET);
-        if (parts.length - 1 !== oldToks.length) throw new Error(`the existing note has ${oldToks.length} encrypted part${oldToks.length === 1 ? "" : "s"} (${SECRET}). The replacement must keep ${oldToks.length === 1 ? "it" : "all " + oldToks.length} exactly as ${SECRET}`);
-        if (/wbenc1\./.test(body.note)) throw new Error("the note text can't contain encrypted text");
-        let restored = parts[0];
-        for (let i = 0; i < oldToks.length; i++) restored += oldToks[i] + parts[i + 1];
-        body.note = restored;
-      }
-    }
     await wfCall("POST", `/nodes/${nid}`, body);
     patchIndex("POST", `/api/v1/nodes/${nid}`, body, null);
     return { text: `${mode === "append" ? "Added to" : "Set"} the note. ${DONE_HINT}`, undo: [{ method: "POST", path: `/nodes/${nid}`, body: { note: oldNote } }] };
   }
   if (name === "rename_item") {
-    const cur = await wfCall("GET", `/nodes/${id}`), curNode = cur && (cur.node || cur);      // the live name, so its encrypted parts are the current ones
-    const oldName = curNode && typeof curNode.name === "string" ? curNode.name : before ? before.name : "";
-    const body = { name: keepMarkers(oldName, restoreEnc(oldName, escName(asTyped(noMarkers(checkText(a.name, "name"), "The new name"))))) };
+    const oldName = (await taskNode(id)).name;              // the live name, so its encrypted parts and Undo are the current ones
+    const body = { name: newName(oldName, a.name).name };
     await wfCall("POST", `/nodes/${id}`, body);
     patchIndex("POST", `/api/v1/nodes/${id}`, body, null);
-    return { text: `Renamed. ${DONE_HINT}`, undo: before ? [{ method: "POST", path: `/nodes/${id}`, body: { name: before.name } }] : [] };
+    return { text: `Renamed. ${DONE_HINT}`, undo: [{ method: "POST", path: `/nodes/${id}`, body: { name: oldName } }] };
   }
   throw new Error("unknown tool");
 }
@@ -957,16 +1009,16 @@ async function callAnthropic(model, system, messages, tools, opts) {
     if (blk) last.content[last.content.length - 1] = { ...blk, cache_control: { type: "ephemeral" } };
   }
   const req = {
-    model, max_tokens: 2048, system: sys, messages: msgs, stream: !!opts.onDelta,
+    model, max_tokens: AI_MAX_TOKENS, system: sys, messages: msgs, stream: !!opts.onDelta,
     tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: toolSchema(t) })),
   };
   const headers = { "Content-Type": "application/json", "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01" };
   const usageOf = (u) => ({ input: (u && u.input_tokens) || 0, cacheRead: (u && u.cache_read_input_tokens) || 0, cacheWrite: (u && u.cache_creation_input_tokens) || 0, output: (u && u.output_tokens) || 0 });
-  let text = "";
-  const calls = [];
+  let text = "", cut = false;                               // cut: the reply hit the output limit, so its last block is incomplete
+  const calls = [], markCut = (lastId) => { cut = true; const c = calls[calls.length - 1]; if (c && c.id === lastId) c.bad = true; };
   if (opts.onDelta) {                                       // streamed (server-sent events): text arrives in pieces, a tool call's input as JSON fragments
     const { r, done } = await aiStreamFetch(ANTHROPIC_URL + "/v1/messages", { method: "POST", headers, body: JSON.stringify(req) }, opts.signal);
-    const blocks = {};
+    const blocks = {}; let lastTool = null;
     let outTokens = 0;                                      // message_delta carries the running total of output tokens, so keep the last one
     try {
       for await (const line of bodyLines(r.body)) {
@@ -979,13 +1031,13 @@ async function callAnthropic(model, system, messages, tools, opts) {
           if (d.type === "text_delta" && d.text) { text += d.text; opts.onDelta(d.text); }
           else if (d.type === "input_json_delta") b.json += d.partial_json || "";
         } else if (ev.type === "content_block_stop") {
-          const b = blocks[ev.index];
-          if (b && b.type === "tool_use") { let args = {}; try { args = b.json ? JSON.parse(b.json) : (b.input || {}); } catch (e) { args = {}; } calls.push({ id: String(b.id), name: b.name, args: args && typeof args === "object" ? args : {} }); }
-        } else if (ev.type === "message_delta") { if (ev.usage && ev.usage.output_tokens) outTokens = ev.usage.output_tokens; }
+          const b = blocks[ev.index]; lastTool = null;
+          if (b && b.type === "tool_use") { let args = {}, bad = false; try { args = b.json ? JSON.parse(b.json) : (b.input || {}); } catch (e) { bad = true; } calls.push({ id: String(b.id), name: b.name, args: args && typeof args === "object" ? args : {}, bad }); lastTool = String(b.id); }
+        } else if (ev.type === "message_delta") { if (ev.usage && ev.usage.output_tokens) outTokens = ev.usage.output_tokens; if (ev.delta && ev.delta.stop_reason === "max_tokens") markCut(lastTool); }
         else if (ev.type === "error") throw new Error("AI provider said: " + clip((ev.error && ev.error.message) || "error", 300));
       }
     } finally { done(); addUsage(opts.usage, { output: outTokens }); }
-    return { text, calls };
+    return { text, calls, cut };
   }
   const j = await aiFetch(ANTHROPIC_URL + "/v1/messages", { method: "POST", headers, body: JSON.stringify(req) });
   addUsage(opts.usage, usageOf(j.usage));
@@ -993,7 +1045,8 @@ async function callAnthropic(model, system, messages, tools, opts) {
     if (b.type === "text") text += b.text;
     else if (b.type === "tool_use") calls.push({ id: String(b.id), name: b.name, args: b.input && typeof b.input === "object" ? b.input : {} });
   }
-  return { text, calls };
+  if (j.stop_reason === "max_tokens") { const l = (j.content || [])[(j.content || []).length - 1]; markCut(l && l.type === "tool_use" ? String(l.id) : null); }
+  return { text, calls, cut };
 }
 
 // Two parts: "fixed" is the same for every question (so it can be cached), "context" changes with each question (date, board, preferences).
@@ -1050,7 +1103,7 @@ function aiPark(state) {
   return token;
 }
 function aiPendingOut(state, out, text) {
-  out.pending = { token: aiPark(state), text, actions: state.pending.map((p) => ({ id: p.id, summary: p.summary })) };
+  out.pending = { token: aiPark(state), text, actions: state.pending.map((p) => ({ id: p.id, summary: p.summary, detail: p.detail || "" })) };
   return out;
 }
 
@@ -1105,11 +1158,12 @@ async function aiRunInner(state) {
           continue;
         }
       }
-      out.reply = r.text || "(no reply)"; return out;
+      out.reply = r.cut ? (r.text ? r.text.trimEnd() + "\n\n" : "") + "(The answer got too long and was cut off here. Ask me to go on, or for less at a time.)" : r.text || "(no reply)"; return out;
     }
     const pending = [], uiCalls = [];
     for (const c of r.calls) {
       const tool = AI_TOOLS.find((t) => t.name === c.name);
+      if (c.bad) { state.messages.push({ role: "tool", callId: c.id, name: String(c.name), content: "Error: this call was cut off because it was too long, so nothing was done. Make it shorter, or do it in parts (for a long note: create_note with the first part, then append_to_note)." }); continue; }
       if (!tool) { state.messages.push({ role: "tool", callId: c.id, name: String(c.name), content: "Unknown tool." }); continue; }
       if (tool.onlyIf && !state.ctx[tool.onlyIf]) { state.messages.push({ role: "tool", callId: c.id, name: c.name, content: "Deleting is turned off in the Assistant settings. Tell the user they can turn on 'Allow deleting' there, or delete it in WorkFlowy or on the board." }); continue; }
       if (c.name === "delete_item" && (state.delCount = (state.delCount || 0) + 1) > 5) { state.messages.push({ role: "tool", callId: c.id, name: c.name, content: "Error: at most 5 deletes per request. Tell the user to ask again for the rest." }); continue; }
@@ -1135,7 +1189,7 @@ async function aiRunInner(state) {
         } else {
           let summary;
           try { summary = await describeWrite(c.name, c.args, state.ctx); } catch (e) { state.messages.push({ role: "tool", callId: c.id, name: c.name, content: "Error: " + e.message }); continue; }
-          pending.push({ id: c.id, name: c.name, args: c.args, summary });
+          pending.push({ id: c.id, name: c.name, args: c.args, summary, detail: writeDetail(c.name, c.args) });
         }
       }
     }
@@ -1158,14 +1212,18 @@ async function aiResume(entry, decisions) {
   let applied = 0;
   // move_many items share a moveMany callId: consolidate their results into one tool message for the model.
   const moveManyResults = new Map();   // callId -> { moved, denied, errors }
-  for (const p of state.pending) {
+  // A bulk move keeps the items' order: to the top the last one goes first; to a numbered place each goes one after the one before.
+  const todo = [];
+  for (const p of state.pending) { const i = p.moveMany && p.args.position === "top" ? todo.findIndex((x) => x.moveMany === p.moveMany) : -1; if (i >= 0) todo.splice(i, 0, p); else todo.push(p); }
+  for (const p of todo) {
     if (decisions[p.id] === true) {
       try {
-        const r = await doWrite(p.name, p.args, state.ctx);
+        const sofar = p.moveMany && typeof p.args.position === "number" ? (moveManyResults.get(p.moveMany) || { moved: 0 }).moved : 0;
+        const r = await doWrite(p.name, sofar ? { ...p.args, position: p.args.position + sofar } : p.args, state.ctx);
         if (state.ctx.reads) state.ctx.reads.cache.clear();   // what was read before the change is out of date
         state.changed = true; applied++;
         for (const u of r.undo) state.undo.push({ ...u, label: p.summary });
-        pushStep(state, { tool: p.name, summary: p.summary, done: true });
+        pushStep(state, r.partial ? { tool: p.name, summary: p.summary, error: r.partial } : { tool: p.name, summary: p.summary, done: true });
         if (p.moveMany) {
           const m = moveManyResults.get(p.moveMany) || { moved: 0, denied: 0, errors: [] }; m.moved++; moveManyResults.set(p.moveMany, m);
         } else {

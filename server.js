@@ -3,9 +3,13 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.6";
+const VERSION = "1.6.7";
 
 const http = require("http");
+const https = require("https");
+const net = require("net");
+const dns = require("dns");
+const zlib = require("zlib");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -181,7 +185,13 @@ function fetchFailure(e) {
   return `${e.message}${cause ? " (" + cause + ")" : ""}`;
 }
 
+// Changes made while a download is under way may be missing from it: they are noted here and applied to the new copy too.
+let journal = null;
 async function downloadIndex() {
+  journal = [];
+  try { await downloadCopy(); } finally { journal = null; }
+}
+async function downloadCopy() {
   let upstream;
   lastAttemptAt = Date.now();
   try {
@@ -196,6 +206,8 @@ async function downloadIndex() {
   }
   const data = await upstream.json();
   idx = buildIndex(Array.isArray(data.nodes) ? data.nodes : []);
+  const missed = journal || []; journal = null;
+  for (const args of missed) { try { patchIndex(...args); } catch (e) { /* the next download has it */ } }
 }
 
 // Makes sure there is a copy to search. Returns { throttled } where throttled means a fresh copy was asked for
@@ -313,12 +325,14 @@ function sortedKids(id) {
   return (idx.kids.get(id) || []).slice().sort((a, b) => a.priority - b.priority);
 }
 
-function itemTree(n, depth, seen = new Set()) {
-  const loop = seen.has(n.id); seen.add(n.id);                    // mirrors can make loops
-  return {
-    id: n.id, name: n.name, note: n.note, data: nodeData(n), completedAt: n.completedAt,
-    children: depth > 1 && !loop ? sortedKids(kidsSource(n)).map((c) => itemTree(c, depth - 1, seen)) : [],
-  };
+// Mirrors can make loops: a line inside its own copy is shown without its lines. The same line in two places shows them in both.
+function itemTree(n, depth, inside = new Set(), left = { n: 50000 }) {
+  const src = kidsSource(n), go = depth > 1 && !inside.has(src) && left.n > 0;
+  left.n--;
+  if (go) inside.add(src);
+  const children = go ? sortedKids(src).map((c) => itemTree(c, depth - 1, inside, left)) : [];
+  if (go) inside.delete(src);
+  return { id: n.id, name: n.name, note: n.note, data: nodeData(n), completedAt: n.completedAt, children };
 }
 
 function sendJson(res, status, obj) {
@@ -496,12 +510,27 @@ async function serveOutlineExport(url, res) {
     const root = url.searchParams.get("root") || "";
     const pick = (n) => ({ id: n.id, parent_id: n.parent_id, priority: n.priority, name: n.name, note: n.note, layoutMode: n.layoutMode, completedAt: n.completedAt, modifiedAt: n.modifiedAt });
     const out = [];
+    // A mirror's lines belong to its original, so they are added under the mirror as copies, with ids of their own.
+    let room = 50000;
+    const copies = (m, id, inside) => {
+      const src = kidsSource(m);
+      if (inside.has(src)) return;                                    // a mirror inside its own original
+      const on = new Set(inside).add(src);
+      for (const c of idx.kids.get(src) || []) {
+        if (room-- <= 0) return;
+        const cid = id + "~" + c.id;
+        out.push({ ...pick(c), id: cid, parent_id: id });
+        copies(c, cid, on);
+      }
+    };
+    const isCopy = (n) => kidsSource(n) !== n.id;
+    const above = (n) => { const on = new Set(); for (let p = n, i = 0; p && i < 60; i++) { p = p.parent_id ? idx.byId.get(p.parent_id) : null; if (p) on.add(kidsSource(p)); } return on; };
     if (root) {
       const r = idx.byId.get(root);
       if (!r) return sendJson(res, 404, { error: "That line isn't in the outline copy. Refresh and try again." });
-      const walk = (n) => { out.push(pick(n)); for (const c of idx.kids.get(n.id) || []) walk(c); };
-      walk(r);
-    } else for (const n of idx.byId.values()) out.push(pick(n));
+      const walk = (n, on) => { out.push(pick(n)); if (isCopy(n)) return copies(n, n.id, on); const at = new Set(on).add(n.id); for (const c of idx.kids.get(n.id) || []) walk(c, at); };
+      walk(r, new Set());
+    } else for (const n of idx.byId.values()) { out.push(pick(n)); if (isCopy(n)) copies(n, n.id, above(n)); }
     sendJson(res, 200, { nodes: out, root: root || null, indexTime: idx.at, throttled });
   } catch (e) {
     sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
@@ -617,13 +646,14 @@ function applyShared(n, fn) {
 }
 
 function patchIndex(method, pathname, reqBody, resBody) {
+  if (journal) journal.push([method, pathname, reqBody, resBody]);
   if (!idx) return;
   const m = pathname.match(/^\/api\/v1\/nodes(?:\/([^/]+)(?:\/(move|complete|uncomplete|mirror))?)?$/);
   if (!m) return;
   const id = m[1], action = m[2];
   if (action === "mirror" && method === "POST") {                   // a new mirror: one row; its lines stay on the origin
     const newId = resBody && resBody.item_id, originId = (resBody && resBody.origin_id) || id;
-    if (!newId || !reqBody || !reqBody.parent_id) return;
+    if (!newId || !reqBody || !reqBody.parent_id || idx.byId.has(newId)) return;      // already in the copy
     const o = idx.byId.get(originId);
     const n = makeNode({
       id: newId, parent_id: reqBody.parent_id, priority: calcPriority(reqBody.parent_id, reqBody.position),
@@ -642,7 +672,7 @@ function patchIndex(method, pathname, reqBody, resBody) {
   }
   if (!id && method === "POST") {                                   // create
     const newId = resBody && resBody.item_id;
-    if (!newId || !reqBody) return;
+    if (!newId || !reqBody || idx.byId.has(newId)) return;
     const todo = String(reqBody.name || "").match(/^- \[( |x|X)\]\s+([\s\S]*)$/);
     const n = makeNode({
       id: newId, parent_id: reqBody.parent_id, name: todo ? todo[2] : reqBody.name, note: reqBody.note,
@@ -906,6 +936,11 @@ if (REMOTE) {
   }, 10 * 60 * 1000).unref();
 }
 
+async function readJson(req, limit) {                       // a request's JSON object; anything else ("null", a list, bad JSON, too large) throws, and the routes answer 400
+  const x = JSON.parse((await readBody(req, limit)).toString() || "{}");
+  if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("expected a JSON object");
+  return x;
+}
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -931,7 +966,7 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/mirrors", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const DATA_PATHS = new Set(["/search", "/mirrors", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/digest-auto", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
@@ -980,7 +1015,7 @@ async function serveMobileSettings(req, res) {
     return sendJson(res, 200, { enabled: true, settings, updated: saved ? saved.updated || null : null, follow });
   }
   let body;
-  try { body = JSON.parse((await readBody(req, 16 * 1024)).toString() || "{}"); }
+  try { body = await readJson(req, 16 * 1024); }
   catch (e) { return sendJson(res, 400, { error: "bad request" }); }
   // Remember or forget the switch without touching the saved choices or their timestamp.
   if (body.settings === undefined || body.settings === null) {
@@ -1024,7 +1059,7 @@ async function serveDesktopSettings(req, res) {
     return sendJson(res, 200, { enabled: true, settings, updated: saved ? saved.updated || null : null, follow });
   }
   let body;
-  try { body = JSON.parse((await readBody(req, 128 * 1024)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+  try { body = await readJson(req, 128 * 1024); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
   const x = body && body.settings;
   if (x === undefined || x === null) {
     if (body.follow !== true && body.follow !== false) return sendJson(res, 400, { error: "bad request" });
@@ -1061,7 +1096,7 @@ function readColors() { try { const d = JSON.parse(fs.readFileSync(COLORS_FILE, 
 async function serveColors(req, res) {
   if (req.method === "GET") { const saved = readColors(); return sendJson(res, 200, { colors: saved.colors, updated: saved.updated || null, palette: CARD_COLORS }); }
   let body;
-  try { body = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); }
+  try { body = await readJson(req, 64 * 1024); }
   catch (e) { return sendJson(res, 400, { error: "bad request" }); }
   const set = body && body.set;
   if (!set || typeof set !== "object" || Array.isArray(set)) return sendJson(res, 400, { error: "expected { set: { id: colour|null } }" });
@@ -1108,7 +1143,7 @@ async function serveSortOrder(req, res, url) {
   }
   if (req.method === "PUT") {
     let body;
-    try { body = JSON.parse((await readBody(req, 128 * 1024)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+    try { body = await readJson(req, 128 * 1024); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
     const pid = body && body.parent;
     const order = body && body.order;
     if (!pid || !SORT_ID_RE.test(pid)) return sendJson(res, 400, { error: "bad parent id" });
@@ -1346,31 +1381,33 @@ function dueRange(v, today, ws) {
   return null;
 }
 function parseFilter(q, today, ws) {
-  const f = { prio: null, est: null, due: null, state: "open", types: "todo", under: [], notUnder: [], errors: [] };
+  const f = { prio: null, est: null, due: null, state: "open", types: "todo", under: [], notUnder: [], not: { prio: [], est: [], due: [] }, errors: [] };
   const text = String(q || "").replace(/(^|\s)(-?)(p|due|est|is|under):(?:"([^"]*)"?|(\S*))/gi, (all, lead, neg, key, quoted, bare) => {
     const v = (quoted !== undefined ? quoted : bare || "").trim().toLowerCase();
     key = key.toLowerCase();
+    const put = (k, x) => { if (neg) f.not[k].push(x); else f[k] = x; };      // -p:1 leaves matches out
     if (key === "under") { if (v) (neg ? f.notUnder : f.under).push(v); return lead || " "; }
     if (key === "p") {
       const m = /^([1-4])(?:-([1-4]))?$/.exec(v);
-      if (v === "none" || v === "any") f.prio = v;
-      else if (m) f.prio = [Number(m[1]), Number(m[2] || m[1])].sort();
+      if (v === "none" || v === "any") put("prio", v);
+      else if (m) put("prio", [Number(m[1]), Number(m[2] || m[1])].sort());
       else f.errors.push(`p:${v} (use p:1, p:1-2, p:none or p:any)`);
     } else if (key === "est") {
       const m = /^(<=|>=|<|>)?(.+)$/.exec(v), mins = m ? minutesOf(m[2]) : null;
-      if (v === "none" || v === "any") f.est = v;
-      else if (mins !== null) f.est = { op: m[1] || "<=", mins };
+      if (v === "none" || v === "any") put("est", v);
+      else if (mins !== null) put("est", { op: m[1] || "<=", mins });
       else f.errors.push(`est:${v} (use est:none, est:any, est:<30m or est:>=1h)`);
     } else if (key === "due") {
-      if (v === "none" || v === "any") f.due = v;
+      if (v === "none" || v === "any") put("due", v);
       else {
         const r = dueRange(v, today, ws);
         if (!r) f.errors.push(`due:${v} (use today, tomorrow, overdue, week, nextweek, 7d, a date like 2026-11-04, or a range like 2026-11-01..2026-11-15)`);
         else if ((keyDate(r[1]) - keyDate(r[0])) / 86400000 >= DUE_MAX_DAYS) f.errors.push(`due:${v} covers more than ${DUE_MAX_DAYS} days`);
-        else f.due = r;
+        else put("due", r);
       }
     } else if (key === "is") {
-      if (["open", "done", "any"].includes(v)) f.state = v;
+      if (neg) { if (v === "done") f.state = "open"; else if (v === "open") f.state = "done"; else f.errors.push(`-is:${v} (use -is:done or -is:open)`); }
+      else if (["open", "done", "any"].includes(v)) f.state = v;
       else if (v === "todo") f.types = "todo";
       else if (v === "all") f.types = "all";
       else f.errors.push(`is:${v} (use is:open, is:done, is:any or is:all)`);
@@ -1387,22 +1424,25 @@ async function runFilter(q, today, ws) {
   if (include.length + exclude.length + f.under.length + f.notUnder.length > FILTER_MAX_TERMS) return { error: `That filter has too many words (the limit is ${FILTER_MAX_TERMS}).` };
   const whole = (t) => /^[#@]/.test(t);                   // #tag and @person match whole words ("#work" isn't "#workshop")
   let dayIds = null, calRoot = null;
-  if (Array.isArray(f.due)) {
-    const keys = [];
-    for (let k = f.due[0]; k <= f.due[1]; k = addDaysKey(k, 1)) keys.push(k);
-    dayIds = await calDays(keys);
+  const dues = [f.due, ...f.not.due].filter(Boolean), ranges = dues.filter(Array.isArray), dated = dues.length > ranges.length;
+  if (ranges.length) {
+    const keys = new Set();
+    for (const r of ranges) for (let k = r[0]; k <= r[1]; k = addDaysKey(k, 1)) keys.add(k);
+    dayIds = await calDays([...keys]);
   }
   // due:none / due:any need the calendar page; without a due: word it only supplies each result's day, so a refusal (say a 429) leaves the days blank instead of failing the filter.
-  try { calRoot = await calId("calendar"); } catch (e) { if (f.due) throw e; calRoot = null; }
+  try { calRoot = await calId("calendar"); } catch (e) { if (dues.length) throw e; calRoot = null; }
   if (!idx) throw Object.assign(new Error("The outline copy was cleared; try again."), { status: 503 });
+  const prioIs = (c, pr) => (c === "none" ? !pr : c === "any" ? !!pr : pr >= c[0] && pr <= c[1]);
+  const estIs = (c, est) => (c === "none" ? !est : c === "any" ? !!est : !!est && { "<": est < c.mins, "<=": est <= c.mins, ">": est > c.mins, ">=": est >= c.mins }[c.op]);
+  const dueIs = (c, day, has) => (c === "none" ? !has : c === "any" ? has : !!day && day >= c[0] && day <= c[1]);
   const found = [];
   for (const n of idx.byId.values()) {
     if (f.types === "todo" && n.layoutMode !== "todo") continue;
     if (f.state === "open" ? n.completedAt : f.state === "done" ? !n.completedAt : false) continue;
     const pr = parsePrio(n.lname), est = parseEst(n.lname);
-    if (f.prio === "none" ? pr : f.prio === "any" ? !pr : f.prio ? !(pr >= f.prio[0] && pr <= f.prio[1]) : false) continue;
-    if (f.est === "none" ? est : f.est === "any" ? !est : false) continue;
-    if (f.est && f.est.op && !(est && { "<": est < f.est.mins, "<=": est <= f.est.mins, ">": est > f.est.mins, ">=": est >= f.est.mins }[f.est.op])) continue;
+    if ((f.prio && !prioIs(f.prio, pr)) || f.not.prio.some((c) => prioIs(c, pr))) continue;
+    if ((f.est && !estIs(f.est, est)) || f.not.est.some((c) => estIs(c, est))) continue;
     if (exclude.some((t) => hasTerm(n.lname, t, whole(t)) || hasTerm(n.lnote, t, whole(t)))) continue;
     if (!include.every((t) => hasTerm(n.lname, t, whole(t)) || hasTerm(n.lnote, t, whole(t)))) continue;
     if (f.under.length || f.notUnder.length) {
@@ -1412,8 +1452,11 @@ async function runFilter(q, today, ws) {
     // A WorkFlowy date in the task is its due date; otherwise it is due on the calendar day it sits on.
     const tagged = tagDay(n.name);
     let day = tagged;
-    if (dayIds) { if (!day) day = dayOf(n, dayIds); if (!day || day < f.due[0] || day > f.due[1]) continue; }
-    else if (f.due) { const dated = !!tagged || underNode(n, calRoot); if (f.due === "none" ? dated : !dated) continue; }
+    if (dayIds && !day) day = dayOf(n, dayIds);
+    if (dues.length) {
+      const has = dated && (!!tagged || underNode(n, calRoot));
+      if ((f.due && !dueIs(f.due, day, has)) || f.not.due.some((c) => dueIs(c, day, has))) continue;
+    }
     if (!day) day = calendarDay(n, calRoot);
     found.push({ n, pr, est, day });
   }
@@ -1487,7 +1530,7 @@ function zonedEpoch(key, h, mi) {                       // the moment key + h:mi
   at = guess - (zonedParts(at).utc - at);
   return at;
 }
-const rem = { key: "", items: [], scannedAt: 0, scanning: null, lastClient: 0, sent: {}, error: "" };
+const rem = { key: "", items: [], scannedAt: 0, scanning: null, lastClient: 0, sent: {}, part: new Map(), error: "" };      // part: which services already got an alert that failed with another
 try { rem.sent = JSON.parse(fs.readFileSync(REMINDER_STATE, "utf8")) || {}; } catch (e) {}
 function remSaveSent() {
   const cut = Date.now() - 2 * 86400000;
@@ -1557,21 +1600,23 @@ async function remScan() {
   })();
   return rem.scanning;
 }
-async function pushSend(title, message) {
-  const sent = [];
+// Sends to each service that is set up, except those in `had`. One failing doesn't keep the other from being tried; the error says which got it (e.sent).
+async function pushSend(title, message, had = new Set()) {
+  const sent = [], failed = [];
   const click = REMOTE ? PUBLIC.origin : undefined;
-  if (NTFY_TOPIC) {
+  if (NTFY_TOPIC && !had.has("ntfy")) try {
     const headers = { "Content-Type": "application/json" };
     if (NTFY_TOKEN) headers.Authorization = `Bearer ${NTFY_TOKEN}`;
     const r = await fetch(NTFY_URL, { method: "POST", headers, body: JSON.stringify({ topic: NTFY_TOPIC, title, message, tags: ["bell"], click }), signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error(`ntfy answered ${r.status}`);
     sent.push("ntfy");
-  }
-  if (PUSHOVER_TOKEN && PUSHOVER_USER) {
+  } catch (e) { failed.push(/^ntfy/.test(e.message) ? e.message : "ntfy: " + e.message); }
+  if (PUSHOVER_TOKEN && PUSHOVER_USER && !had.has("Pushover")) try {
     const r = await fetch("https://api.pushover.net/1/messages.json", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: PUSHOVER_TOKEN, user: PUSHOVER_USER, title, message, url: click }), signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error(`Pushover answered ${r.status}`);
     sent.push("Pushover");
-  }
+  } catch (e) { failed.push(/^Pushover/.test(e.message) ? e.message : "Pushover: " + e.message); }
+  if (failed.length) { const e = new Error(failed.join("; ") + (sent.length ? ` (sent with ${sent.join(", ")})` : "")); e.sent = sent; throw e; }
   return sent;
 }
 async function remTick() {
@@ -1584,7 +1629,13 @@ async function remTick() {
     const k = `${it.id}|${it.day}|${it.time}` + (it.lead ? `|${it.lead}` : "");
     if (it.at > now || now - it.at > REM_WINDOW_MS || rem.sent[k]) continue;
     rem.sent[k] = now; changed = true;                                          // marked first, so a slow push can't send twice
-    pushSend(it.lead ? `In ${it.leadLabel} · ${it.day === zonedParts(now).key ? "" : it.day + " "}${it.time}` : `Reminder · ${it.time}`, it.name).catch((e) => { console.error("Reminder push failed:", e.message); delete rem.sent[k]; });
+    pushSend(it.lead ? `In ${it.leadLabel} · ${it.day === zonedParts(now).key ? "" : it.day + " "}${it.time}` : `Reminder · ${it.time}`, it.name, rem.part.get(k))
+      .then(() => { rem.part.delete(k); })
+      .catch((e) => {                                                            // tried again in half a minute, but only with the service that failed
+        console.error("Reminder push failed:", e.message);
+        rem.part.set(k, new Set([...(rem.part.get(k) || []), ...(e.sent || [])])); delete rem.sent[k];
+        if (rem.part.size > 200) rem.part.delete(rem.part.keys().next().value);
+      });
   }
   if (changed) remSaveSent();
 }
@@ -1681,7 +1732,7 @@ let features = { tb: true, rep: true, notes: true, mark: true };
 try { const f = JSON.parse(fs.readFileSync(FEATURES_FILE, "utf8")); for (const k of FEATURE_KEYS) if (f && f[k] === false) features[k] = false; } catch (e) { /* none saved: all on */ }
 async function serveFeatures(req, res) {
   if (req.method === "POST") {
-    let body; try { body = JSON.parse((await readBody(req, 4096)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+    let body; try { body = await readJson(req, 4096); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
     for (const k of FEATURE_KEYS) if (body && typeof body[k] === "boolean") features[k] = body[k];
     try { fs.writeFileSync(FEATURES_FILE, JSON.stringify(features)); } catch (e) { return sendJson(res, 500, { error: "Couldn't save the writing-feature switches: " + e.message }); }
   }
@@ -1701,7 +1752,7 @@ function weekAutoClean(v) {
 }
 async function serveTimeblocks(req, res) {
   if (req.method === "POST") {
-    let body; try { body = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+    let body; try { body = await readJson(req, 64 * 1024); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
     const cur = tbLoad();
     for (const k of ["tbTemplate", "tbPresets", "tbSkips", "tbAuto"]) { const v = body && body[k]; if (typeof v === "string" && v.length <= 30000) cur[k] = v; else if (v === null) delete cur[k]; }
     if (body && body.weekAuto) {
@@ -1736,7 +1787,7 @@ function digestClean(x) {
 }
 async function serveDigestAuto(req, res) {
   if (req.method === "POST") {
-    let body; try { body = JSON.parse((await readBody(req, 4096)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+    let body; try { body = await readJson(req, 4096); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
     const cur = tbLoad(), d = digestClean(cur.digestAuto);
     const day = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
     if (body && typeof body.seen === "string") { if (day(body.seen) && (!d.last || body.seen > d.last)) d.last = body.seen; }
@@ -1941,7 +1992,7 @@ function calInstances(ev, winFromMs, winToMs, defTz) {   // [{ startMs, endMs, s
     const un = ev.rule.untilMs;
     for (const n of calRuleDays(ev.rule, s, limitDn)) {
       const i = make(at(n), n);
-      if (un != null && (allDay ? n > ev.rule.untilDn : i.startMs > un)) continue;
+      if (un != null && (allDay || ev.rule.untilDate ? n > ev.rule.untilDn : i.startMs > un)) continue;      // an end given as a date includes that whole day
       if (inWin(i) && !skip(i, n)) { i.recKey = allDay ? calKey(n) : i.startMs; out.push(i); }
     }
   } else {
@@ -1985,12 +2036,89 @@ function calConfigSave(cfg) {
   const keep = cfg.calendars.filter((c) => !c.env).map((c) => ({ id: c.id, name: c.name, url: c.url, color: c.color, on: c.on !== false }));
   fs.writeFileSync(CAL_FILE, JSON.stringify({ titles: cfg.titles !== false, hours: cfg.hours, calendars: keep }, null, 1), { mode: 0o600 });
 }
-function calUrlClean(u) {                                  // null when the address can't be used
+function calUrlClean(u, guard = REMOTE) {                  // null when the address can't be used
   let x; try { x = new URL(String(u).trim().replace(/^webcal:/i, "https:")); } catch (e) { return null; }
   if (!/^https?:$/.test(x.protocol)) return null;
-  const h = x.hostname.toLowerCase();
-  if (REMOTE && (h === "localhost" || /\.(local|internal|lan)$/.test(h) || /^\[?(::1|fe80:|fc|fd)/.test(h) || /^(0|10|127)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h))) return null;   // a signed-in visitor can't point the server at your own network
+  const h = x.hostname.toLowerCase().replace(/\.$/, "");
+  if (guard && (h === "localhost" || /\.(localhost|local|internal|lan)$/.test(h) || (net.isIP(h.replace(/^\[|\]$/g, "")) && !calIpPublic(h.replace(/^\[|\]$/g, ""))))) return null;   // a signed-in visitor can't point the server at your own network
   return x.toString();
+}
+// Hosted boards may only read calendars from the public internet. The address is checked as typed, again after every redirect, and
+// once more when its name is looked up (the connection uses exactly the addresses that were checked).
+const calV4Private = new net.BlockList(), calV6Public = new net.BlockList(), calV6Odd = new net.BlockList(), calNat64 = new net.BlockList();
+for (const [a, n] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 4], ["240.0.0.0", 4]]) calV4Private.addSubnet(a, n, "ipv4");
+calV6Public.addSubnet("2000::", 3, "ipv6");
+calV6Odd.addSubnet("2002::", 16, "ipv6"); calV6Odd.addSubnet("2001::", 32, "ipv6");      // these carry an IPv4 address inside
+calNat64.addSubnet("64:ff9b::", 96, "ipv6");              // an IPv6-only network reaches IPv4 hosts through these: the last 32 bits are the IPv4 address
+function calIpPublic(ip) {
+  const a = String(ip).split("%")[0], v = net.isIP(a);
+  if (v === 4) return !calV4Private.check(a, "ipv4");
+  if (v === 6 && calNat64.check(a, "ipv6")) {
+    const p = new URL(`http://[${a}]/`).hostname.slice(1, -1).split("::")[1].split(":").map((x) => parseInt(x || "0", 16)), lo = p.pop(), hi = p.pop() || 0;
+    return calIpPublic([hi >> 8, hi & 255, lo >> 8, lo & 255].join("."));
+  }
+  return v === 6 && calV6Public.check(a, "ipv6") && !calV6Odd.check(a, "ipv6");
+}
+const CAL_BLOCKED = "that address can't be used" + (REMOTE ? ": it leads to a private network" : "");
+function calLookup(host, opts, cb) {
+  dns.lookup(host, { ...opts, all: true }, (err, list) => {
+    if (err) return cb(err);
+    if (!list.length || !list.every((x) => calIpPublic(x.address))) return cb(new Error(CAL_BLOCKED));
+    if (opts.all) cb(null, list); else cb(null, list[0].address, list[0].family);
+  });
+}
+const calUnpackOne = (buf, enc) => new Promise((resolve, reject) => {
+  const o = { maxOutputLength: CAL_MAX_BYTES, finishFlush: zlib.constants.Z_SYNC_FLUSH }, done = (e, out) => (e ? reject(e) : resolve(out));
+  if (enc === "gzip" || enc === "x-gzip") zlib.gunzip(buf, o, done);
+  else if (enc === "br") zlib.brotliDecompress(buf, { maxOutputLength: CAL_MAX_BYTES }, done);
+  else if (enc === "deflate") (buf.length && (buf[0] & 15) === 8 ? zlib.inflate : zlib.inflateRaw)(buf, o, done);      // some servers leave out the zlib header
+  else reject(new Error("unknown"));
+});
+async function calUnpack(buf, header) {                    // undoes Content-Encoding, last one first
+  const encs = String(header || "").toLowerCase().split(",").map((x) => x.trim()).filter((x) => x && x !== "identity");
+  if (encs.length > 3) throw new Error("the calendar sent a file that couldn't be unpacked");
+  for (const enc of encs.reverse()) {
+    if (!buf.length) break;
+    try { buf = await calUnpackOne(buf, enc); }
+    catch (e) { throw new Error(e.code === "ERR_BUFFER_TOO_LARGE" ? "the calendar file is too large" : "the calendar sent a file that couldn't be unpacked (" + enc.slice(0, 20) + ")"); }
+  }
+  return buf.toString("utf8");
+}
+function calGetOnce(url, signal, guard) {                  // { to } for a redirect, or { body, enc }
+  return new Promise((resolve, reject) => {
+    const opts = { signal, headers: { "User-Agent": "weekboard-calendar", Accept: "text/calendar, text/plain, */*", "Accept-Encoding": "gzip, deflate, br" } };
+    if (guard) { opts.agent = false; opts.lookup = calLookup; }      // a direct connection: through a proxy, the proxy would look the name up and nothing could be checked. Without the guard, Node's own proxy settings apply.
+    const req = (url.startsWith("https:") ? https : http).get(url, opts, (res) => {
+      const fail = (m) => { reject(new Error(m)); req.destroy(); };
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) { resolve({ to: res.headers.location }); req.destroy(); return; }
+      if (res.statusCode < 200 || res.statusCode > 299) return fail("the calendar answered " + res.statusCode);
+      if (Number(res.headers["content-length"] || 0) > CAL_MAX_BYTES) return fail("the calendar file is too large");
+      const chunks = []; let size = 0;
+      res.on("data", (c) => { size += c.length; if (size > CAL_MAX_BYTES) return fail("the calendar file is too large"); chunks.push(c); });
+      res.on("end", () => resolve({ body: Buffer.concat(chunks), enc: res.headers["content-encoding"] }));
+      res.on("error", reject);
+    });
+    req.on("error", reject);
+  });
+}
+// trusted: the address comes from CALENDAR_ICS_URLS, which only the owner of the server can set, so its own host may be private.
+// A redirect to another host is checked like any other address.
+async function calGet(address, trusted) {
+  const signal = AbortSignal.timeout(15000);               // for all the hops together
+  let url = calUrlClean(address, REMOTE && !trusted), guard = REMOTE && !trusted;
+  if (!url) throw new Error(CAL_BLOCKED);
+  const own = new URL(url).hostname;
+  try {
+    for (let hop = 0; hop <= 5; hop++) {
+      const r = await calGetOnce(url, signal, guard);
+      if (r.to === undefined) return await calUnpack(r.body, r.enc);
+      let next = null; try { next = new URL(r.to, url); } catch (e) { /* not an address */ }
+      guard = REMOTE && !(trusted && next && next.hostname === own);
+      url = next && calUrlClean(next.toString(), guard);
+      if (!url) throw new Error(CAL_BLOCKED);
+    }
+  } catch (e) { if (signal.aborted) throw new Error("the calendar didn't answer in time"); if (e.code) throw new Error("couldn't reach the calendar (" + e.code + ")"); throw e; }
+  throw new Error("the calendar address redirects too many times");
 }
 const calHint = (u) => { try { const x = new URL(u); return x.hostname + " …" + u.slice(-5); } catch (e) { return "…" + String(u).slice(-5); } };
 async function calFetch(c) {
@@ -1998,15 +2126,12 @@ async function calFetch(c) {
   const job = (async () => {
     const old = calCache.get(c.id) || {};
     try {
-      const r = await fetch(calUrlClean(c.url) || "http://invalid.invalid/", { signal: AbortSignal.timeout(15000), headers: { "User-Agent": "weekboard-calendar", Accept: "text/calendar, text/plain, */*" } });
-      if (!r.ok) throw new Error("the calendar answered " + r.status);
-      const len = Number(r.headers.get("content-length") || 0); if (len > CAL_MAX_BYTES) throw new Error("the calendar file is too large");
-      const text = await r.text(); if (text.length > CAL_MAX_BYTES) throw new Error("the calendar file is too large");
+      const text = await calGet(c.url, c.env === true);
       if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("that address isn't an iCal feed");
       const parsed = calParse(text, REMINDER_TZ);
       calCache.set(c.id, { at: Date.now(), tried: Date.now(), events: parsed, name: parsed.name, err: "" });
     } catch (e) {
-      calCache.set(c.id, { ...old, tried: Date.now(), err: e.name === "TimeoutError" ? "the calendar didn't answer in time" : String(e.message || e) });
+      calCache.set(c.id, { ...old, tried: Date.now(), err: String(e.message || e) });
     } finally { calInflight.delete(c.id); }
   })();
   calInflight.set(c.id, job);
@@ -2047,7 +2172,7 @@ function calConfigView(cfg) {
 }
 async function serveCalendarConfig(req, res) {
   if (req.method === "POST") {
-    let body; try { body = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+    let body; try { body = await readJson(req, 64 * 1024); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
     const cur = calConfigLoad(), envOnes = cur.calendars.filter((c) => c.env), mine = new Map(cur.calendars.filter((c) => !c.env).map((c) => [c.id, c]));
     const next = [];
     const sent = Array.isArray(body.calendars) ? body.calendars : [...mine.values()].map((c) => ({ id: c.id }));        // no list sent (only the titles switch, say): leave the calendars as they are
@@ -2056,8 +2181,9 @@ async function serveCalendarConfig(req, res) {
       const old = c.id && mine.get(String(c.id));
       const url = c.url ? calUrlClean(c.url) : old && old.url;
       if (!url) return sendJson(res, 400, { error: c.url ? "That address can't be used. Paste the calendar's secret iCal address (https://…/basic.ics)." : "A calendar needs an address." });
-      const color = /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : CAL_COLORS[next.length % CAL_COLORS.length];
-      next.push({ id: old ? old.id : "c" + crypto.randomBytes(4).toString("hex"), name: String(c.name || "").trim().slice(0, 40) || "Calendar", url, color, on: c.on !== false });
+      const given = (k) => (c[k] === undefined && old ? old[k] : c[k]);                      // what isn't sent stays as it was
+      const color = /^#[0-9a-f]{6}$/i.test(given("color") || "") ? given("color") : CAL_COLORS[next.length % CAL_COLORS.length];
+      next.push({ id: old ? old.id : "c" + crypto.randomBytes(4).toString("hex"), name: String(given("name") || "").trim().slice(0, 40) || "Calendar", url, color, on: given("on") !== false });
     }
     if (next.length + envOnes.length > CAL_MAX_CALS) return sendJson(res, 400, { error: "At most " + CAL_MAX_CALS + " calendars." });
     for (const c of next) { const old = mine.get(c.id); if (!old || old.url !== c.url) calCache.delete(c.id); }
@@ -2131,15 +2257,17 @@ async function recurringRun() {
     const doneBefore = JSON.stringify(rec.done);
     try {
       const today = zonedParts(Date.now()).key;
-      const cache = new Map(); const kids = async (k) => { if (!cache.has(k)) cache.set(k, await remKids(k).catch(() => [])); return cache.get(k); };
+      const cache = new Map(); const kids = async (k) => { if (!cache.has(k)) cache.set(k, await remKids(k)); return cache.get(k); };      // a day that can't be read is not an empty day
+      let problem = "";
+      const later = (e) => { if (/\b429\b/.test(e.message)) throw e; problem = e.message; console.error("Repeating tasks:", e.message); };      // this one is tried again next time; the others go on (unless WorkFlowy says to slow down)
       for (let i = -7; i <= 0; i++) {                       // pages from a week back to today: a copy then waits for its date, one step ahead
         const page = addDaysKey(today, i);
-        let list = (await kids(page)).slice();
+        let list; try { list = (await kids(page)).slice(); } catch (e) { later(e); continue; }
         if (REMINDER_NESTED) {
           const bullets = list.filter((n) => !(n.data && n.data.layoutMode === "todo") && !skipsAsNotes(n.name)).slice(0, REM_MAX_BULLETS);
           for (const b of bullets) { try { list.push(...(await remKids(b.id))); } catch (e) {} }
         }
-        for (const n of list) {
+        for (const n of list) try {
           if (!(n.data && n.data.layoutMode === "todo")) continue;
           const raw = n.name || "", rep = parseRepeat(stripHtml(raw.replace(/<time\b[^>]*>.*?<\/time>/gi, "")) || raw);
           if (!rep || rec.done[n.id]) continue;
@@ -2155,9 +2283,9 @@ async function recurringRun() {
           if (name === null) { rec.done[n.id] = "unparsed"; console.warn(`Repeating task ${n.id}: couldn't find its x${rep.count} counter in the stored text, so no copy was made.`); continue; }
           await recMake(target, { name, ...(n.note ? { note: n.note } : {}) });
           cache.delete(target); rec.done[n.id] = target; made++; rec.made++;
-        }
+        } catch (e) { later(e); }
       }
-      rec.error = "";
+      rec.error = problem;
     } catch (e) { rec.error = e.message; console.error("Repeating tasks:", e.message); }
     finally { rec.last = Date.now(); rec.running = null; if (made || JSON.stringify(rec.done) !== doneBefore) recSave(); }   // "end" and "already there" marks are kept too
     return made;
@@ -2187,9 +2315,14 @@ async function serveReminderTest(res) {
 const NONCE_SLOT = "__WB_NONCE__";
 const pageCache = new Map();                              // file -> { mtime, text }
 function cachedPage(file, addons) {
-  const full = path.join(__dirname, file), mtime = fs.statSync(full).mtimeMs, c = pageCache.get(file);
-  if (c && c.mtime === mtime) return c.text;
-  let text = fs.readFileSync(full, "utf8");
+  const full = path.join(__dirname, file), c = pageCache.get(file);
+  let mtime, text;
+  try {
+    mtime = fs.statSync(full).mtimeMs;
+    if (c && c.mtime === mtime) return c.text;
+    text = fs.readFileSync(full, "utf8");
+  } catch (e) { if (c) return c.text; throw e; }           // being replaced right now: keep serving the last good copy
+  if (c && !/<\/html>\s*$/.test(text)) return c.text;       // only half written so far
   if (addons === "mobile") text = withMobileAddons(text);
   else if (addons) text = withAddons(text);
   text = text
@@ -2201,7 +2334,7 @@ function cachedPage(file, addons) {
   return text;
 }
 
-const server = http.createServer(async (req, res) => {
+async function handleRequest(req, res) {
   let url;
   try { url = new URL(req.url, "http://localhost"); } catch (e) { res.writeHead(400); return res.end(); }
   if (!(await guard(req, res, url))) return;
@@ -2230,7 +2363,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/d/settings" && (req.method === "GET" || req.method === "POST")) return serveDesktopSettings(req, res);
   if (url.pathname === "/colors" && (req.method === "GET" || req.method === "POST")) return serveColors(req, res);
   if (url.pathname === "/sort-order") return serveSortOrder(req, res, url);
-  if (req.method === "GET" && url.pathname === "/addons") return sendJson(res, 200, { addons });
+  if (req.method === "GET" && url.pathname === "/addons") return sendJson(res, 200, { board: VERSION, addons });
   const addonHandler = addonRoutes.get(`${req.method} ${url.pathname}`);
   if (addonHandler) return addonHandler(req, res, url);
 
@@ -2291,13 +2424,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
-    const page = cachedPage("index.html", true);
+    let page;
+    try { page = cachedPage("index.html", true); } catch (e) { res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("The board page (index.html) can't be read. If it is being updated, reload in a moment."); }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     return res.end(page.split(NONCE_SLOT).join(res.nonce));
   }
 
   res.writeHead(404);
   res.end("not found");
+}
+// One request that goes wrong is answered with an error; it must never stop the server for everyone.
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((e) => {
+    console.error(`${req.method} ${String(req.url).split("?")[0]} failed:`, e);
+    if (!res.headersSent) sendJson(res, 500, { error: "The board's server hit an error: " + e.message });
+    else res.end();
+  });
 });
 
 // Your key has full access to your outline: "local" listens on this computer only; the other modes require a login.

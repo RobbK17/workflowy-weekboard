@@ -13,7 +13,7 @@ http.createServer((req, res) => {
     const usage = { input_tokens: 50, cache_read_input_tokens: reqs.length > 1 ? 2000 : 0, cache_creation_input_tokens: reqs.length > 1 ? 30 : 2000, output_tokens: 1 };
     if (!body.stream) {
       const content = []; if (next.text) content.push({ type: "text", text: next.text }); if (next.tool) content.push({ type: "tool_use", id: "tu" + reqs.length, name: next.tool, input: next.input || {} });
-      rec.finished = true; return send({ id: "m", type: "message", role: "assistant", content, stop_reason: next.tool ? "tool_use" : "end_turn", usage: { ...usage, output_tokens: 40 } });
+      rec.finished = true; return send({ id: "m", type: "message", role: "assistant", content, stop_reason: next.stop || (next.tool ? "tool_use" : "end_turn"), usage: { ...usage, output_tokens: 40 } });
     }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.on("close", () => { if (!rec.finished) rec.cut = true; });
@@ -26,12 +26,12 @@ http.createServer((req, res) => {
       ev("content_block_stop", { index: idx }); idx++;
     }
     if (next.tool) {
-      const js = JSON.stringify(next.input || {});
+      const js = JSON.stringify(next.input || {}).slice(0, next.cutInput || undefined);      // cutInput: the input stops partway, as at the output limit
       ev("content_block_start", { index: idx, content_block: { type: "tool_use", id: "tu" + reqs.length, name: next.tool, input: {} } });
       for (let i = 0; i < js.length; i += 7) ev("content_block_delta", { index: idx, delta: { type: "input_json_delta", partial_json: js.slice(i, i + 7) } });
       ev("content_block_stop", { index: idx });
     }
-    ev("message_delta", { delta: { stop_reason: next.tool ? "tool_use" : "end_turn" }, usage: { output_tokens: 40 } });
+    ev("message_delta", { delta: { stop_reason: next.stop || (next.tool ? "tool_use" : "end_turn") }, usage: { output_tokens: 40 } });
     ev("message_stop", {}); rec.finished = true; res.end();
   });
 }).listen(Number(process.env.PORT) || 3919, "127.0.0.1");
