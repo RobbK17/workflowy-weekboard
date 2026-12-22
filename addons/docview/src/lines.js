@@ -67,26 +67,44 @@
       loading = (async () => {
         const e = await store.load(rootId);
         const r = { key: "root", id: rootId, kids: [], more: 0, open: true };
-        let count = 0; const queue = [];
-        for (const c of e.children) { const it = mk(c); r.kids.push(it); count++; if (c.childCount !== 0) queue.push([it, c]); }
+        let count = 0; const queue = [], seen = new Set([rootId]), t0 = Date.now();
+        /* A mirror isn't opened here (its lines belong to its original, which may be in this list too), and a line
+           already in the list isn't listed twice: both show as folded, with their count, and are kept as they are. */
+        const add = (list, c) => {
+          const it = mk(c); list.push(it); count++;
+          if (seen.has(c.id) || c.mirrorOf) { it.more = c.childCount || 0; it.mirror = true; it.dupe = seen.has(c.id); }
+          else if (c.childCount !== 0) queue.push([it, c]);
+          seen.add(c.id);
+        };
+        for (const c of e.children) add(r.kids, c);
+        let n = 0;
         while (queue.length) {
           const [it, c] = queue.shift();
           let ce = null;
-          if (count < LIMIT) { try { ce = await store.load(c.id); } catch (err) { ce = null; } }
+          if (count < LIMIT && Date.now() - t0 < 8000) {
+            if (++n % 10 === 0) { progress(count); await new Promise((ok) => setTimeout(ok, 0)); }   // let the page breathe
+            try { ce = await store.load(c.id); } catch (err) { ce = null; }
+          }
           if (!ce) { it.more = c.childCount || 0; continue; }
           if (count + ce.children.length > LIMIT || (ce.truncated && ce.truncated > ce.children.length)) { it.more = ce.truncated || ce.children.length; continue; }
-          for (const k of ce.children) { const kid = mk(k); it.kids.push(kid); count++; if (k.childCount !== 0) queue.push([kid, k]); }
+          for (const k of ce.children) add(it.kids, k);
         }
-        root = r; baseline(); applyLevel(); loadedOnce = true;
+        root = r; walk().forEach(({ it }) => { if (it.dupe) it.locked = true; }); baseline(); applyLevel(); loadedOnce = true;
         locked = walk().some((x) => x.it.locked);
         draw();
       })();
-      try { await loading; } finally { loading = null; }
+      try { await loading; }
+      catch (err) { console.error("Lines tab:", err); fail(err); }
+      finally { loading = null; }
     }
+    let origKids = new Map();                 // parent id -> its lines' ids in their first order
     function baseline() {
-      orig = new Map();
+      orig = new Map(); origKids = new Map();
       const rec = (p) => p.kids.forEach((it) => {
+        if (it.dupe) return;                                          // listed twice: only the first one counts
         const n = store.node(it.id);
+        if (!origKids.has(p.id)) origKids.set(p.id, []);
+        origKids.get(p.id).push(it.id);
         orig.set(it.id, { parent: p.id, md: it.md, note: it.note, raw: n ? n.name || "" : "", noteRaw: n ? n.note || "" : "", inside: sizeOf(it) });
         rec(it);
       });
@@ -106,10 +124,10 @@
       if (!r) return { ...s, text: "" };
       const seen = new Set();
       const rec = (p) => {
-        const origOrder = [...orig].filter(([, o]) => o.parent === p.id).map(([id]) => id);
+        const origOrder = origKids.get(p.id) || [], at = new Map(origOrder.map((id, k) => [id, k]));
         const kept = p.kids.filter((it) => it.id && orig.get(it.id) && orig.get(it.id).parent === p.id).map((it) => it.id);
         // lines that stayed under this parent but changed places: all but the longest run still in the old order
-        const pos = kept.map((id) => origOrder.indexOf(id)), tails = [];
+        const pos = kept.map((id) => at.get(id)), tails = [];
         for (const v of pos) { let lo = 0, hi = tails.length; while (lo < hi) { const m = (lo + hi) >> 1; if (tails[m] < v) lo = m + 1; else hi = m; } tails[lo] = v; }
         s.moved += kept.length - tails.length;
         p.kids.forEach((it) => {
@@ -160,7 +178,8 @@
       inp.addEventListener("focus", () => { focusKey = it.key; });
       inp.addEventListener("keydown", (e) => keys(e, it, inp));
       const tag = el("span", "ollntag"); setTag(tag, it);
-      const cnt = el("span", "ollncnt", n ? (it.open && it.kids.length ? String(n) : n + " inside") : ""); if (!n) cnt.hidden = true;
+      const cnt = el("span", "ollncnt", it.dupe ? "shown above" : it.mirror ? "◇ mirror" + (n ? " · " + n + " inside" : "") : n ? (it.open && it.kids.length ? String(n) : n + " inside") : ""); if (!n && !it.mirror) cnt.hidden = true;
+      if (it.mirror) cnt.title = it.dupe ? "This line is already in the list (through a mirror); edit it there" : "A mirror: its lines are edited at its original, so they aren't opened here";
       const x2 = el("button", "ollnx", "✕"); x2.type = "button"; x2.tabIndex = -1; x2.title = it.locked ? "" : (n ? "Remove this line and the " + n + " inside it (on Save)" : "Remove this line (on Save)");
       if (it.locked) x2.disabled = true; else x2.onclick = () => removeItem(it, true);
       if (!it.id && !it.md && root.kids.length === 1 && !depth) x2.hidden = true;
@@ -186,7 +205,13 @@
       const o = orig.get(it.id); if (!o) return "";
       return it.md !== o.md || it.note !== o.note ? "changed" : "";
     }
-    function draw() {
+    function fail(err) {
+      list.hidden = false; ta.hidden = true;
+      list.replaceChildren(el("div", "ollnmsg", "The lines couldn't be shown here: " + (err && err.message || err) + ". Nothing was changed. Close the popup and try again, or edit the lines in the document."));
+    }
+    function progress(n) { if (!root && mode === "list") list.replaceChildren(el("div", "ollnmsg", "Reading the lines… " + n)); }
+    function draw() { try { drawNow(); } catch (err) { console.error("Lines tab:", err); fail(err); } }
+    function drawNow() {
       lbl.textContent = rootName();
       lvSeg.mark(level); mdSeg.mark(mode);
       const tbtn = mdSeg.querySelector('[data-v="text"]'); tbtn.disabled = locked; if (locked) tbtn.title = "A line inside has encrypted text, so Text isn't available; edit in List";
@@ -227,7 +252,7 @@
       if (r) { r.focus(); const p = at == null ? r.value.length : Math.min(at, r.value.length); r.setSelectionRange(p, p); }
     }
     function toggle(it, open) {
-      if (!it.kids.length && it.more) { opts.message && opts.message("Those " + it.more + " lines aren't shown here (a big branch); they're kept as they are."); return; }
+      if (!it.kids.length && it.more) { opts.message && opts.message(it.mirror ? "That's a mirror: its lines are edited at its original, so they aren't opened here." : "Those " + it.more + " lines aren't shown here (a big branch); they're kept as they are."); return; }
       it.open = open == null ? !it.open : open; draw();
     }
     function siblings(it) { const x = find(it.key); return x ? x.parent.kids : []; }
@@ -412,7 +437,7 @@
         const place = (p, k, it) => {
           const pid = store.realId(p.id);
           const entry = store.peek(pid);
-          let prev = null; for (let q = k - 1; q >= 0; q--) if (p.kids[q].id) { prev = p.kids[q]; break; }
+          let prev = null; for (let q = k - 1; q >= 0; q--) if (p.kids[q].id && !p.kids[q].dupe) { prev = p.kids[q]; break; }
           if (!entry) return (p.more || 0) + (prev ? p.kids.indexOf(prev) + 1 : 0);
           const ids = entry.children.map((c) => c.id).filter((id) => !it || id !== store.realId(it.id));
           if (!prev) return 0;
@@ -426,6 +451,8 @@
               const idx = place(p, k, null);
               it.id = store.create(p.id, idx, namemd.fromMd(it.md), undefined);
               if (it.note.trim()) store.setNote(it.id, namemd.fromMd(it.note, { note: true }), { quiet: true });
+            } else if (it.dupe) {
+              return;                                                  // the line listed twice is saved where it's listed first
             } else {
               const o = orig.get(it.id);
               if (o && it.md !== o.md) store.rename(it.id, namemd.fromMd(it.md), { quiet: true, base: o.raw });
