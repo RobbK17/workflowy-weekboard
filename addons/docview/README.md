@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.6) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.7) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -231,8 +231,8 @@ Every change shows at once and is saved to WorkFlowy in the background, in order
 
 | Do | How |
 |----|-----|
-| Change a line's text | **F2**, or click the selected line again. Type, then **Enter** (save and start a new line below), **Esc** (save and stop) or click elsewhere. Text also saves itself when you pause. |
-| Add a line | **Enter** adds a line below the selected one; **+ Add a line** at the bottom of a column adds one at the end. A line added after a task is a task. |
+| Change a line's text | **F2**, or click the selected line again. Type, then **Enter** or **Esc** (save and stop) or click elsewhere. Text also saves itself when you pause. |
+| Add a line | **Enter** adds a line below the selected one, and Enter after typing it goes on to another. The new line is a dashed placeholder until it has text; **Esc**, or Enter while it is empty, stops. **+ Add a line** at the bottom of a column adds one at the end. A line added after a task is a task. |
 | Add a first child | **→** on a line with nothing inside opens an empty column and starts its first line. |
 | Indent / outdent | **Tab** puts the line under the line above it (at the end); **Shift+Tab** moves it out, just after its parent. The selection follows the line. |
 | Move a line | **Ctrl+Shift+↑ / ↓** (Cmd on a Mac) |
@@ -537,6 +537,22 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.7:
+
+- **Enter after changing a line** that was already there saves it and stops; the line stays selected, and Enter again adds one below. While you are adding lines, Enter still goes straight on to the next. (Auto columns, Manual columns and Outline; Writer is unchanged.)
+- **A new line looks like a placeholder** until you type in it: a faint dashed box that says "New line · Esc to finish", in place of the blue frame. As before, it is only added to WorkFlowy once it has text.
+- **Fixed: text typed into a line you had just added** could be lost, if WorkFlowy confirmed the line while it was still open (after Tab, or in the editor popup), and the next new line could land at the end of the document.
+- **Fixed: + Add a line in Auto columns** could open the new line in another column, and save it there, after zooming in or out.
+- **Fixed: a failed save** closed the line you were typing in and dropped its text. The line now stays open. If the line itself is gone, a message gives you your text back.
+- **Text that couldn't be saved** is shown in the error message, with **Copy text** to copy all of it in full. That covers new lines, edits and notes, also the ones still waiting when a save failed. The message stays until you dismiss it, and later failures add to it.
+- **Outline:** the line under the mouse is marked with a small blue bar at the left, in place of the gray band.
+- **Fixed: error messages** (such as "Couldn't save to WorkFlowy") were hidden behind Document view. They now show above it.
+- **Fixed: the first click after editing a line** was ignored, and + Add a line in another column could close that column instead of adding the line. One click is enough now.
+- **Fixed: a redraw while you type** in Auto columns could end the edit early.
+- **Tab** keeps the line open for typing while the line above it is still loading.
+- **When the outline can't be read** as you open Document view, it keeps your document and zoom and shows **Try again**, in place of the document chooser.
+- Clicking a line and then quickly a breadcrumb no longer opens the wrong line for editing, and "Nothing inside." comes back when you leave a new line empty.
 
 1.7.6 (fixes):
 

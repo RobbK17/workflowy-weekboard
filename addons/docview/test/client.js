@@ -42,6 +42,7 @@ function storeOf(tree, opts = {}) {
       if (m === "GET" && u.startsWith("/nodes?")) return { nodes: tree[decodeURIComponent(u.split("=")[1])].kids.map((k, i) => ({ ...row(k), priority: i })) };
       if (m === "GET") { if (env.holdGet) await env.holdGet.p; return { node: { name: n.name, note: n.note || "" } }; }
       log.push(m + " " + u + (b ? " " + JSON.stringify(b) : ""));
+      if (env.refuse) throw new Error("no");
       if (u === "/nodes") { const nid = "real-" + ++seq; tree[nid] = { name: b.name, kids: [] }; tree[b.parent_id].kids.splice(b.position, 0, nid); return { item_id: nid }; }
       if (m === "DELETE") { for (const k in tree) tree[k].kids = tree[k].kids.filter((x) => x !== id); return {}; }
       if (u.endsWith("/move")) { for (const k in tree) tree[k].kids = tree[k].kids.filter((x) => x !== id); tree[b.parent_id].kids.splice(b.position, 0, id); return {}; }
@@ -108,4 +109,13 @@ module.exports = async (check) => {
   const mir = tree(); mir.a.extra = { mirrorOf: "b" };
   e = storeOf(mir); s = e.store; await s.load("None"); await s.load("a");
   eq("a mirrored line stays marked after it is opened", s.node("a").mirrorOf, "b");
+
+  e = storeOf(tree()); s = e.store; await s.load("None"); e.refuse = true;
+  let ev = null; s.on((x) => { if (x.type === "writeError" && !ev) ev = x; });
+  const nid = s.create("None", 0, "New line", "bullets"); s.rename(nid, "New line, longer"); s.setDone(nid, true);
+  s.rename("a", "A first"); s.rename("a", "A second"); s.setNote("b", "A note"); s.setDone("b", true);
+  await settle();
+  eq("a failed save lists all the text that is lost, the newest per line", ev.lost.map((x) => x.field + ":" + x.value).join("|"), "name:New line, longer|name:A second|note:A note");
+  eq("and counts the lost changes that have no text", ev.others, 1);
+  eq("nothing after the failed save is sent", e.log.length, 1);
 };

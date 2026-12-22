@@ -27,7 +27,7 @@
      store.undo()                                   -> a message, or "" when there was nothing to undo
      store.pending                                  -> how many writes haven't reached WorkFlowy yet
    Nothing is ever deleted: a new line is only created once it has text, and undoing an added line isn't possible.
-   A failed write is shown with the board's showError(), and what the store holds is read again from the server. */
+   A failed write is announced with a "writeError" event that lists what wasn't saved (autocolumns.js shows it), and what the store holds is read again from the server. */
 (function () {
   "use strict";
   const TOP = "None";
@@ -214,9 +214,13 @@
     emit({ type: "saved" });
   }
   function failed(op, e) {
-    const msg = "Couldn't save to WorkFlowy (" + op.what + "): " + e.message + " Your outline was read again, so what you see is what WorkFlowy has.";
-    if (typeof showError === "function") showError(msg);
-    emit({ type: "writeError", error: e, message: msg });
+    // what is lost: this write and the ones waiting behind it, the newest text once per line, and how many had no text
+    const texts = new Map(), added = new Set();
+    let others = 0;
+    const lost = ops.filter((o) => !o.skip);
+    for (const o of lost) if (o.field && o.value) { const id = real(o.id); texts.set(id + "|" + o.field, { id, field: o.field, value: o.value }); if (o.adds) added.add(id); }
+    for (const o of lost) if (!(o.field && o.value) && !added.has(real(o.id))) others++;   // ticking off a line that is lost itself doesn't count
+    emit({ type: "writeError", error: e, what: op.what, lost: [...texts.values()], others });
     // Later writes may depend on this one; drop them and read everything again from the server's copy.
     store.pending -= ops.length - 1; ops.length = 1;
     undoStack.length = 0;
@@ -293,7 +297,7 @@
     n.completedAt = done ? now() : null;
     const own = entries.get(id); if (own) own.completedAt = n.completedAt;
     if (!opts.noUndo) undoStack.push({ what: done ? "completing" : "un-completing", undo: () => store.setDone(id, !done, { noUndo: true }) });
-    send({ what: done ? "completing" : "un-completing", run: () => post("/nodes/" + encodeURIComponent(real(id)) + (done ? "/complete" : "/uncomplete")) });
+    send({ what: done ? "completing" : "un-completing", id, run: () => post("/nodes/" + encodeURIComponent(real(id)) + (done ? "/complete" : "/uncomplete")) });
     changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -305,7 +309,7 @@
     n.layoutMode = layoutMode; n.modifiedAt = now();
     const own = entries.get(id); if (own) own.layoutMode = layoutMode;
     if (!opts.noUndo) undoStack.push({ what: "the change of type", undo: () => store.setLayout(id, old, { noUndo: true }) });
-    send({ what: "changing the type", run: () => post("/nodes/" + encodeURIComponent(real(id)), { layoutMode }) });
+    send({ what: "changing the type", id, run: () => post("/nodes/" + encodeURIComponent(real(id)), { layoutMode }) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -321,7 +325,7 @@
     // undo: delete it again (by its real id once WorkFlowy has given it one)
     if (!opts.noUndo) undoStack.push({ what: "adding a line", undo: () => store.remove(real(tmp), { noUndo: true }) });
     send({
-      what: "adding a line",
+      what: "adding a line", id: tmp, field: "name", value: name, adds: true,
       run: async () => {
         const body = { parent_id: real(parentId), name, position: index };
         if (layoutMode && layoutMode !== "bullets") body.layoutMode = layoutMode;
@@ -350,7 +354,7 @@
     const own = entries.get(id), pe = entries.get(parentId);
     if (own && pe) own.path = [...pe.path, ...(parentId === TOP ? [] : [{ id: parentId, name: pe.name }])];
     if (!opts.noUndo) undoStack.push({ what: "the move", undo: () => store.move(id, from, oldIndex, { noUndo: true, from: parentId }) });
-    send({ what: "moving a line", run: () => post("/nodes/" + encodeURIComponent(real(id)) + "/move", { parent_id: real(parentId), position: index }) });
+    send({ what: "moving a line", id, run: () => post("/nodes/" + encodeURIComponent(real(id)) + "/move", { parent_id: real(parentId), position: index }) });
     changed([from, parentId]);
   };
 
@@ -401,7 +405,7 @@
       undoStack.push({ what: "deleting " + label, undo: can ? () => { const nid = rebuild(snap, from, Math.max(0, index)); emit({ type: "rebuilt", id: nid }); } : null,
         cant: "Deleting " + label + " can't be undone here: it had more than " + REBUILD_MAX + " lines inside." });
     }
-    send({ what: "deleting a line", run: () => call("DELETE", "/nodes/" + encodeURIComponent(real(id))) });
+    send({ what: "deleting a line", id, run: () => call("DELETE", "/nodes/" + encodeURIComponent(real(id))) });
     changed([from].filter(Boolean));
     return { from, index, inside: snap ? snap.count : null };
   };
@@ -1473,7 +1477,7 @@
       if (entry.source === "live") { const m = document.createElement("div"); m.className = "olmsg"; m.textContent = "Read live from WorkFlowy (not in the server's copy yet)."; list.append(m); }
       if (edit && !entry.truncated) {
         const add = document.createElement("button"); add.type = "button"; add.className = "oladd"; add.textContent = "+ Add a line";
-        add.title = "Add a line at the end of this column"; add.dataset.col = i;
+        add.title = "Add a line at the end of this column";
         list.append(add);
       }
     }
@@ -1503,6 +1507,7 @@
 
   function draw() {
     if (panel.hidden || !doc || !pickEl.hidden) return;
+    if (store.peek(root)) showRetry(null);
     panel.classList.toggle("nodetail", !showDetails);              // first, so the width below is the real one
     panel.classList.toggle("outline", mode === "outline");
     panel.classList.toggle("manual", mode === "manual");
@@ -1523,7 +1528,11 @@
     const room = Math.max(1, Math.floor((colsEl.clientWidth + 1) / (COL_MIN + 1)));
     if (pids.length > room) pids.length = Math.max(room, Math.min(pids.length, ac + 2));
     const els = pids.map((pid, i) => columnEl(i, pid));
-    if (colsEl.children.length !== els.length || els.some((e, k) => colsEl.children[k] !== e)) colsEl.replaceChildren(...els);
+    if (colsEl.children.length !== els.length || els.some((e, k) => colsEl.children[k] !== e)) {
+      const inp = editing && document.activeElement === editing.input ? editing.input : null, at = inp && [inp.selectionStart, inp.selectionEnd];
+      colsEl.replaceChildren(...els);
+      if (inp && inp.isConnected) { inp.focus({ preventScroll: true }); inp.setSelectionRange(at[0], at[1]); }   // taking it out for a moment lost the focus, which would end the edit
+    }
     if (colCache.size > 60) for (const [pid, c] of colCache) if (!els.includes(c.el)) colCache.delete(pid);
     sizeCols();
     mark();
@@ -2361,7 +2370,7 @@
       if ((e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finishNote(); focusList(); return; }
       e.stopPropagation();                                            // typing stays away from the board's shortcuts
     });
-    ta.addEventListener("blur", () => setTimeout(() => { if (noteEditing && noteEditing.ta === ta && document.activeElement !== ta) finishNote(); }, 0));
+    ta.addEventListener("blur", () => setTimeout(() => { if (noteEditing && noteEditing.ta === ta && !pressing && document.activeElement !== ta) finishNote(); }, 0));
     ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   }
   function saveNote(quiet) {
@@ -2371,13 +2380,13 @@
     const next = ne.ta.value.trim() ? edit.name(n.note || "", ne.ta.value) : "";
     if (next !== (n.note || "")) { const base = ne.baseUsed ? undefined : ne.base; ne.baseUsed = true; store.setNote(ne.id, next, { quiet: true, base }); wrote = true; }
   }
-  function finishNote() {
+  function finishNote(quiet) {                                       // quiet: the caller draws
     const ne = noteEditing; if (!ne) return;
     clearTimeout(ne.timer);
     saveNote();
     noteEditing = null;
     store.touch([store.parentOf(ne.id), ne.id]);
-    draw();
+    if (!quiet) draw();
   }
 
   // The table the selected line belongs to: the line itself, its parent (a row), or its grandparent (a cell).
@@ -2623,14 +2632,32 @@
 
   /* ---------- editing (WorkFlowy's keys) ----------
      F2, or clicking the selected line again, edits it; Enter adds a line below; Tab / Shift+Tab indent and outdent;
-     Ctrl+Enter completes; Ctrl+Shift+↑/↓ move the line; Ctrl+Z undoes. While editing: Enter saves and starts the next
-     line, ↑/↓ save and edit the line above/below, Esc saves and stops. A new line is only created once it has text.
+     Ctrl+Enter completes; Ctrl+Shift+↑/↓ move the line; Ctrl+Z undoes. While editing: Enter saves, and while you
+     are adding lines it also starts the next one; ↑/↓ save and edit the line above/below, Esc saves and stops. A new line is only created once it has text.
      Nothing is ever deleted. Every change goes through wbOutline.store, which saves to WorkFlowy in order. */
   let openEmpty = null;                // a line with nothing inside whose (empty) column → opened, to add its first line
   let clickTimer = null;
   let editing = null;                  // { id | null (new line), col, row, input, pending, parentId, index, layout, timer }
   let wrote = false;                   // something was saved: the week board re-reads when Columns closes
   const fullIndex = (parentId, id) => { const e = store.peek(parentId); return e ? e.children.findIndex((c) => c.id === id) : -1; };
+  /* Pressing the mouse somewhere else takes the focus out of an open editor. Saving then would redraw the lists between the
+     press and the release, and the browser drops a click whose target is gone. So while the button is down the editor
+     waits; it is saved as the click arrives, without moving the selection, and the click then does its own thing. */
+  let pressing = false;
+  function endPress(target) {
+    if (!pressing) return;
+    pressing = false;
+    const line = editing && document.activeElement !== editing.input, note = noteEditing && document.activeElement !== noteEditing.ta;
+    if (!line && !note) return;
+    const inView = target && [colsEl, outEl, manEl, crumbRow, detailEl].some((x) => x && x.contains(target)) && target.closest(".olrow, .oladd, button, a, input, select");
+    if (line) finish(!!inView);
+    if (note) finishNote(!!inView);
+    if (inView) setTimeout(draw, 0);
+  }
+  panel.addEventListener("pointerdown", (e) => { if (e.button === 0 && (editing || noteEditing)) pressing = true; }, true);
+  panel.addEventListener("click", (e) => { clearTimeout(clickTimer); endPress(e.target); }, true);   // any click cancels a pending click-to-edit
+  for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, () => { if (pressing) setTimeout(() => endPress(null), 50); }, true);   // no click came (a drag)
+  const NEW_HINT = "New line · Esc to finish", MORE_HINT = "Next line · Esc to finish";   // in a new line that isn't there yet
   function editorFor(row, value) {
     const t = row.querySelector(".olt");
     const input = document.createElement("input");
@@ -2655,7 +2682,7 @@
       clearTimeout(editing.timer); editing.timer = setTimeout(autosave, 800);
     });
     // leaving the line saves it; a redraw that briefly moved the editor (and gave focus back) doesn't count
-    input.addEventListener("blur", () => setTimeout(() => { if (editing && editing.input === input && document.activeElement !== input && panel.contains(document.activeElement) !== null) finish(); }, 0));
+    input.addEventListener("blur", () => setTimeout(() => { if (editing && editing.input === input && !pressing && input.isConnected && document.activeElement !== input && panel.contains(document.activeElement) !== null) finish(); }, 0));
     input.focus();
     input.setSelectionRange(value.length, value.length);
     return input;
@@ -2669,7 +2696,7 @@
     if (edit.locked(c.name)) { showMsg("This line has encrypted text; edit it in the board's item editor."); return; }
     if (c.label && !render.plain(c.name).trim()) { showMsg("Table rows have no text of their own: press → and edit the cells."); return; }
     const row = isTree() ? oRowOf(c.id) : rowOf(ac, c.id); if (!row) return;
-    editing = { id: c.id, col: ac, row, pending: false, view: mode, base: c.name };
+    editing = { id: c.id, col: ac, row, pending: false, view: mode, base: c.name, parentId: curParent() };
     editing.input = editorFor(row, edit.flat(c.name));
     checkBeforeEdit(editing, "name");
   }
@@ -2730,9 +2757,10 @@
     row.append(g, t);
     const anchor = afterId ? rowOf(col, afterId) : null;
     if (anchor) anchor.after(row); else list.insertBefore(row, list.querySelector(".oladd"));
-    for (const m of list.querySelectorAll(".olmsg")) m.remove();
-    editing = { id: null, col, row, pending: true, parentId, index, layout, view: "columns" };
-    editing.input = editorFor(row, "");
+    const msgs = list.querySelectorAll(".olmsg");
+    for (const m of msgs) m.remove();
+    editing = { id: null, col, row, pending: true, parentId, index, layout, view: "columns", cleared: msgs.length > 0 };
+    editing.input = editorFor(row, ""); editing.input.placeholder = NEW_HINT;
   }
   // Enter in either view: a new line after the selected one (or, with nothing selected, at the end).
   function newLineAfter(id) { if (mode === "writer") { if (W()) W().newAfter(id); return; } if (isTree()) oStartNew(id ? store.parentOf(id) || root : root, id || null); else startNew(ac, id || null); }
@@ -2764,7 +2792,8 @@
     }
   }
   // Save what is in the editor and close it. Returns the id of the line that was edited or created (or null).
-  function finish() {
+  // quiet: the selection stays as it is and the caller draws.
+  function finish(quiet) {
     const ed = editing; if (!ed) return null;
     editing = null;
     openEmpty = null;
@@ -2772,14 +2801,15 @@
     const text = ed.input.value;
     if (ed.pending) {
       ed.row.remove();
-      if (!text.trim()) { draw(); return null; }
+      if (ed.cleared) { colCache.delete(ed.parentId); oStamp = ""; mStamp = ""; }   // "Nothing inside." was taken away for it: draw it again
+      if (!text.trim()) { if (!quiet) draw(); return null; }
       const t = edit.todo(text);
       const id = store.create(ed.parentId, ed.index, edit.newName(t ? t.text : text), t ? "todo" : ed.layout);
       if ((t && t.done) || ed.done) store.setDone(id, true);
       wrote = true;
-      if (ed.view !== "columns") { osel = id; if (ed.parentId !== root) { expanded.add(ed.parentId); saveExp(); } }
-      else { ac = ed.col; sel[ac] = id; sel.length = ac + 1; }
-      draw();
+      if (ed.view !== "columns") { if (!quiet) osel = id; if (ed.parentId !== root) { expanded.add(ed.parentId); saveExp(); } }
+      else if (!quiet) { ac = ed.col; sel[ac] = id; sel.length = ac + 1; }
+      if (!quiet) draw();
       return id;
     }
     const n = store.node(ed.id);
@@ -2789,26 +2819,49 @@
       ed.row.classList.remove("editing");
       ed.row.querySelector(".olt").replaceChildren(render.name(n.name));
     }
-    draw();
+    if (!quiet) draw();
     return ed.id;
+  }
+  // Enter goes on to another line only while you are adding lines; after changing a line that was already there it just
+  // saves. A line you just added still counts when Tab, Ctrl+Enter or a move put it back in the editor.
+  function editAgain(adding) { startEdit(); if (editing) editing.adding = adding; }
+  function lineAbove(ed) {
+    const e = store.peek(ed.parentId); if (!e) return null;
+    const at = ed.pending ? ed.index : e.children.findIndex((c) => c.id === ed.id);
+    const up = visible({ children: e.children.slice(0, Math.max(0, at)) }).pop();
+    return up ? up.id : null;
   }
   function editKeys(e) {
     const mod = e.ctrlKey || e.metaKey;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
+    const adding = !!(editing.pending || editing.adding);
     if (e.key === "Enter" && !mod && !e.shiftKey) {
       stop();
       const wasNew = editing.pending, empty = !editing.input.value.trim();
       const id = finish();
-      if (wasNew && empty) return;                                   // Enter on an empty new line: stop adding
-      if (id) newLineAfter(id);
+      if (wasNew && empty) { focusList(); return; }                                   // Enter on an empty new line: stop adding
+      if (!id) return;
+      if (!adding) { focusList(); return; }                            // the line stays selected: Enter again adds one below it
+      newLineAfter(id);
+      if (editing && editing.pending) editing.input.placeholder = MORE_HINT;
       return;
     }
     if (e.key === "Escape") { stop(); finish(); focusList(); return; }
     if (mod && e.shiftKey && e.key === "Backspace") { stop(); deleteLine(); return; }
     if (e.key === "Enter" && e.shiftKey && !mod) { stop(); const id = finish(); if (id) startNoteEdit(); return; }
-    if (e.key === "Tab") { stop(); const id = finish(); if (id) (e.shiftKey ? outdent() : indent()).then(() => startEdit()); return; }
-    if (mod && e.key === "Enter") { stop(); const id = finish(); if (id) { toggleDone(); startEdit(); } return; }
-    if (mod && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); const id = finish(); if (id) { moveLine(e.key === "ArrowUp" ? -1 : 1); startEdit(); } return; }
+    if (e.key === "Tab") {
+      stop();
+      const ed = editing, back = e.shiftKey;
+      const go = () => { if (editing !== ed) return; const id = finish(); if (id) (back ? outdent() : indent()).then(() => editAgain(adding)); };
+      const above = !back && ed.input.value.trim() ? lineAbove(ed) : null;
+      if (!above || store.peek(above)) { go(); return; }
+      if (ed.waiting) return;
+      ed.waiting = true;                                             // read the line above first; you can go on typing meanwhile
+      store.load(above).then(() => { ed.waiting = false; go(); }, (x) => { ed.waiting = false; showMsg("Couldn't indent it: " + x.message); });
+      return;
+    }
+    if (mod && e.key === "Enter") { stop(); const id = finish(); if (id) { toggleDone(); editAgain(adding); } return; }
+    if (mod && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); const id = finish(); if (id) { moveLine(e.key === "ArrowUp" ? -1 : 1); editAgain(adding); } return; }
     if (!mod && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); finish(); (isTree() ? treeMove : move)(e.key === "ArrowUp" ? -1 : 1); startEdit(); return; }
     e.stopPropagation();                                             // ordinary typing: keep it away from the board's shortcuts
   }
@@ -2876,11 +2929,22 @@
       for (const r of panel.querySelectorAll(`[data-id="${CSS.escape(ev.from)}"]`)) r.dataset.id = ev.to;
       sel = sel.map((x) => (x === ev.from ? ev.to : x));
       if (osel === ev.from) osel = ev.to;
+      if (openEmpty === ev.from) openEmpty = ev.to;
+      // so do the open editors: what you type next is saved to the line, and the next new line goes in the right place
+      for (const ed of [editing, noteEditing, pop]) if (ed) for (const k of ["id", "parentId", "afterId"]) if (ed[k] === ev.from) ed[k] = ev.to;
       if (expanded.delete(ev.from)) { expanded.add(ev.to); saveExp(); }
       if (colCache.has(ev.from)) colCache.delete(ev.from);
       if (!panel.hidden && !editing) draw();
     }
-    if (ev.type === "writeError") { if (editing) { editing = null; } }
+    if (ev.type === "writeError") {
+      // the outline is read again; what you are typing stays open (restoreEditor). Saves of it may have been dropped, so
+      // it counts as not saved: leaving the line sends it again.
+      const n = editing && !editing.pending && store.node(editing.id); if (n) n.name = editing.base;
+      const m = noteEditing && store.node(noteEditing.id); if (m) m.note = noteEditing.base;
+      let open = 0;                                                  // text still open in an editor isn't lost
+      const lost = ev.lost.filter((x) => { const o = stillOpen(x.id, x.field); if (o) open++; return !o; });
+      showUnsaved(ev.error, lost, ev.others, open);
+    }
   });
   // Text in an open editor that hasn't been handed to the store yet (a new line is only sent when you leave it).
   function unsavedText() {
@@ -2897,17 +2961,93 @@
   // After a redraw rebuilt the rows under an open editor, put the editor back (same text, same place).
   function restoreEditor() {
     if (!editing || editing.row.isConnected) return;
-    if (editing.view !== "columns") {
-      if (editing.pending) { const anchor = editing.afterId ? oRowOf(editing.afterId) : (editing.parentId !== root ? oRowOf(editing.parentId) : null); placeNew(editing.row, anchor); editing.input.focus(); return; }
-      const row = oRowOf(editing.id);
-      if (row) { const v = editing.input.value; editing.row = row; editing.input = editorFor(row, v); } else editing = null;
-      return;
+    if (!store.peek(root) || !store.peek(editing.parentId)) return;  // its list is still being read: a later draw puts it back
+    const tree = editing.view !== "columns";
+    if (editing.pending) {
+      if (tree) {
+        const inside = editing.parentId !== root;
+        const anchor = (editing.afterId && oRowOf(editing.afterId)) || (inside ? oRowOf(editing.parentId) : null);
+        if (inside && !anchor) { if (!oWaiting.size) lostEditor(); return; }
+        placeNew(editing.row, anchor); editing.input.focus(); return;
+      }
+      // by its parent, not by column number: the columns may have changed
+      const lists = [...colsEl.querySelectorAll(".olist")], col = lists.findIndex((x, i) => parentOf(i) === editing.parentId);
+      if (col < 0) { lostEditor(); return; }
+      let before = null;
+      for (const c of store.peek(editing.parentId).children.slice(editing.index)) if ((before = rowOf(col, c.id))) break;
+      editing.col = col;
+      lists[col].insertBefore(editing.row, before || lists[col].querySelector(".oladd"));
+      editing.input.focus(); return;
     }
-    const list = colsEl.querySelectorAll(".olist")[editing.col];
-    const row = editing.pending ? null : rowOf(editing.col, editing.id);
-    if (row) { const v = editing.input.value; editing.row = row; editing.input = editorFor(row, v); }
-    else if (editing.pending && list) { list.insertBefore(editing.row, list.querySelector(".oladd")); editing.input.focus(); }
-    else editing = null;
+    let row = null;
+    if (tree) row = oRowOf(editing.id);
+    else for (let i = 0; i < colsEl.children.length && !row; i++) if (parentOf(i) === editing.parentId && (row = rowOf(i, editing.id))) editing.col = i;
+    if (!row) { if (!tree || !oWaiting.size) lostEditor(); return; }
+    const old = editing.input, v = old.value, from = old.selectionStart, to = old.selectionEnd;
+    editing.row = row; editing.input = editorFor(row, v);
+    if (from != null) editing.input.setSelectionRange(from, to);
+  }
+  // The line being typed in isn't there any more (it was deleted elsewhere, or WorkFlowy refused it): hand the text back.
+  function lostEditor() {
+    const ed = editing; editing = null; clearTimeout(ed.timer);
+    const v = ed.input.value.trim();
+    if (v && (ed.pending || String(ed.id).startsWith("tmp-") || v !== edit.flat(ed.base).trim()))
+      showUnsaved(null, [{ id: ed.id || "new-" + ++newSeq, field: "name", text: v }], 0, 0);
+  }
+
+  /* ---------- text that couldn't be saved ----------
+     A bar of its own, not the board's error message: the board clears that one whenever it reads the week again, and this
+     may hold the only copy of what you wrote. It stays until you dismiss it; more failures add to it. It shows the first
+     two texts, shortened; Copy text copies all of them in full. */
+  let unsaved = new Map(), unsavedOther = 0, unsavedWhy = "", unsavedEl = null, newSeq = 0;
+  function stillOpen(id, field) {
+    if (field === "name" && editing && editing.id === id) return true;
+    if (String(id).startsWith("tmp-")) return false;                 // the line was never added, so an open box has nowhere to save to
+    if (field === "note" && noteEditing && noteEditing.id === id) return true;
+    if (pop && pop.id === id) return true;
+    const w = mode === "writer" && field === "name" && document.activeElement && document.activeElement.closest(".wblk");
+    return !!w && w.dataset.id === id;
+  }
+  const plainText = (x) => (x.text != null ? x.text : x.field === "note" ? edit.text(x.value) : /<a\b/i.test(x.value) ? namemd.toMd(x.value) : render.plain(x.value)).trim();
+  const cut = (t, n) => { t = t.replace(/\s+/g, " "); return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t; };
+  function showUnsaved(error, items, others, open) {
+    if (error) unsavedWhy = /failed to fetch|networkerror|load failed/i.test(error.message) ? "no connection" : cut(error.message, 120).replace(/[.\s]+$/, "");
+    for (const x of items) {
+      const t = plainText(x), k = x.id + "|" + x.field;
+      if (t) { unsaved.delete(k); unsaved.set(k, t); } else others++;
+    }
+    unsavedOther += others;
+    if (!unsavedEl) {
+      unsavedEl = el("div", "olunsaved"); unsavedEl.setAttribute("role", "alert");
+      const copy = el("button", "olunsc", "Copy text"), x = el("button", "", "Dismiss");
+      copy.type = x.type = "button"; copy.title = "Copy everything that wasn't saved, in full";
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText([...unsaved.values()].join("\n")); copy.textContent = "Copied ✓"; }
+        catch (e) { copy.textContent = "Couldn't copy"; }
+        setTimeout(() => { copy.textContent = "Copy text"; }, 2000);
+      });
+      x.addEventListener("click", () => { unsaved = new Map(); unsavedOther = 0; unsavedWhy = ""; unsavedEl.hidden = true; });
+      unsavedEl.append(el("span"), copy, x);
+      document.body.append(unsavedEl);
+    }
+    const texts = [...unsaved.values()], total = texts.length + unsavedOther, rest = texts.length - 2;
+    const list = texts.slice(0, 2).map((t) => "“" + cut(t, 60) + "”");
+    if (rest > 0) list.push(rest + " more");
+    if (texts.length && unsavedOther) list.push(unsavedOther + " other change" + (unsavedOther === 1 ? "" : "s"));
+    const joined = list.length > 1 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1] : list[0] || "";
+    const head = "Couldn't save to WorkFlowy" + (unsavedWhy ? ": " + unsavedWhy : "") + ".";
+    const what = total === 1 ? (joined ? " Not saved: " + joined : " 1 change wasn't saved") + "." : total ? " " + total + " changes weren't saved" + (joined ? ": " + joined : "") + "." : "";
+    unsavedEl.firstChild.textContent = head + what + (open ? " What you're typing is still open and is saved again when you leave it." : "");
+    unsavedEl.querySelector(".olunsc").hidden = !texts.length;
+    unsavedEl.hidden = false;
+  }
+  // The lists that must be read before the open editor can be put back: the first level and the way down to its line.
+  function editorLists() {
+    if (!editing) return [];
+    if (!isTree()) return [...sel, editing.parentId];
+    const up = new Map(oRows.map((r) => [r.id, r.parentId])), out = [];
+    for (let p = editing.parentId; p && !out.includes(p); p = up.get(p)) out.push(p);
+    return out;
   }
 
   /* ---------- Outline view ----------
@@ -3067,9 +3207,10 @@
     if (mode === "manual") row.append(el("span", "olg", layout === "todo" ? "☐" : "•"), el("span", "olt"));
     else row.append(el("span", "olcnt", ""), ind, el("span", "oltw", ""), el("span", "olg", layout === "todo" ? "☐" : "•"), el("span", "olt"));
     placeNew(row, anchorRow);
-    for (const m of treeEl().querySelectorAll(":scope > .olmsg")) m.remove();
-    editing = { id: null, col: 0, row, pending: true, parentId, index, layout, view: mode, afterId };
-    editing.input = editorFor(row, "");
+    const msgs = treeEl().querySelectorAll(":scope > .olmsg");
+    for (const m of msgs) m.remove();
+    editing = { id: null, col: 0, row, pending: true, parentId, index, layout, view: mode, afterId, cleared: msgs.length > 0 };
+    editing.input = editorFor(row, ""); editing.input.placeholder = NEW_HINT;
   }
   const emptyText = () => (store.peek(root) && store.peek(root).children.length ? "Only completed items here (hidden)." : "Nothing inside.");
 
@@ -3269,6 +3410,7 @@
     const head = document.querySelector("header"), foot = document.getElementById("foot");
     panel.style.top = (head ? head.getBoundingClientRect().bottom : 0) + "px";
     panel.style.bottom = (foot ? foot.offsetHeight : 0) + "px";
+    document.body.style.setProperty("--olfoot", panel.style.bottom);   // where the error message goes (page.html)
   }
   function open(restore) {
     if (!panel.hidden) return;
@@ -3279,9 +3421,28 @@
     if (restore && doc) { showDoc(); return; }            // back after a reload: same document, no question
     pick();
   }
+  // The document couldn't be read (the server or the connection is down): keep the place and offer to try again.
+  let retryBtn = null;
+  function showRetry(e) {
+    if (!e) { if (retryBtn && !retryBtn.hidden) { retryBtn.hidden = true; msgUntil = 0; } return; }
+    if (undoBtn) undoBtn.hidden = true;
+    statusEl.textContent = "Couldn't read the document: " + e.message; msgUntil = Infinity;
+    if (!retryBtn) {
+      retryBtn = document.createElement("button"); retryBtn.type = "button"; retryBtn.className = "olundo"; retryBtn.textContent = "Try again";
+      retryBtn.addEventListener("click", () => { colCache.clear(); oStamp = ""; mStamp = ""; showDoc(); });
+      statusEl.after(retryBtn);
+    }
+    retryBtn.hidden = false;
+  }
   function showDoc() {
     pickEl.hidden = true; panel.classList.remove("picking");
-    store.load(root).then(draw, () => { root = doc; sel = []; ac = 0; store.load(doc).then(draw, () => pick("That document isn't in your outline any more. Choose another.")); });
+    const gone = (e) => /doesn't know this item/.test(e.message);    // really not there, as opposed to: couldn't ask
+    showRetry(null);
+    store.load(root).then(draw, (e) => {
+      if (!gone(e)) { showRetry(e); return; }
+      root = doc; sel = []; ac = 0;
+      store.load(doc).then(draw, (x) => { if (gone(x)) pick("That document isn't in your outline any more. Choose another."); else showRetry(x); });
+    });
     draw();
     const list = colsEl.querySelectorAll(".olist")[ac]; if (list) list.focus({ preventScroll: true }); else panel.focus();
   }
@@ -3417,16 +3578,28 @@
     draw();
   });
   window.addEventListener("resize", () => { if (!panel.hidden) { place(); draw(); } });
-  store.on((ev) => { if (ev.type === "invalidated" && !panel.hidden && doc && pickEl.hidden) { colCache.clear(); store.load(root).then(draw, () => {}); } });
+  store.on((ev) => { if (ev.type === "invalidated" && !panel.hidden && doc && pickEl.hidden) {
+    colCache.clear();
+    const more = [...new Set(editorLists())].filter((id) => id && id !== root && !String(id).startsWith("tmp-"));
+    Promise.all([store.load(root), ...more.map((id) => store.load(id).catch(() => null))]).then(draw, () => {});
+  } });
   setInterval(() => { if (!panel.hidden) drawStatus(); }, 30000);
 
   colsEl.addEventListener("click", (e) => {
     clearTimeout(clickTimer);                                       // any other click cancels a pending click-to-edit
     const add = e.target.closest(".oladd");
-    if (add) { const col = Number(add.dataset.col); ac = col; sel.length = Math.min(sel.length, col + 1); startNew(col, null); return; }
+    if (add) {
+      const col = [...colsEl.querySelectorAll(".olist")].indexOf(add.closest(".olist"));   // where it is now: zooming moves columns that are already drawn
+      if (col < 0) return;
+      if (editing) finish(true);
+      const into = parentOf(col);
+      if (into !== root && !hasKids(store.node(into))) openEmpty = into;   // an empty column stays open for its first line
+      ac = col; sel.length = Math.min(sel.length, col + 1); startNew(col, null); return;
+    }
     const r = e.target.closest(".olrow");
     if (!r || e.target.closest("a") || r.classList.contains("editing") || r.classList.contains("olnew")) return;
     const again = edit && r.classList.contains("act");
+    if (editing) finish(true);
     selectRow(r);
     clearTimeout(clickTimer);
     if (again) clickTimer = setTimeout(startEdit, 350);              // a second, slower click on the selected line edits it
@@ -3985,6 +4158,7 @@
     if (shownRoot !== dv.root) { shownRoot = dv.root; revealWanted = true; winFrom = null; }
     // new lines that WorkFlowy has given their real id since the last draw: keep their blocks (and the caret in them)
     for (const [k, b] of [...blocks]) { const r = store.realId(k); if (r !== k) { blocks.delete(k); blocks.set(r, b); b.wrap.dataset.id = r; } }
+    if (pending) { pending.afterId = pending.afterId && store.realId(pending.afterId); pending.parentId = store.realId(pending.parentId); }   // so the new paragraph keeps its place
     const waiting = loadAll();
     // Saving makes the outline be read again; keep the page as it is (and the caret where it is) until it has been.
     if (waiting && flow.querySelector(".wblk")) { placePending(); mark(); return; }

@@ -1,5 +1,21 @@
 # Changelog
 
+## Document view 1.7.7 (2026-12-22)
+
+- **Enter after changing a line** that was already there saves it and stops; the line stays selected, and Enter again adds one below. While you are adding lines, Enter still goes straight on to the next. (Auto columns, Manual columns and Outline; Writer is unchanged.)
+- **A new line looks like a placeholder** until you type in it: a faint dashed box that says "New line · Esc to finish", in place of the blue frame. As before, it is only added to WorkFlowy once it has text.
+- **Fixed: text typed into a line you had just added** could be lost, if WorkFlowy confirmed the line while it was still open (after Tab, or in the editor popup), and the next new line could land at the end of the document.
+- **Fixed: + Add a line in Auto columns** could open the new line in another column, and save it there, after zooming in or out.
+- **Fixed: a failed save** closed the line you were typing in and dropped its text. The line now stays open. If the line itself is gone, a message gives you your text back.
+- **Text that couldn't be saved** is shown in the error message, with **Copy text** to copy all of it in full. That covers new lines, edits and notes, also the ones still waiting when a save failed. The message stays until you dismiss it, and later failures add to it.
+- **Outline:** the line under the mouse is marked with a small blue bar at the left, in place of the gray band.
+- **Fixed: error messages** (such as "Couldn't save to WorkFlowy") were hidden behind Document view. They now show above it.
+- **Fixed: the first click after editing a line** was ignored, and + Add a line in another column could close that column instead of adding the line. One click is enough now.
+- **Fixed: a redraw while you type** in Auto columns could end the edit early.
+- **Tab** keeps the line open for typing while the line above it is still loading.
+- **When the outline can't be read** as you open Document view, it keeps your document and zoom and shows **Try again**, in place of the document chooser.
+- Clicking a line and then quickly a breadcrumb no longer opens the wrong line for editing, and "Nothing inside." comes back when you leave a new line empty.
+
 ## Document view 1.7.6 (2026-12-22)
 
 Fixes in the Document view add-on; the board itself is unchanged (1.6.6).

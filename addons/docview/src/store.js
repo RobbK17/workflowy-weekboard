@@ -26,7 +26,7 @@
      store.undo()                                   -> a message, or "" when there was nothing to undo
      store.pending                                  -> how many writes haven't reached WorkFlowy yet
    Nothing is ever deleted: a new line is only created once it has text, and undoing an added line isn't possible.
-   A failed write is shown with the board's showError(), and what the store holds is read again from the server. */
+   A failed write is announced with a "writeError" event that lists what wasn't saved (autocolumns.js shows it), and what the store holds is read again from the server. */
 (function () {
   "use strict";
   const TOP = "None";
@@ -213,9 +213,13 @@
     emit({ type: "saved" });
   }
   function failed(op, e) {
-    const msg = "Couldn't save to WorkFlowy (" + op.what + "): " + e.message + " Your outline was read again, so what you see is what WorkFlowy has.";
-    if (typeof showError === "function") showError(msg);
-    emit({ type: "writeError", error: e, message: msg });
+    // what is lost: this write and the ones waiting behind it, the newest text once per line, and how many had no text
+    const texts = new Map(), added = new Set();
+    let others = 0;
+    const lost = ops.filter((o) => !o.skip);
+    for (const o of lost) if (o.field && o.value) { const id = real(o.id); texts.set(id + "|" + o.field, { id, field: o.field, value: o.value }); if (o.adds) added.add(id); }
+    for (const o of lost) if (!(o.field && o.value) && !added.has(real(o.id))) others++;   // ticking off a line that is lost itself doesn't count
+    emit({ type: "writeError", error: e, what: op.what, lost: [...texts.values()], others });
     // Later writes may depend on this one; drop them and read everything again from the server's copy.
     store.pending -= ops.length - 1; ops.length = 1;
     undoStack.length = 0;
@@ -292,7 +296,7 @@
     n.completedAt = done ? now() : null;
     const own = entries.get(id); if (own) own.completedAt = n.completedAt;
     if (!opts.noUndo) undoStack.push({ what: done ? "completing" : "un-completing", undo: () => store.setDone(id, !done, { noUndo: true }) });
-    send({ what: done ? "completing" : "un-completing", run: () => post("/nodes/" + encodeURIComponent(real(id)) + (done ? "/complete" : "/uncomplete")) });
+    send({ what: done ? "completing" : "un-completing", id, run: () => post("/nodes/" + encodeURIComponent(real(id)) + (done ? "/complete" : "/uncomplete")) });
     changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -304,7 +308,7 @@
     n.layoutMode = layoutMode; n.modifiedAt = now();
     const own = entries.get(id); if (own) own.layoutMode = layoutMode;
     if (!opts.noUndo) undoStack.push({ what: "the change of type", undo: () => store.setLayout(id, old, { noUndo: true }) });
-    send({ what: "changing the type", run: () => post("/nodes/" + encodeURIComponent(real(id)), { layoutMode }) });
+    send({ what: "changing the type", id, run: () => post("/nodes/" + encodeURIComponent(real(id)), { layoutMode }) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -320,7 +324,7 @@
     // undo: delete it again (by its real id once WorkFlowy has given it one)
     if (!opts.noUndo) undoStack.push({ what: "adding a line", undo: () => store.remove(real(tmp), { noUndo: true }) });
     send({
-      what: "adding a line",
+      what: "adding a line", id: tmp, field: "name", value: name, adds: true,
       run: async () => {
         const body = { parent_id: real(parentId), name, position: index };
         if (layoutMode && layoutMode !== "bullets") body.layoutMode = layoutMode;
@@ -349,7 +353,7 @@
     const own = entries.get(id), pe = entries.get(parentId);
     if (own && pe) own.path = [...pe.path, ...(parentId === TOP ? [] : [{ id: parentId, name: pe.name }])];
     if (!opts.noUndo) undoStack.push({ what: "the move", undo: () => store.move(id, from, oldIndex, { noUndo: true, from: parentId }) });
-    send({ what: "moving a line", run: () => post("/nodes/" + encodeURIComponent(real(id)) + "/move", { parent_id: real(parentId), position: index }) });
+    send({ what: "moving a line", id, run: () => post("/nodes/" + encodeURIComponent(real(id)) + "/move", { parent_id: real(parentId), position: index }) });
     changed([from, parentId]);
   };
 
@@ -400,7 +404,7 @@
       undoStack.push({ what: "deleting " + label, undo: can ? () => { const nid = rebuild(snap, from, Math.max(0, index)); emit({ type: "rebuilt", id: nid }); } : null,
         cant: "Deleting " + label + " can't be undone here: it had more than " + REBUILD_MAX + " lines inside." });
     }
-    send({ what: "deleting a line", run: () => call("DELETE", "/nodes/" + encodeURIComponent(real(id))) });
+    send({ what: "deleting a line", id, run: () => call("DELETE", "/nodes/" + encodeURIComponent(real(id))) });
     changed([from].filter(Boolean));
     return { from, index, inside: snap ? snap.count : null };
   };

@@ -186,6 +186,7 @@
     if (shownRoot !== dv.root) { shownRoot = dv.root; revealWanted = true; winFrom = null; }
     // new lines that WorkFlowy has given their real id since the last draw: keep their blocks (and the caret in them)
     for (const [k, b] of [...blocks]) { const r = store.realId(k); if (r !== k) { blocks.delete(k); blocks.set(r, b); b.wrap.dataset.id = r; } }
+    if (pending) { pending.afterId = pending.afterId && store.realId(pending.afterId); pending.parentId = store.realId(pending.parentId); }   // so the new paragraph keeps its place
     const waiting = loadAll();
     // Saving makes the outline be read again; keep the page as it is (and the caret where it is) until it has been.
     if (waiting && flow.querySelector(".wblk")) { placePending(); mark(); return; }
