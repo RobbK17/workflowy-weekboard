@@ -1505,7 +1505,7 @@ async function loadNotesFor(k) {
 }
 // Settings → Writing features on the board can switch note writing off for every browser and this page (/features on the server).
 const wf = { notes: true, tb: true };      // tb: Time blocking (the Time block… item in a task's menu)
-const wfHint = "Notes are turned off in Settings → Writing features on the board";
+const wfHint = "Notes are turned off in Settings → Features on the board";
 function openNote(k, n) {
   openSheet((s) => {
     head(s, n ? "Edit note" : "New all-day note", dayText(k));
@@ -3194,21 +3194,25 @@ function openSettings() {
     };
     const check = (val, fn) => { const c = document.createElement("input"); c.type = "checkbox"; c.checked = val; c.onchange = () => fn(c.checked); return c; };
     const pick = (opts, val, fn) => { const c = document.createElement("select"); for (const [v, l] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = l; c.appendChild(o); } c.value = val; c.onchange = () => fn(c.value); return c; };
-    row("Tasks under bullets", "Group them, list them flat, or hide them", pick([["group", "Group"], ["flatten", "Flatten"], ["off", "Off"]], mode, async (v) => {
+    row("Week length", "How many days to show, and which day the week starts on.", pick([["7", "7 days (Mon–Sun)"], ["7s", "7 days (Sun–Sat)"], ["5", "5 days (Mon–Fri)"]], weekType, (v) => {
+      weekType = v; span = v === "5" ? 5 : 7; store.set("m.span", v);
+      weekStart = startOf(keyToDate(sel)); draw(); loadWeek();
+    }));
+    row("Tasks under bullets", "Group: one group per bullet. Flatten: each task on its own. Off: hide them.", pick([["group", "Group"], ["flatten", "Flatten"], ["off", "Off"]], mode, async (v) => {
       mode = v; store.set("m.nested", mode); draw();
       if (mode !== "off") { await loadNest(sel, true); draw(); loadWeek(true); }
     }));
-    row("Show Past due", "The last 14 days", check(showLate, (v) => { showLate = v; store.set("m.showLate", v ? "1" : "0"); if (!v && view === "late") view = "day"; draw(); if (v) loadWeek(true); }));
-    row("Show Upcoming", "The next 14 days", check(showSoon, (v) => { showSoon = v; store.set("m.showSoon", v ? "1" : "0"); if (!v && view === "soon") view = "day"; draw(); if (v) loadWeek(true); }));
-    row("Show completed", "", check(showDone, (v) => { showDone = v; store.set("m.showDone", v ? "1" : "0"); draw(); }));
+    row("Show completed", "Show ticked tasks.", check(showDone, (v) => { showDone = v; store.set("m.showDone", v ? "1" : "0"); draw(); }));
     const aboveBox = check(prioAbove, (v) => { prioAbove = v; store.set("m.prioAbove", v ? "1" : "0"); draw(); });
     aboveBox.disabled = !prioSort;
-    row("Sort by priority", "Urgent (!p1) first, low (!p4) last", check(prioSort, (v) => { prioSort = v; store.set("m.prioSort", v ? "1" : "0"); aboveBox.disabled = !v; draw(); }));
+    row("Sort by priority", "!p1 first, then !p2, !p3, no priority, then !p4. Off keeps outline order.", check(prioSort, (v) => { prioSort = v; store.set("m.prioSort", v ? "1" : "0"); aboveBox.disabled = !v; draw(); }));
     const ar = document.createElement("label"); ar.className = "srow pinabove";
-    const at = document.createElement("span"); at.textContent = "Priority pins above time blocks";
-    const am = document.createElement("small"); am.textContent = "Untimed !p1–!p4 first, then the clock. A task with a time stays in the clock.";
+    const at = document.createElement("span"); at.textContent = "Priority above time blocks";
+    const am = document.createElement("small"); am.textContent = "Untimed !p1–!p4 sit above timed tasks. Needs Sort by priority.";
     at.appendChild(am); ar.append(at, aboveBox); s.appendChild(ar);
-    row("Hide estimates", "Leave the ⏱ chip off tasks (a time block still shows its length)", check(hideEst, (v) => { hideEst = v; store.set("m.hideEst", v ? "1" : "0"); draw(); }));
+    row("Hide estimates", "Hides the ⏱ badge. Time blocks still show their length.", check(hideEst, (v) => { hideEst = v; store.set("m.hideEst", v ? "1" : "0"); draw(); }));
+    row("Show past due", "Open tasks from the last 14 days.", check(showLate, (v) => { showLate = v; store.set("m.showLate", v ? "1" : "0"); if (!v && view === "late") view = "day"; draw(); if (v) loadWeek(true); }));
+    row("Show upcoming", "Tasks in the next 14 days.", check(showSoon, (v) => { showSoon = v; store.set("m.showSoon", v ? "1" : "0"); if (!v && view === "soon") view = "day"; draw(); if (v) loadWeek(true); }));
     const calBox = check(calShow, (v) => { calShow = v; store.set("m.cal", v ? "1" : "0"); draw(); });
     const calRow = row("Show calendar agenda", "Checking the calendar…", calBox), calSub = calRow.querySelector("small");
     let calHrsRow = null;
@@ -3221,22 +3225,22 @@ function openSettings() {
       };
       const a2 = pick(hrs(0, 23), String(ca), put), b2 = pick(hrs(1, 24), String(cb), put);
       wrap.append(a2, " to ", b2);
-      calHrsRow = row("Free time counts", "Only this part of the day counts as free. Shared with the desktop board.", wrap); }
+      calHrsRow = row("Free time counts", "Only these hours count as free.", wrap); }
     const calApply = () => {                                // the calendar is set up on the desktop board; until it is (and the server is 1.6.0), these two rows are switched off
       if (!calRow.isConnected) return;
       const st = CAL.status, off = st === "off" || st === "old";
       calBox.disabled = off; calBox.checked = off ? false : calShow;
       for (const el of calHrsRow.querySelectorAll("select")) el.disabled = off;
       calRow.style.opacity = calHrsRow.style.opacity = off ? ".55" : "";
-      calSub.textContent = st === "off" ? "No calendar yet. Add one on the desktop board: Settings, Calendar. Then it shows here."
-        : st === "old" ? "This server needs board 1.6.0 (replace server.js and restart it) before it can show a calendar."
-        : st === "error" ? "Couldn't check the calendar just now. Meetings and free time from the calendar added on the desktop board. Read-only."
-        : st === "on" ? "Meetings and free time from the calendar added on the desktop board. Read-only. This phone only." : "Checking the calendar…";
+      calSub.textContent = st === "off" ? "No calendar yet. Add one in Settings → Calendar on the desktop board."
+        : st === "old" ? "This server needs board 1.6.0 before it can show a calendar."
+        : st === "error" ? "Couldn't check the calendar. Read-only meetings from the desktop board."
+        : st === "on" ? "Meetings and free time from the desktop calendar. Read-only." : "Checking the calendar…";
     };
     calApply(); calProbe().then(calApply);
     const ofr = document.createElement("label"); ofr.className = "srow";
     const oft = document.createElement("span"); oft.innerHTML = "Make changes offline<small></small>";
-    oft.querySelector("small").textContent = "Check, edit, add, move, and reorder in the saved four weeks. They stay on this phone until they are sent.";
+    oft.querySelector("small").textContent = "Keep edits on this phone until they can be sent.";
     const ofc = document.createElement("input"); ofc.type = "checkbox"; ofc.checked = offlineOn;
     ofc.onchange = async () => {
       if (!ofc.checked && offQueue.length) {
@@ -3263,7 +3267,7 @@ function openSettings() {
       rm.onclick = () => { inbox = null; inboxGone = true; store.set("m.inbox", "null"); if (view === "inbox") view = "day"; closeSheet(); draw(); toast("Inbox removed"); };
       ir.appendChild(rm);
     } else {
-      it.querySelector("small").textContent = "Paste the node's link from WorkFlowy";
+      it.querySelector("small").textContent = "The Inbox button opens this node. Paste a WorkFlowy link.";
       const li = document.createElement("input"); li.type = "text"; li.value = WF_LINK; for (const ev of ["focus", "click", "touchend"]) li.addEventListener(ev, () => setTimeout(() => { if (li.value === WF_LINK) try { li.setSelectionRange(li.value.length, li.value.length); } catch (e) { /* not supported */ } }, 0));  li.placeholder = "Paste a WorkFlowy node link here"; li.style.cssText = "flex-basis:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);";
       li.setAttribute("autocapitalize", "off"); li.setAttribute("autocorrect", "off");
       const ab = document.createElement("button"); ab.type = "button"; ab.textContent = "Add Inbox"; ab.className = "sbtn"; ab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
@@ -3286,7 +3290,7 @@ function openSettings() {
     ir.appendChild(msg); s.appendChild(ir);
     // Notes location: a WorkFlowy node to store notes under
     const nr = document.createElement("div"); nr.className = "srow"; nr.style.flexWrap = "wrap";
-    const nt = document.createElement("span"); nt.innerHTML = "Pages location<small></small>"; nr.appendChild(nt);
+    const nt = document.createElement("span"); nt.innerHTML = "Pages<small></small>"; nr.appendChild(nt);
     const nmsg = document.createElement("div"); nmsg.className = "sub"; nmsg.style.flexBasis = "100%"; nmsg.style.margin = "0";
     if (notesLoc) {
       nt.querySelector("small").textContent = notesLoc.name;
@@ -3295,13 +3299,13 @@ function openSettings() {
       ncp.onclick = async () => { try { await navigator.clipboard.writeText(notesLoc.id); toast("Full id copied"); } catch (e) { nmsg.textContent = "Full id: " + notesLoc.id; } };
       nr.appendChild(ncp);
       const nrm = document.createElement("button"); nrm.type = "button"; nrm.textContent = "Remove"; nrm.className = "sbtn danger"; nrm.style.cssText = "width:auto;border:1px solid var(--border);border-radius:8px;padding:8px 12px;";
-      nrm.onclick = () => { notesLoc = null; notesLocGone = true; store.set("m.notesLoc", "null"); if (view === "notes") view = "day"; closeSheet(); draw(); toast("Pages location removed"); };
+      nrm.onclick = () => { notesLoc = null; notesLocGone = true; store.set("m.notesLoc", "null"); if (view === "notes") view = "day"; closeSheet(); draw(); toast("Pages removed"); };
       nr.appendChild(nrm);
     } else {
-      nt.querySelector("small").textContent = "Paste a node's link from WorkFlowy";
+      nt.querySelector("small").textContent = "The Pages button opens this node. Use the same node as the desktop Pages setting.";
       const nli = document.createElement("input"); nli.type = "text"; nli.value = WF_LINK; for (const ev of ["focus", "click", "touchend"]) nli.addEventListener(ev, () => setTimeout(() => { if (nli.value === WF_LINK) try { nli.setSelectionRange(nli.value.length, nli.value.length); } catch (e) { /* not supported */ } }, 0));  nli.placeholder = "Paste a WorkFlowy node link here"; nli.style.cssText = "flex-basis:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);";
       nli.setAttribute("autocapitalize", "off"); nli.setAttribute("autocorrect", "off");
-      const nab = document.createElement("button"); nab.type = "button"; nab.textContent = "Set location"; nab.className = "sbtn"; nab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
+      const nab = document.createElement("button"); nab.type = "button"; nab.textContent = "Set Pages"; nab.className = "sbtn"; nab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
       nab.onclick = async () => {
         const id0 = parseNodeLink(nli.value);
         if (!id0) { nmsg.textContent = "Paste the node's link (it ends in 12 letters and numbers) or its id."; return; }
@@ -3313,14 +3317,14 @@ function openSettings() {
           if (data === null) throw new Error("WorkFlowy doesn't know that id.");
           if (!found) { try { const one = await call("GET", `/nodes/${id}`); const nd = one && (one.node || one); found = (nd && nd.name) || ""; } catch (e) { /* falls back to Notes */ } }
           notesLoc = { id, name: shown(found).replace(/\s+/g, " ").trim().slice(0, 30) || "Pages" }; store.set("m.notesLoc", JSON.stringify(notesLoc));
-          closeSheet(); draw(); loadNotes().catch(() => {}); toast("Pages location set");
+          closeSheet(); draw(); loadNotes().catch(() => {}); toast("Pages set");
         } catch (e) { nmsg.textContent = e.message; nab.disabled = false; }
       };
       nr.append(nli, nab);
     }
     nr.appendChild(nmsg); s.appendChild(nr);
     const lr = document.createElement("div"); lr.className = "srow"; lr.style.flexWrap = "wrap";
-    const lt = document.createElement("span"); lt.innerHTML = "Checklists location<small></small>"; lr.appendChild(lt);
+    const lt = document.createElement("span"); lt.innerHTML = "Checklists<small></small>"; lr.appendChild(lt);
     const lmsg = document.createElement("div"); lmsg.className = "sub"; lmsg.style.flexBasis = "100%"; lmsg.style.margin = "0";
     if (listsLoc) {
       lt.querySelector("small").textContent = listsLoc.name;
@@ -3329,13 +3333,13 @@ function openSettings() {
       lcp.onclick = async () => { try { await navigator.clipboard.writeText(listsLoc.id); toast("Full id copied"); } catch (e) { lmsg.textContent = "Full id: " + listsLoc.id; } };
       lr.appendChild(lcp);
       const lrm = document.createElement("button"); lrm.type = "button"; lrm.textContent = "Remove"; lrm.className = "sbtn danger"; lrm.style.cssText = "width:auto;border:1px solid var(--border);border-radius:8px;padding:8px 12px;";
-      lrm.onclick = () => { listsLoc = null; listsLocGone = true; listsCache = []; listsLoaded = false; store.set("m.listsLoc", "null"); if (view === "lists") view = "day"; closeSheet(); draw(); toast("Checklists location removed"); };
+      lrm.onclick = () => { listsLoc = null; listsLocGone = true; listsCache = []; listsLoaded = false; store.set("m.listsLoc", "null"); if (view === "lists") view = "day"; closeSheet(); draw(); toast("Checklists removed"); };
       lr.appendChild(lrm);
     } else {
-      lt.querySelector("small").textContent = "Paste a node's link from WorkFlowy";
+      lt.querySelector("small").textContent = "The Checklists button opens this node. Paste a WorkFlowy link.";
       const lli = document.createElement("input"); lli.type = "text"; lli.value = WF_LINK; for (const ev of ["focus", "click", "touchend"]) lli.addEventListener(ev, () => setTimeout(() => { if (lli.value === WF_LINK) try { lli.setSelectionRange(lli.value.length, lli.value.length); } catch (e) { /* not supported */ } }, 0)); lli.placeholder = "Paste a WorkFlowy node link here"; lli.style.cssText = "flex-basis:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);";
       lli.setAttribute("autocapitalize", "off"); lli.setAttribute("autocorrect", "off");
-      const lab = document.createElement("button"); lab.type = "button"; lab.textContent = "Set location"; lab.className = "sbtn"; lab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
+      const lab = document.createElement("button"); lab.type = "button"; lab.textContent = "Set Checklists"; lab.className = "sbtn"; lab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
       lab.onclick = async () => {
         const id0 = parseNodeLink(lli.value);
         if (!id0) { lmsg.textContent = "Paste the node's link (it ends in 12 letters and numbers) or its id."; return; }
@@ -3347,20 +3351,16 @@ function openSettings() {
           if (data === null) throw new Error("WorkFlowy doesn't know that id.");
           if (!found) { try { const one = await call("GET", `/nodes/${id}`); const nd = one && (one.node || one); found = (nd && nd.name) || ""; } catch (e) { /* falls back to Checklists */ } }
           listsLoc = { id, name: shown(found).replace(/\s+/g, " ").trim().slice(0, 30) || "Checklists" }; store.set("m.listsLoc", JSON.stringify(listsLoc));
-          closeSheet(); draw(); loadLists().catch(() => {}); toast("Checklists location set");
+          closeSheet(); draw(); loadLists().catch(() => {}); toast("Checklists set");
         } catch (e) { lmsg.textContent = e.message; lab.disabled = false; }
       };
       lr.append(lli, lab);
     }
     lr.appendChild(lmsg); s.appendChild(lr);
-    row("Week length", "Days across the top", pick([["7", "7 days (Mon–Sun)"], ["7s", "7 days (Sun–Sat)"], ["5", "5 days (Mon–Fri)"]], weekType, (v) => {
-      weekType = v; span = v === "5" ? 5 : 7; store.set("m.span", v);
-      weekStart = startOf(keyToDate(sel)); draw(); loadWeek();
-    }));
     // Share settings across devices: this switch stays on each device; the choices above are what get shared
     const sr = document.createElement("label"); sr.className = "srow";
-    const st = document.createElement("span"); st.innerHTML = "Share settings across my devices<small></small>";
-    st.querySelector("small").textContent = "Week length, Past due, Upcoming, completed tasks, tasks under bullets, Inbox, Pages and Checklists. Collapsed groups stay on each device. The server remembers this switch, so a home screen update loads these choices again.";
+    const st = document.createElement("span"); st.innerHTML = "Share settings across devices<small></small>";
+    st.querySelector("small").textContent = "Keep these choices on the server so your phones match.";
     const sc = document.createElement("input"); sc.type = "checkbox"; sc.checked = sync;
     sr.append(st, sc); s.appendChild(sr);
     const sm = document.createElement("div"); sm.className = "sub"; sm.style.margin = "0 0 8px"; s.appendChild(sm);

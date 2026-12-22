@@ -2277,7 +2277,7 @@ async function weekAutoRun() {
 }
 setInterval(() => { weekAutoRun().catch(() => {}); }, 5 * 60 * 1000).unref(); setTimeout(() => { weekAutoRun().catch(() => {}); }, 30000).unref();
 async function recurringRun() {
-  if (!features.rep) return 0;                              // switched off in Settings → Writing features
+  if (!features.rep) return 0;                              // switched off in Settings → Features
   if (rec.running) return rec.running;
   rec.running = (async () => {
     let made = 0;
@@ -2322,7 +2322,7 @@ async function recurringRun() {
 if (RECURRING_ON) { setInterval(() => { recurringRun().catch(() => {}); }, 10 * 60 * 1000).unref(); setTimeout(() => { recurringRun().catch(() => {}); }, 20000).unref(); }
 async function serveRecurringRun(res) {
   if (!RECURRING_ON) return sendJson(res, 400, { error: "Repeating tasks are switched off on this server (RECURRING=0)." });
-  if (!features.rep) return sendJson(res, 400, { error: "Repeating tasks are switched off in Settings → Writing features." });
+  if (!features.rep) return sendJson(res, 400, { error: "Repeating tasks are switched off in Settings → Features." });
   const made = await recurringRun();
   sendJson(res, 200, { made, error: rec.error });
 }

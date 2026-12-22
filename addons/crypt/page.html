@@ -86,8 +86,8 @@
 <!--@tab--><button type="button" role="tab" data-sec="crypt">Encryption</button><!--/@tab-->
 <!--@pane-->
 <div class="set-pane setpane" data-sec="crypt" hidden>
-  <label><input type="checkbox" id="cryptOptEnabled"><span>Enable encryption<small>Master switch. Off: the 🔒 padlock in the header is hidden, item editors are left completely alone, and you are locked. Encrypted names still show as 🔒 on the board. Nothing already encrypted is changed.</small></span></label>
-  <label><input type="checkbox" id="cryptOptEditor"><span>Encrypt inside the item editor<small>On: an Encrypt / Unlock button in every editor, and encrypted text shown as ⟦readable⟧ while you are unlocked. Off: editors are left alone and you use the 🔒 panel to encrypt and decrypt.</small></span></label>
-  <label><input type="checkbox" id="cryptOptPlaceholder"><span>Show &lt;&lt;secret&gt;&gt; instead of the long encrypted text<small>Only when the editor setting above is off. Editors show &lt;&lt;secret&gt;&gt; in place of each encrypted part and put the original back when you save. Keep each &lt;&lt;secret&gt;&gt; as it is; the text around them can be edited.</small></span></label>
+  <label><input type="checkbox" id="cryptOptEnabled"><span>Enable encryption<small>Shows the padlock and editor tools. Existing encrypted text is unchanged.</small></span></label>
+  <label><input type="checkbox" id="cryptOptEditor"><span>Encrypt inside the item editor<small>Adds Encrypt / Unlock in editors. Off: use the 🔒 panel instead.</small></span></label>
+  <label><input type="checkbox" id="cryptOptPlaceholder"><span>Show &lt;&lt;secret&gt;&gt; instead of encrypted text<small>Used when the editor option is off. Leave each &lt;&lt;secret&gt;&gt; as it is.</small></span></label>
 </div>
 <!--/@pane-->

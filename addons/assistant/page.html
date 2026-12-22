@@ -69,14 +69,14 @@
 <!--@pane-->
       <div class="set-pane setpane" data-sec="ai" hidden>
         <label><input type="checkbox" id="optAi"><span>Enable AI Assistant<small id="aiStatusTxt">Checking…</small></span></label>
-        <label class="sel"><span>Model<small>Used for chat in this browser. Leave empty for the server's default.</small></span>
+        <label class="sel"><span>Model<small>Leave empty to use the server default.</small></span>
           <input type="text" id="optAiModel" list="aiModels" placeholder="server default" autocomplete="off" spellcheck="false" maxlength="80"><datalist id="aiModels"></datalist></label>
-        <label class="sel"><span>Default scope<small>What "my tasks" means when you don't name a date. The assistant is given these tasks up front.</small></span>
+        <label class="sel"><span>Default scope<small>What “my tasks” means when you don't name a date.</small></span>
           <select id="optAiScope"><option value="board">Days shown on the board</option><option value="plus">Board plus Past due and Upcoming</option><option value="all">All open tasks (it may search your outline)</option></select></label>
-        <div class="setrow" style="display:block"><span>Standing instructions<small>Your preferences, sent with every message (this browser only). For example: "Keep replies to a short list."</small></span>
-          <textarea id="optAiNotes" rows="4" maxlength="1000" placeholder="e.g. Open tasks means this week plus Past due. Don't use emoji." style="width:100%;box-sizing:border-box;margin-top:6px;padding:8px;font:inherit;font-size:13px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);resize:vertical"></textarea></div>
-        <label class="sel"><span>Changes<small>Ask before changing: you approve every add, tick, move or rename. Read-only: it can only look. Deleting is off unless you turn on Allow deleting below.</small></span>
+        <div class="setrow" style="display:block"><span>Standing instructions<small>Preferences sent with every message, this browser only.</small></span>
+          <textarea id="optAiNotes" rows="4" maxlength="1000" placeholder="e.g. Keep replies to a short list." style="width:100%;box-sizing:border-box;margin-top:6px;padding:8px;font:inherit;font-size:13px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);resize:vertical"></textarea></div>
+        <label class="sel"><span>Changes<small>Ask before each change, or look only.</small></span>
           <select id="optAiWrites"><option value="ask">Ask before changing</option><option value="read">Read-only</option></select></label>
-        <label><input type="checkbox" id="optAiDelete"><span>Allow deleting<small>Lets it propose deleting an item and everything under it. Each delete still needs your approval and can be undone from the toast. Off by default.</small></span></label>
+        <label><input type="checkbox" id="optAiDelete"><span>Allow deleting<small>It can propose deletes. You still approve each one.</small></span></label>
       </div>
 <!--/@pane-->

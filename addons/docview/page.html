@@ -493,14 +493,14 @@
 <!--@tab--><button type="button" role="tab" data-sec="docview">Document view</button><!--/@tab-->
 <!--@pane-->
 <div class="set-pane setpane" data-sec="docview" hidden>
-  <label><input type="checkbox" id="olOptEnabled"><span>Enable Document view<small>Shows the Board | Document switch in the header and turns on Ctrl+`. Off: both are gone and the server saves no new versions of tracked lines. Nothing in WorkFlowy changes, and your tracked lines and saved versions stay, ready for when you turn it back on. Kept on the server, so every browser follows it.</small></span></label>
-  <label class="sel"><span>Keep every version for<small>Versions of tracked lines: every version is kept for this many days, then only the newest of each day (up to 30 days), then the newest of each week. Older versions are thinned the next time a line saves a new version, so lowering this removes some of them then.</small></span>
+  <label><input type="checkbox" id="olOptEnabled"><span>Enable Document view<small>Adds the Board | Document switch and Ctrl+`. Versions stay if you turn it off.</small></span></label>
+  <label class="sel"><span>Keep every version for<small>Keep every save for this many days, then thin older versions.</small></span>
     <select id="olOptKeep"><option value="2">2 days</option><option value="3">3 days</option><option value="5">5 days</option><option value="7">7 days</option><option value="10">10 days</option></select></label>
-  <label class="olsetsub"><input type="checkbox" id="olOptInbox"><span>Open Inbox in Document view<small>The 📥 Inbox button and the I key open your Inbox as the document, in the view below, instead of the board's window. Going back to the board puts back the document you had. Shift+click the button (or Shift+I) for the board's window. Dropping a task on the button still sends it to the Inbox.</small></span></label>
+  <label class="olsetsub"><input type="checkbox" id="olOptInbox"><span>Open Inbox in Document view<small>Inbox and I open Document view. Shift+click still opens the board window.</small></span></label>
   <label class="sel olsetsub2" id="olOptInboxViewRow"><span>Open the Inbox in</span>
     <select id="olOptInboxView"><option value="outline">Outline</option><option value="columns">Auto columns</option><option value="manual">Manual columns</option><option value="writer">Writer</option><option value="last">The view I used last</option></select></label>
-  <label class="olsetsub"><input type="checkbox" id="olOptPages"><span>Open Pages in Document view<small>The 📝 Pages button and the N key open your Pages node in the Writer view, at the top of the page, instead of the board's window. Going back to the board puts back the document you had. Shift+click the button (or Shift+N) for the board's window.</small></span></label>
-  <label class="olsetsub"><input type="checkbox" id="olOptPopup"><span>Edit notes in the editor popup<small>On: Shift+Enter, Edit / + Add a note in Details, or a click on a note in Writer opens the line's name and note in a box over Document view, with a Markdown editor and a preview beside it. Off: the note opens in a plain box in the Details pane, as before 1.3.0.</small></span></label>
+  <label class="olsetsub"><input type="checkbox" id="olOptPages"><span>Open Pages in Document view<small>Pages and N open Writer view. Shift+click still opens the board window.</small></span></label>
+  <label class="olsetsub"><input type="checkbox" id="olOptPopup"><span>Edit notes in the editor popup<small>Opens notes in a Markdown editor over Document view.</small></span></label>
   <div id="olSetMsg" role="status"></div>
 </div>
 <!--/@pane-->

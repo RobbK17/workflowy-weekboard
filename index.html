@@ -96,6 +96,7 @@
   button:hover { border-color: var(--accent); }
   button:disabled { opacity: .5; cursor: default; }
   .setrow { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 7px 8px; font-size: 14px; }
+  .setrow[hidden], .set-pane label[hidden] { display: none; }
   .setrow > span { flex: 1; min-width: 0; }
   .setrow small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 1px; }
   #adnList .setrow { border-top: 1px solid var(--border); }
@@ -432,6 +433,7 @@
   .srcadd button { align-self: flex-start; margin-top: 8px; padding: 7px 16px; font-size: 13px; font-weight: 600; border: none; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; }
   .srcadd button:hover { filter: brightness(1.1); }
   .srcadd button:disabled { opacity: .6; cursor: default; }
+  .srcadd > small { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); font-weight: 400; }
   #srcMsg { font-size: 12px; color: var(--muted); min-height: 0; margin-top: 4px; }
   #srcMsg:empty { display: none; }
   #srcMsg.err { color: #c0392b; }
@@ -1224,42 +1226,46 @@
         <button type="button" role="tab" data-sec="addons">Add-ons</button>
       </nav>
       <div class="set-pane setpane" data-sec="board">
-        <label><input type="checkbox" class="readEditCb"><span>Disable the original double-click edit in read mode<small>Everywhere on the desktop. Ticked: in read mode (and on cards with “Edit cards in place” off) clicking or double-clicking a line no longer opens the pop-up editor. Use the pencil, or turn on in-place editing, to type</small></span></label>
-        <div class="setrow"><span>Days shown<small>Columns on the board. 3 is today plus the next two days.</small></span>
+        <div class="srcs"><div class="sh">Board<small>How the week is laid out.</small></div></div>
+        <div class="setrow"><span>Days shown<small>3 is today and the next two days.</small></span>
         <div class="seg" id="seg" title="Days to show">
           <button data-span="3">3</button><button data-span="5">5</button><button data-span="7">7</button>
         </div>
         </div>
-        <label id="hwRow" hidden><input type="checkbox" id="optHideWkend"><span>Hide weekend<small>Don't show Saturday and Sunday even when they have tasks. With 3 days, shows the next three weekdays.</small></span></label>
-        <div class="setrow" id="wsRow" hidden><span>Week starts on<small>With 7 days shown.</small></span>
+        <label id="hwRow" hidden><input type="checkbox" id="optHideWkend"><span>Hide weekends<small>Skip Saturday and Sunday. With 3 days, shows the next three weekdays.</small></span></label>
+        <div class="setrow" id="wsRow" hidden><span>Week starts on<small>Used when 7 days are shown.</small></span>
         <div class="seg" id="wsSeg" title="First day of the week"><button data-ws="mon">Monday</button><button data-ws="sun">Sunday</button></div>
         </div>
-      <label><input type="checkbox" id="optAllDay"><span>All-day notes<small>Show each day's notes (the lines under its notes bullet) at the top of its column</small></span></label>
-      <div class="setrow" id="adRow"><span>Note lines shown<small>The rest fold under “+ n more”.</small></span>
+      <label><input type="checkbox" id="optAllDay"><span>All-day notes<small>Show each day's notes at the top of its column.</small></span></label>
+      <div class="setrow" id="adRow"><span>Note lines shown<small>Extra lines fold under “+ n more”.</small></span>
         <select id="adLines" aria-label="Note lines shown"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="0">All</option></select></div>
-      <label><input type="checkbox" id="optHide"><span>Hide completed<small>Leave ticked tasks out</small></span></label>
-      <label><input type="checkbox" id="optPrio"><span>Sort by priority<small>Urgent (!p1) first, then high (!p2), medium (!p3), no priority, low (!p4). Off: outline order</small></span></label>
-      <label class="pinabove"><input type="checkbox" id="optPrioAbove"><span>Priority pins above time blocks<small>Untimed !p1–!p4 come first, then the clock. A card that also has a time stays in the clock. Does nothing while Sort by priority is off.</small></span></label>
-      <label><input type="checkbox" id="optHideEst"><span>Hide estimates on cards<small>Don't show the ⏱ badge on cards (estimates still work for totals and time blocking)</small></span></label>
-      <label><input type="checkbox" id="optLate"><span>Past due<small>Open tasks from before the days shown</small></span></label>
-      <label class="sel"><span>Past due range<small>How far back Past due looks (and Plan day's Bring in, up to 4 weeks)</small></span>
-        <select id="optRange"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4">4 weeks</option><option value="all">All</option></select></label>
-      <label><input type="checkbox" id="optPast"><span>Past day alerts<small>Mark a day that has gone by and still has open tasks</small></span></label>
-      <label class="subopt"><input type="checkbox" id="optPastCount"><span>Alert with count<small>A red “⚠ 3 open” at the top of the day</small></span></label>
-      <label class="subopt"><input type="checkbox" id="optPastEdge"><span>Highlight left edge<small>A red edge down the side of the day's column</small></span></label>
-      <label><input type="checkbox" id="optSoon"><span>Upcoming<small>Tasks in the 14 days after the days shown</small></span></label>
-      <label class="sel"><span>Nested<small>Tasks indented under a plain bullet. Group: one card per bullet. Flatten: each task its own card.</small></span>
+        <div class="srcs"><div class="sh">Cards<small>What appears on each day.</small></div></div>
+      <label><input type="checkbox" id="optHide"><span>Hide completed<small>Hide ticked tasks.</small></span></label>
+      <label><input type="checkbox" id="optPrio"><span>Sort by priority<small>!p1 first, then !p2, !p3, no priority, then !p4. Off keeps outline order.</small></span></label>
+      <label class="pinabove"><input type="checkbox" id="optPrioAbove"><span>Priority above time blocks<small>Untimed !p1–!p4 sit above timed tasks. Needs Sort by priority.</small></span></label>
+      <label><input type="checkbox" id="optHideEst"><span>Hide estimates on cards<small>Hides the ⏱ badge. Totals and time blocking still use estimates.</small></span></label>
+      <label class="sel"><span>Tasks under bullets<small>Group: one card per bullet. Flatten: each task is its own card. Off: hide them.</small></span>
         <select id="optNested"><option value="off">Off</option><option value="group">Group</option><option value="flatten">Flatten</option></select></label>
-      <label><input type="checkbox" id="optLive"><span>Edit cards in place<small>Click a task's text to type in it. Off: double-click to edit<span id="liveLock" hidden> Locked on while “Disable the original double-click edit in read mode” is ticked, so cards can always be edited.</span></small></span></label>
-      <label><input type="checkbox" id="optSubs"><span>Sub-items<small>Count on tasks that have sub-items, and a checklist you can open</small></span></label>
+      <label><input type="checkbox" id="optSubs"><span>Show sub-items<small>Show a count, and a checklist you can open.</small></span></label>
+        <div class="srcs"><div class="sh">Other days<small>Tasks outside the days on the board.</small></div></div>
+      <label><input type="checkbox" id="optLate"><span>Show past due<small>Open tasks from before the days shown.</small></span></label>
+      <label class="sel"><span>Past due range<small>How far back to look. Also used by Plan day's Bring in.</small></span>
+        <select id="optRange"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4">4 weeks</option><option value="all">All</option></select></label>
+      <label><input type="checkbox" id="optPast"><span>Past day alerts<small>Mark a past day that still has open tasks.</small></span></label>
+      <label class="subopt"><input type="checkbox" id="optPastCount"><span>Alert with count<small>Show “⚠ 3 open” at the top of the day.</small></span></label>
+      <label class="subopt"><input type="checkbox" id="optPastEdge"><span>Highlight left edge<small>Draw a red edge on the day's column.</small></span></label>
+      <label><input type="checkbox" id="optSoon"><span>Show upcoming<small>Tasks in the 14 days after the days shown.</small></span></label>
+        <div class="srcs"><div class="sh">Editing<small>How you change a line.</small></div></div>
+        <label><input type="checkbox" class="readEditCb"><span>Don't open the editor on click<small>In read mode, clicking a line won't open the editor. Use the pencil to type.</small></span></label>
+      <label><input type="checkbox" id="optLive"><span>Edit cards in place<small>Click a card to type. Off: double-click to edit.<span id="liveLock" hidden> Locked on while click-to-edit is off, so cards can still be edited.</span></small></span></label>
       <div class="srcs" id="inboxSetBox">
-        <div class="sh">Inbox<small>The &#128229; Inbox button (or the I key) opens this node so you can edit everything in it. You can also drop a task on the button to send it there. Saved in this browser.</small></div>
+        <div class="sh">Inbox<small>The Inbox button, or I, opens this node. Drop a task on the button to send it there.</small></div>
         <div class="setrow"><span>Your Inbox<small id="inboxCur">Not set</small></span><button type="button" id="inboxClear" hidden>Remove</button></div>
         <div id="inboxForm">
-        <label class="sel"><span>Use a Plan day source<small>Pick one you already added</small></span>
+        <label class="sel"><span>Use a Plan day source<small>Pick one you already added.</small></span>
           <select id="inboxPick"><option value="">Choose&hellip;</option></select></label>
         <div class="srcadd">
-          <label for="inboxLink">Or paste a WorkFlowy link or node id <em>(copy the address from your browser)</em></label>
+          <label for="inboxLink">Or paste a WorkFlowy link or node id</label>
           <input id="inboxLink" type="text" placeholder="Paste a WorkFlowy node link here" autocomplete="off" spellcheck="false">
           <button id="inboxSetBtn" type="button">Set Inbox</button>
         </div>
@@ -1267,32 +1273,32 @@
         <div id="inboxMsg" role="status"></div>
       </div>
       <div class="srcs" id="notesSetBox">
-        <div class="sh">Pages<small>The &#128221; Pages button (or the N key) opens this node: each page is a line, and its text is the line's note. Ideas, plans and work product live here, separate from Daily notes. Use the same node as the phone page's Pages location. If you leave this empty, the board uses the phone page's location when settings sharing is on there. Saved in this browser.</small></div>
+        <div class="sh">Pages<small>The Pages button, or N, opens this node. Use the same node as the phone's Pages location.</small></div>
         <div class="setrow"><span>Your pages<small id="notesCur">Not set</small></span><button type="button" id="notesClear" hidden>Remove</button></div>
         <div class="srcadd" id="notesForm">
-          <label for="notesLink">Paste a WorkFlowy link or node id <em>(copy the address from your browser)</em></label>
+          <label for="notesLink">Paste a WorkFlowy link or node id</label>
           <input id="notesLink" type="text" placeholder="Paste a WorkFlowy node link here" autocomplete="off" spellcheck="false">
           <button id="notesSetBtn" type="button">Set Pages</button>
         </div>
         <div id="notesMsg" role="status"></div>
       </div>
-      <label><input type="checkbox" id="optShare"><span>Share these settings between browsers<small id="shareNote">Your layout and options are kept on the server, so every browser you turn this on in shows the same ones. The server remembers this switch, so a browser that lost its saved data loads them again.</small></span></label>
+      <label><input type="checkbox" id="optShare"><span>Share settings across browsers<small id="shareNote">Keep layout and options on the server so your browsers match.</small></span></label>
       </div>
       <div class="set-pane setpane" data-sec="write" hidden>
-      <div class="srcs"><div class="sh">Choose which features are available<small>Some features write into your WorkFlowy: a time like <b>^9am</b> or an estimate like <b>~30m</b> in a task, template blocks and repeat copies as new tasks, and notes lines. Switch a feature off if you don't want that written. Its buttons stay on screen but greyed out. Anything already in WorkFlowy stays as it is. Saved on the server, so every browser and the phone page follow it.</small></div></div>
-      <label><input type="checkbox" id="wf_tb"><span>Time blocking<small>Writes <b>^9am</b> times and template blocks (tagged <b>!blk</b>) into your tasks, and ticks template blocks done after their time</small></span></label>
+      <div class="srcs"><div class="sh">What the board may write<small>Turn off a feature if you don't want it written into WorkFlowy. Buttons stay visible but greyed out. Existing text is left alone.</small></div></div>
+      <label><input type="checkbox" id="wf_tb"><span>Time blocking<small>Writes ^9am times and !blk template blocks, and ticks those blocks after their time.</small></span></label>
       <div id="wkGroup" style="margin:0 0 6px 26px;padding-left:10px;border-left:2px solid var(--line,#ccc)">
-      <div class="srcs"><div class="sh">Time blocking templates<small>The time blocking panel only shows your weekday template until you press Save. This lets the server add the template's blocks to WorkFlowy for you, on a day and time you choose. Blocks a day already has, and ones you left out of a date, are skipped. It only runs while the server is running; if the server was off, it catches up when it starts.</small></div></div>
-      <label><input type="checkbox" id="wk_on"><span>Add my template to the coming week automatically<small id="wkNote">Off</small></span></label>
-      <div class="setrow"><span>Every<small>Friday adds next week. Monday adds the week you're in.</small></span><span><select id="wk_day"><option value="fri">Friday</option><option value="mon">Monday</option></select> at <input type="time" id="wk_time" value="18:00"></span></div>
-      <div class="setrow"><span>Weeks to add<small>1 is the first week; 2 adds the one after, up to 4.</small></span><input type="number" id="wk_weeks" min="1" max="4" value="1" style="width:60px"></div>
+      <div class="srcs"><div class="sh">Time blocking templates<small>The server can add your weekday template on a schedule. Days that already have those blocks are skipped.</small></div></div>
+      <label><input type="checkbox" id="wk_on"><span>Add my template automatically<small id="wkNote">Off</small></span></label>
+      <div class="setrow"><span>Every<small>Friday adds next week. Monday adds this week.</small></span><span><select id="wk_day"><option value="fri">Friday</option><option value="mon">Monday</option></select> at <input type="time" id="wk_time" value="18:00"></span></div>
+      <div class="setrow"><span>Weeks to add<small>How many weeks ahead to fill.</small></span><input type="number" id="wk_weeks" min="1" max="4" value="1" style="width:60px"></div>
       <div class="setrow"><span><small id="wkLast"></small></span></div>
       </div>
       <div id="tbSyncGroup" style="margin:0 0 6px 26px;padding-left:10px;border-left:2px solid var(--line,#ccc)">
-      <div class="srcs"><div class="sh">Sync templates via WorkFlowy<small>Store your day templates and quick blocks in a WorkFlowy node so every machine running local mode shares the same ones. Create a node in WorkFlowy (e.g. "#weekboard-config") and paste its link below. Off by default — templates stay local until you set this.</small></div></div>
+      <div class="srcs"><div class="sh">Sync templates via WorkFlowy<small>Share day templates across machines through a WorkFlowy node. Off until you set a node.</small></div></div>
       <div class="setrow" id="tbSyncSetRow" hidden><span>Sync node<small id="tbSyncCur">Not set</small></span><button type="button" id="tbSyncClear">Remove</button></div>
       <div class="srcadd" id="tbSyncForm">
-        <label for="tbSyncName">This server's name <em>(shown in the sync node so you know which machines use it)</em></label>
+        <label for="tbSyncName">This server's name</label>
         <input id="tbSyncName" type="text" placeholder="e.g. Mac mini, Laptop" maxlength="30" autocomplete="off" spellcheck="false">
         <label for="tbSyncLink">WorkFlowy link or node id</label>
         <input id="tbSyncLink" type="text" placeholder="Paste a WorkFlowy node link here" autocomplete="off" spellcheck="false">
@@ -1300,47 +1306,48 @@
         <small id="tbSyncMsg"></small>
       </div>
       </div>
-      <label><input type="checkbox" id="wf_rep"><span>Repeating tasks<small>The server creates the next copy of a task marked <b>!every week</b>, even with the board closed</small></span></label>
-      <div class="setrow" id="wfRepNote" hidden><span><small>The server was started with RECURRING=0, so repeating stays off whatever this switch says.</small></span></div>
-      <label><input type="checkbox" id="wf_notes"><span>Notes<small>Creates the notes line and new note lines under a day (all-day notes, Daily notes, and Pages on the phone)</small></span></label>
-      <label><input type="checkbox" id="wf_mark"><span>Priority, estimate and reminder items<small>Writes <b>!p1</b>, <b>~30m</b> and <b>@2:30pm</b> into a task from the menus. You can still type them yourself.</small></span></label>
+      <label><input type="checkbox" id="wf_rep"><span>Repeating tasks<small>The server creates the next copy of a task marked !every week, even with the board closed.</small></span></label>
+      <div class="setrow" id="wfRepNote" hidden><span><small>Repeating is off because the server was started with RECURRING=0.</small></span></div>
+      <label><input type="checkbox" id="wf_notes"><span>Notes bullets<small>Lets the board create note lines under a day, Daily notes, and phone Pages.</small></span></label>
+      <label><input type="checkbox" id="wf_mark"><span>Priority, estimates, and reminders<small>Menus can write !p1, ~30m, and @2:30pm. You can still type them yourself.</small></span></label>
       </div>
       <div class="set-pane setpane" data-sec="cal" hidden>
-      <div class="srcs"><div class="sh">Calendar (read-only)<small>Show a Google Calendar, or any iCal feed, as busy time. Meetings appear beside your time blocks, all-day events sit at the top of a day, and each day can show how much free time is left for its estimates. Nothing is written back to the calendar, and events are never copied into WorkFlowy. In Google Calendar: Settings, pick the calendar, Integrate calendar, then copy <b>Secret address in iCal format</b>. Treat that address like a password: anyone who has it can read the calendar. It is kept on the server and is never sent to the browser.</small></div></div>
+      <div class="srcs"><div class="sh">Calendar<small>Show a Google Calendar or iCal feed as busy time. Read-only: nothing is written back.</small></div></div>
       <div id="calList"></div>
       <div class="srcadd" id="calAdd">
         <label for="calName">Name</label>
         <input id="calName" type="text" placeholder="e.g. Work" maxlength="40" autocomplete="off" spellcheck="false">
-        <label for="calUrl">Secret iCal address</label>
+        <label for="calUrl">Secret iCal address <em>(Google: Settings → calendar → Integrate calendar)</em></label>
         <input id="calUrl" type="text" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off" spellcheck="false">
         <div style="display:flex;gap:6px;align-items:center"><button id="calAddBtn" type="button">Add calendar</button></div>
+        <small>Treat this address like a password. It stays on the server.</small>
       </div>
       <div id="calMsg" role="status"></div>
-      <label><input type="checkbox" id="calTitles"><span>Show event titles<small>Off: every event shows as “Busy”. The server hides the titles, so they never reach the page.</small></span></label>
-      <label><input type="checkbox" id="calFreeCb"><span>Show free time on each day<small>Next to a day's estimate: “3h of 5h free”. Counts the hours below, minus meetings; for today only the time still ahead.</small></span></label>
-      <div class="setrow"><span>Free time counts<small>Only this part of the day. Saved in this browser.</small></span><span><select id="calFrom" aria-label="From"></select> to <select id="calTo" aria-label="To"></select></span></div>
-      <div class="setrow"><span>Refresh<small id="calStatus">The server checks the calendar every few minutes.</small></span><button type="button" id="calRefreshBtn">Refresh now</button></div>
+      <label><input type="checkbox" id="calTitles"><span>Show event titles<small>Off shows every event as “Busy”.</small></span></label>
+      <label><input type="checkbox" id="calFreeCb"><span>Show free time on each day<small>Shows remaining free hours next to the day's estimates.</small></span></label>
+      <div class="setrow"><span>Free time counts<small>Only these hours count as free.</small></span><span><select id="calFrom" aria-label="From"></select> to <select id="calTo" aria-label="To"></select></span></div>
+      <div class="setrow"><span>Refresh<small id="calStatus">Checked every few minutes.</small></span><button type="button" id="calRefreshBtn">Refresh now</button></div>
       </div>
       <div class="set-pane setpane" data-sec="remind" hidden>
-      <label><input type="checkbox" id="optRemind"><span>Reminder popups<small>Show a popup in the board when a task's time arrives</small></span></label>
+      <label><input type="checkbox" id="optRemind"><span>Reminder popups<small>Show a popup when a task's time arrives.</small></span></label>
       <div class="setrow"><span>Browser notifications<small id="remNotifyNote"></small></span><button type="button" id="remNotifyBtn">Turn on</button></div>
       <div class="setrow"><span>Push to your phone<small id="remPushNote">Checking…</small></span><button type="button" id="remPushTest" hidden>Send a test</button></div>
-      <div class="srcs"><div class="sh">How reminders work<small>Put a time in a task, such as <b>Call dentist @2:30pm</b> or <b>@14:30</b>, or press the bell on a card. The reminder is for the day the task sits on. The time stays in the task text, so nothing else is stored. Popups only fire for open tasks. Tasks nested under a bullet are included.</small></div></div>
+      <div class="srcs"><div class="sh">How reminders work<small>Add @2:30pm to a task, or use the bell. The reminder is for the day the task is on.</small></div></div>
       </div>
       <div class="set-pane setpane" data-sec="plan" hidden>
-      <label class="sel"><span>Plan day limit<small>Open tasks that fill the meter in Plan day. 0 turns the meter off.</small></span>
+      <label class="sel"><span>Task limit<small>Open tasks that fill the meter. 0 turns the meter off.</small></span>
         <input type="number" id="optLimit" min="0" max="99" step="1"></label>
-      <label class="sel"><span>Plan day hours<small>Hours you have for tasks in a day. When set, the meter adds up time estimates (~30m, ~1h) instead of counting tasks. 0 uses the task limit.</small></span>
+      <label class="sel"><span>Hours available<small>If set, the meter uses time estimates instead of task count. 0 uses the task limit.</small></span>
         <input type="number" id="optHours" min="0" max="24" step="0.5"></label>
       <div class="srcs">
-        <div class="sh">Plan day sources<small>Other WorkFlowy nodes (an Inbox, say) whose open todos you can bring into a planned day. Paste the node's link.</small></div>
+        <div class="sh">Sources<small>Other WorkFlowy nodes whose open tasks you can bring into a day.</small></div>
         <div class="sub">Your sources</div>
         <div id="srcList"></div>
         <div class="srcadd">
           <div class="sub">Add a source</div>
-          <label for="srcName">Name <em>(optional, shown above its tasks)</em></label>
+          <label for="srcName">Name <em>(optional)</em></label>
           <input id="srcName" type="text" placeholder="e.g. Inbox" maxlength="40" autocomplete="off">
-          <label for="srcLink">WorkFlowy link or node id <em>(copy the address from your browser)</em></label>
+          <label for="srcLink">WorkFlowy link or node id</label>
           <input id="srcLink" type="text" placeholder="Paste a WorkFlowy node link here" autocomplete="off" spellcheck="false">
           <button id="srcAdd" type="button">Add source</button>
         </div>
@@ -1349,28 +1356,28 @@
       </div>
       <div class="set-pane setpane" data-sec="kanban" hidden>
       <div class="srcs">
-        <div class="sh">Pane columns<small>The Panes view (the Panes button, or the B key) shows each node below as a column, with its children as cards. Saved in this browser.</small></div>
-        <label><input type="checkbox" class="readEditCb"><span>Disable the original double-click edit in read mode<small>Same setting as in Week board: ticked makes read mode read-only everywhere</small></span></label>
-        <label><input type="checkbox" id="kbHide"><span>Hide completed<small>Leave ticked tasks out of the panes, and out of the calendar dots</small></span></label>
+        <div class="sh">Pane columns<small>Each node below becomes a column. Children become cards. Panes, or B, opens this view.</small></div>
+        <label><input type="checkbox" class="readEditCb"><span>Don't open the editor on click<small>Same setting as Week board.</small></span></label>
+        <label><input type="checkbox" id="kbHide"><span>Hide completed<small>Hide ticked tasks in panes and calendar dots.</small></span></label>
         <div class="sub">Your columns</div>
         <div id="kbList"></div>
         <div class="srcadd">
           <div class="sub">Add a column</div>
           <label for="kbName">Name <em>(optional)</em></label>
           <input id="kbName" type="text" placeholder="e.g. In Process" maxlength="40" autocomplete="off">
-          <label for="kbLink">WorkFlowy link, node id or shortcut name <em>(a link, or a name such as home)</em></label>
+          <label for="kbLink">WorkFlowy link, node id, or shortcut name</label>
           <input id="kbLink" type="text" placeholder="Paste a WorkFlowy node link here" autocomplete="off" spellcheck="false">
           <button id="kbAdd" type="button">Add column</button>
         </div>
-        <div class="setrow"><span>Top level (Home)<small>Everything at the very top of your outline, as one column</small></span><button type="button" id="kbAddTop">Add Home</button></div>
-        <div class="setrow"><span>Calendar column<small>WorkFlowy's own calendar days: a strip of days and that day's items, editable in place</small></span><button type="button" id="kbAddCal">Add a calendar</button></div>
-        <label class="sel"><span>Use a Plan day source<small>Add one you already have as a column</small></span>
+        <div class="setrow"><span>Top level (Home)<small>One column with everything at the top of your outline.</small></span><button type="button" id="kbAddTop">Add Home</button></div>
+        <div class="setrow"><span>Calendar column<small>WorkFlowy's calendar days, editable in place.</small></span><button type="button" id="kbAddCal">Add a calendar</button></div>
+        <label class="sel"><span>Use a Plan day source<small>Add one you already have as a column.</small></span>
           <select id="kbPick"><option value="">Choose&hellip;</option></select></label>
-        <label class="sel"><span>Use a WorkFlowy shortcut<small>Home, Inbox or any shortcut you set up in WorkFlowy</small></span>
+        <label class="sel"><span>Use a WorkFlowy shortcut<small>Home, Inbox, or any shortcut you set up.</small></span>
           <select id="kbShort"><option value="">Choose&hellip;</option></select></label>
         <div class="srcadd">
           <div class="sub">Add several at once</div>
-          <label for="kbPanes">A WorkFlowy link that has panes <em>(the address with ?panes=… in it)</em></label>
+          <label for="kbPanes">A WorkFlowy link that has panes</label>
           <input id="kbPanes" type="text" placeholder="Paste a WorkFlowy link with panes" autocomplete="off" spellcheck="false">
           <button id="kbAddPanes" type="button">Add its nodes</button>
         </div>
@@ -1380,7 +1387,7 @@
       <!--@addons:pane-->
       <div class="set-pane setpane" data-sec="addons" hidden>
       <div class="srcs">
-        <div class="sh">Add-ons<small>What this board is running. Add-ons are loaded when the server starts, so restart it after you update one.</small></div>
+        <div class="sh">Add-ons<small>What this board is running. Restart the server after updating an add-on.</small></div>
         <div id="adnList" role="status"></div>
       </div>
       </div>
@@ -1719,8 +1726,8 @@ let kbReadEdit = (() => { try { return localStorage.getItem("kbReadEdit") !== "0
 const prefs = { nested: loadNestedMode(), hideDone: getPref("hideDone"), showLate: getPref("showLate"), showSoon: getPref("showSoon"), showSubs: getBool("showSubs", true), liveCards: getBool("liveCards", true), allDay: getBool("allDay", true), pastAlert: getBool("pastAlert", true), pastCount: getBool("pastCount", true), pastEdge: getBool("pastEdge", true), prioSort: getBool("prioSort", true), prioAbove: getBool("prioAbove", false), hideWkend: getBool("hideWkend", false), hideEst: getBool("hideEst", false) };
 // ---- Writing features: Settings → Writing features turns off what puts things into WorkFlowy. The switches live on the server (/features), so every browser and the phone page agree.
 const wf = { tb: true, rep: true, notes: true, mark: true, repForced: false };
-const WF_WHAT = { tb: "Time blocking", rep: "Repeating tasks", notes: "Notes bullets", mark: "Priority, estimate and reminder items" };
-const wfHint = (k) => `${WF_WHAT[k]} ${k === "mark" ? "are" : "is"} turned off in Settings → Writing features`;
+const WF_WHAT = { tb: "Time blocking", rep: "Repeating tasks", notes: "Notes bullets", mark: "Priority, estimates, and reminders" };
+const wfHint = (k) => `${WF_WHAT[k]} ${k === "mark" ? "are" : "is"} turned off in Settings → Features`;
 function wfGate(k) { if (wf[k]) return true; try { showToast(wfHint(k) + ".", false); } catch (e) { /* toast not ready */ } return false; }
 function wfOffBtn(b, k, label) { b.disabled = true; b.classList.add("wfoff"); b.title = wfHint(k); if (label != null) b.textContent = label + " · off in Settings"; return b; }
 let serverHostname = "";
@@ -6639,14 +6646,14 @@ function remNotifyState() {
   const note = document.getElementById("remNotifyNote"), btn = document.getElementById("remNotifyBtn");
   if (typeof Notification === "undefined") { note.textContent = "This browser can't show notifications."; btn.hidden = true; return; }
   const p = Notification.permission;
-  note.textContent = p === "granted" ? "On. A system notification appears with the popup while the board is open in a tab." : p === "denied" ? "Blocked. Allow notifications for this site in your browser's settings." : "Also show a system notification (needs your permission once).";
+  note.textContent = p === "granted" ? "On. Also shows a system notification while the board is open." : p === "denied" ? "Blocked. Allow notifications for this site in your browser." : "Also show a system notification.";
   btn.hidden = p !== "default";
 }
 function remPushState() {
   const note = document.getElementById("remPushNote"), btn = document.getElementById("remPushTest");
   const ps = remInfo.push || {};
   const on = [ps.ntfy && "ntfy", ps.pushover && "Pushover"].filter(Boolean);
-  note.textContent = on.length ? `On through ${on.join(" and ")}. The server sends it at the task's time even when the board is closed. Server time zone: ${remInfo.tz || "?"}.` : "Not set up. Set NTFY_TOPIC (or PUSHOVER_TOKEN and PUSHOVER_USER) on the server and restart it. See the README.";
+  note.textContent = on.length ? `On through ${on.join(" and ")}. Sent at the task's time even when the board is closed.` : "Not set up. Add NTFY_TOPIC or Pushover on the server, then restart.";
   btn.hidden = !on.length;
 }
 document.getElementById("remNotifyBtn").onclick = () => { try { Notification.requestPermission().then(remNotifyState); } catch (e) {} };
