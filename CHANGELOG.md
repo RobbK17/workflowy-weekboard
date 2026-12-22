@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.9 (2026-12-22)
+
+- **Day headers in narrow columns:** the day name ("Wed 23") no longer breaks over two lines when the count is long ("3 open · 2h 30m"). The name stays together and the count moves under it, on the right.
+- **Assistant (add-on 0.6.2):** the header button is just **✨** (hover says "Assistant"), like the 🔒 button, so the header takes less room.
+
 ## 1.6.8 (2026-12-22)
 
 - **Calendar dots for the whole month.** The month calendar used to dot only days the board had already loaded (the week on screen, Past due and Upcoming), so earlier weeks and other months looked empty until you scrolled to them. It now asks the server once per month grid (`GET /calendar/counts?from=&to=`, from the outline copy: no WorkFlowy calls, at most a minute old) and dots every day: a **dot** for open tasks (**red** on a past day), a faint **ring** when everything that day is done. Hover a day for "Tue, Dec 8 · 3 open, 2 done". ‹ › to another month fills its dots too. Days the board has loaded use the live counts, so ticking a task changes its dot at once; tasks inside a day's bullets count when Nested is on.

@@ -1,5 +1,9 @@
 # AI Assistant Changelog
 
+## 0.6.2
+
+- The header button is just **✨** (hover or a screen reader says "Assistant"), so the header takes less room.
+
 ## 0.6.1
 
 - **Undo of the assistant's changes** can be tried again if WorkFlowy stops it partway: it goes on where it stopped instead of repeating the steps already undone. (Works with board 1.6.7.)

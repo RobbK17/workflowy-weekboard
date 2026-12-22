@@ -51,7 +51,7 @@
   .aidots::after { content: "…"; animation: aidots 1.2s steps(4, end) infinite; display: inline-block; width: 1em; overflow: hidden; vertical-align: bottom; }
   @keyframes aidots { from { width: 0; } to { width: 1em; } }
 <!--/@css-->
-<!--@button--><button id="aiBtn" type="button" hidden aria-pressed="false" title="Ask the assistant about your tasks">&#10024; Assistant</button><!--/@button-->
+<!--@button--><button id="aiBtn" type="button" hidden aria-pressed="false" title="Assistant: ask about your tasks" aria-label="Assistant">&#10024;</button><!--/@button-->
 <!--@panel-->
 <aside id="aiPanel" hidden aria-label="Assistant">
   <div class="aihead"><h3>Assistant<small id="aiModelLbl"></small></h3>
