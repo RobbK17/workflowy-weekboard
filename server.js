@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.9.1";
+const VERSION = "1.6.10";
 
 const http = require("http");
 const https = require("https");

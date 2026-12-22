@@ -4,8 +4,9 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.9.1**### What's new in 1.6.9.1
+**Version 1.6.10**### What's new in 1.6.10
 
+- **Day headers stay on one line:** in narrow columns "open" becomes a small ☐ icon (and "2h 30m" becomes "2h30" if needed); hover the count for the full words.
 - Clicking any dotted day in the month calendar opens its tasks again, also days the board hadn't loaded yet.
 - Calendar rings (all done) show only when completed tasks are shown, and open that day's done tasks; a day without a mark moves the board there.
 

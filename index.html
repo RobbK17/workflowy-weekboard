@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.9.1">
+<meta name="version" content="1.6.10">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -170,8 +170,11 @@
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .col.pastcount h2 span { color: #ff8a80; } }
   :root[data-theme="dark"] .col.pastcount h2 span { color: #ff8a80; }
   .col.over { outline: 2px dashed var(--accent); }
-  .col h2 { font-size: 13px; margin: 2px 4px 8px; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; white-space: nowrap; }   /* "Wed 23" never splits; in a narrow column the count moves under it */
-  .col h2 span { color: var(--muted); font-weight: 400; margin-left: auto; }
+  .col h2 { font-size: 13px; margin: 2px 4px 8px; display: flex; justify-content: space-between; column-gap: 6px; white-space: nowrap; }   /* one line: in a narrow column "open" becomes an icon */
+  .col h2 span { color: var(--muted); font-weight: 400; margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .col h2 .oi { display: none; width: 10px; height: 10px; margin-left: 3px; vertical-align: -1px; }
+  .col h2.tight .ow { display: none; } .col h2.tight .oi { display: inline; }
+  .col h2.tight { column-gap: 4px; } .col h2.tight > span { font-size: 12px; } .col h2.tight .dsep { display: none; } .col h2.tight .esum { margin-left: 5px; }   /* "5 ☐ 1h 30m" */
   .col .sub { font-size: 12px; color: var(--muted); margin: -4px 4px 8px; }
   .card { display: flex; gap: 8px; align-items: flex-start; background: var(--card); border-radius: 6px;
           padding: 8px; margin-bottom: 6px; box-shadow: 0 1px 1px rgba(0,0,0,.12); cursor: grab; }
@@ -3618,6 +3621,26 @@ document.getElementById("tbShade").onclick = () => closeTimelinePanel();
 document.getElementById("tbPanel").querySelector(".tbx").onclick = () => closeTimelinePanel();
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tbPanelDay) { if (!document.getElementById("tbTpl").hidden) closeTbTpl(); else if (tbEditNode) closeTbEdit(); else closeTimelinePanel(); } });
 
+// The open count in a day header: "5 open", or "5 ☐" (an open-box icon) when the column is too narrow for the header
+// to fit on one line. fitDayHeads() decides per header after each draw and when the board's width changes.
+const OPEN_WORD = '<span class="ow"> open</span><svg class="oi" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+function fitDayHeads() {                                     // the same for every day, so the headers line up: full, icon, then icon and a short time
+  const heads = [...document.querySelectorAll("#board .colhead h2")].map((h) => ({ h, sp: h.querySelector(":scope > span") })).filter((x) => x.sp && x.sp.querySelector(".ow"));
+  const over = ({ h, sp }) => h.scrollWidth > h.clientWidth || sp.scrollWidth > sp.clientWidth;   // (the count shrinks with … before the header overflows)
+  const set = (level) => { for (const x of heads) {
+    const est = x.sp.querySelector(".esum");
+    x.h.classList.toggle("tight", level > 0);
+    if (est) { est.dataset.full = est.dataset.full || est.textContent; est.textContent = level > 1 ? est.dataset.full.replace(/(\d+h) (\d+)m/, "$1$2") : est.dataset.full; }
+  } };
+  let level = 0; set(0);
+  while (level < 2 && heads.some(over)) set(++level);
+  for (const { sp } of heads) {
+    const est = sp.querySelector(".esum"), n = (sp.textContent.match(/\d+/) || ["0"])[0];
+    if (!sp.dataset.t0) sp.dataset.t0 = sp.title || "";                 // a past day's own warning title stays
+    sp.title = level ? sp.dataset.t0 || `${n} open task${n === "1" ? "" : "s"}` + (est ? ` · ${est.dataset.full} estimated` : "") : sp.dataset.t0;
+  }
+}
+try { new ResizeObserver(() => fitDayHeads()).observe(document.getElementById("board")); } catch (e) { /* no observer: fitted after each draw only */ }
 function render() {
   if (deferRedraw("render", render)) return;
   const days = weekDays();
@@ -3653,7 +3676,7 @@ function render() {
     // Header (day title + add box) stays fixed; only the task list below it scrolls.
     const head = document.createElement("div");
     head.className = "colhead";
-    head.innerHTML = `<h2>${DAY_NAMES[d.getDay()]} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}${open} open${(() => { const t = estFor(k); return t.mins ? ` · <b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
+    head.innerHTML = `<h2>${DAY_NAMES[d.getDay()]} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}${open}${OPEN_WORD}${(() => { const t = estFor(k); return t.mins ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
     const list = document.createElement("div");
     list.className = "tasks";
     if (!ents.length) {
@@ -3730,7 +3753,7 @@ function render() {
         const sec = document.createElement("div"); sec.className = "wksec"; sec.dataset.key = k;
         const d = keyToDate(k), open = openCount(k), stale = prefs.pastAlert && k < todayKey && open > 0;
         const secHead = document.createElement("div"); secHead.className = "colhead";
-        secHead.innerHTML = `<h2>${dn(k)} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}${open} open${(() => { const t = estFor(k); return t.mins ? ` · <b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
+        secHead.innerHTML = `<h2>${dn(k)} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}${open}${OPEN_WORD}${(() => { const t = estFor(k); return t.mins ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
         secHead.appendChild(dayTools(k));
         { const band = allDayBand(k); if (band) secHead.appendChild(band); }
         { const cb = calBand(k); if (cb) secHead.appendChild(cb); }
@@ -3779,6 +3802,7 @@ function render() {
     }
   }
 
+  fitDayHeads();
   // Sidebar: calendar, then Past due / Upcoming (when turned on). The outliner below is static.
   renderCal();
   const extras = document.getElementById("extras");
