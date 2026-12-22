@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.8**
+**Version 1.6.9**
+
+### What's new in 1.6.9
+
+- Day headers keep the day name on one line in narrow columns; the Assistant's header button is just ✨.
 
 ### What's new in 1.6.8
 
