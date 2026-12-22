@@ -7,6 +7,7 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 **Version 1.6.9.1**### What's new in 1.6.9.1
 
 - Clicking any dotted day in the month calendar opens its tasks again, also days the board hadn't loaded yet.
+- Calendar rings (all done) show only when completed tasks are shown, and open that day's done tasks; a day without a mark moves the board there.
 
 
 

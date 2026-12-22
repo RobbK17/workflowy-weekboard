@@ -2,7 +2,8 @@
 
 ## 1.6.9.1 (2026-12-22)
 
-- **Calendar: clicking a dot opens the day again.** Since 1.6.8 the calendar dots days the board hasn't read (from the outline copy), but clicking one of those did nothing, because the day pop-up only opened for days already read. It now reads the day first, then opens it. A day with only done tasks (the ring) doesn't open an empty pop-up: clicking it moves the board to that week, as a day without a dot does.
+- **Calendar: clicking a dot opens the day again.** Since 1.6.8 the calendar dots days the board hasn't read (from the outline copy), but clicking one of those did nothing, because the day pop-up only opened for days already read. It now reads the day first, then opens it.
+- **Calendar rings follow Hide completed:** a ring (a day whose tasks are all done) only shows when completed tasks are shown; clicking it opens the pop-up with that day's done tasks. With completed tasks hidden there is no ring, and clicking such a day moves the board there, like any day without a dot. So no click opens an empty pop-up.
 
 ## 1.6.9 (2026-12-22)
 

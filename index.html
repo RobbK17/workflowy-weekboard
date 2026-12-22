@@ -4974,8 +4974,9 @@ function renderCal() {
     if (k === todayK) cls.push("istoday");
     // dot: open tasks (red on a past day); ring: only done tasks. Loaded days count live (tasks under bullets too when Nested is on)
     const c = calDayCounts(k);
-    const dot = c.open ? `<i class="${k < todayK ? "late" : ""}"></i>` : c.done ? '<i class="ring"></i>' : "";
-    const tip = c.open || c.done ? ` title="${dayLabel(k)} · ${[c.open ? c.open + " open" : "", c.done ? c.done + " done" : ""].filter(Boolean).join(", ")}"` : "";
+    const done = prefs.hideDone ? 0 : c.done;                // with completed tasks hidden, a day with only done ones looks (and clicks) like an empty day
+    const dot = c.open ? `<i class="${k < todayK ? "late" : ""}"></i>` : done ? '<i class="ring"></i>' : "";
+    const tip = c.open || done ? ` title="${dayLabel(k)} · ${[c.open ? c.open + " open" : "", done ? done + " done" : ""].filter(Boolean).join(", ")}"` : "";
     html += `<button class="${cls.join(" ")}" data-key="${k}"${tip}>${d.getDate()}${dot}</button>`;
   }
   el.innerHTML = html + "</div>";
@@ -4990,7 +4991,8 @@ document.getElementById("cal").addEventListener("click", (e) => {
     renderCal();
   } else if (btn.dataset.key) {
     // A day that isn't on screen but has open tasks (it has a dot): peek at its tasks in a popup instead of moving the board.
-    if (btn.querySelector("i:not(.ring)") && !weekDays().some((x) => key(x) === btn.dataset.key)) { openDayPop(btn, btn.dataset.key); return; }   // a ring (all done) moves the board there instead
+    // A dot peeks at the day's open tasks, a ring (only shown when completed tasks are) at its done ones; a day without either moves the board there
+    if (btn.querySelector("i") && !weekDays().some((x) => key(x) === btn.dataset.key)) { openDayPop(btn, btn.dataset.key); return; }
     const d = keyToDate(btn.dataset.key);
     weekStart = span === 3 ? d : startOfWeek(d);   // jump the board to the week (or 3 days) containing it
     calMonth = firstOfMonth(d);
