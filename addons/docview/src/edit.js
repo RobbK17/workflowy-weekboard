@@ -2,7 +2,10 @@
      wbOutline.edit.text(raw)          -> the words to put in the editor (what you see, without markup)
      wbOutline.edit.shown(raw)         -> the same words for reading (notes, messages): encrypted text shows as 🔒
      wbOutline.edit.name(raw, text)    -> the stored text to save after editing: only the changed words are replaced, so
-                                          bold, links and other formatting are kept (the board's own applyEditCore)
+                                          bold, links and other formatting are kept, and dates stay whole (the board's own applyEdit)
+     wbOutline.edit.flat(raw)          -> the words on one line, for a one-line editor: line breaks show as spaces
+     wbOutline.edit.retype(raw, text)  -> like name(), for text typed in such an editor: the line breaks you didn't touch
+                                          are kept, and text that wasn't changed gives back raw itself
      wbOutline.edit.locked(raw)        -> true for a line with encrypted text, which can't be edited here (the 🔒 would
                                           overwrite the real encrypted text). Edit those in the board's item editor.
      wbOutline.edit.newName(text)      -> stored text for a brand-new line typed as plain words
@@ -10,6 +13,7 @@
 (function () {
   "use strict";
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const oneLine = (s) => String(s == null ? "" : s).replace(/[\r\n\u00a0]/g, " ");   // one character for one
   const edit = {
     text(raw) {
       if (typeof visibleText === "function") return visibleText(raw);
@@ -22,8 +26,17 @@
       return typeof maskTokens === "function" ? maskTokens(t) : t.replace(/wbenc1\.[A-Za-z0-9_-]{20,}/g, "🔒");
     },
     name(raw, text) {
-      if (typeof applyEditCore === "function") return applyEditCore(raw, text);
+      if (typeof applyEdit === "function") return applyEdit(raw, text);
       return esc(text);
+    },
+    flat(raw) { return oneLine(edit.text(raw)); },
+    retype(raw, text) {
+      const full = edit.text(raw), was = oneLine(full), now = oneLine(text);      // same length as the text they come from
+      if (was === now) return raw;
+      let p = 0, s = 0;
+      while (p < was.length && p < now.length && was[p] === now[p]) p++;
+      while (s < was.length - p && s < now.length - p && was[was.length - 1 - s] === now[now.length - 1 - s]) s++;
+      return edit.name(raw, full.slice(0, p) + text.slice(p, text.length - s) + full.slice(full.length - s));
     },
     locked(raw) { return /wbenc1\.[A-Za-z0-9_-]{20,}/.test(String(raw || "")); },
     newName(text) { return esc(text); },

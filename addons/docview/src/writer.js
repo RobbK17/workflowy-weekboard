@@ -110,10 +110,11 @@
   }
 
   function flatten() {
-    const out = [];
+    const out = [], cut = [];                                          // cut: lists the server shortened (more than 2000 lines)
     let capped = false;
     const walk = (pid, depth, seen) => {
       const e = store.peek(pid); if (!e) return;
+      if (e.truncated) cut.push({ id: pid, shown: e.children.length, of: e.truncated });
       for (const c of kidsOf(e, pid)) {
         if (out.length >= WREAD) { capped = true; return; }
         if (c.layoutMode === "table") { out.push({ id: c.id, kind: "table", depth, parentId: pid }); continue; }
@@ -133,7 +134,7 @@
     } else winFrom = null;
     const shown = out.slice(from, from + WMAX);
     shown.from = from;
-    return { list: shown, capped };
+    return { list: shown, capped, cut };
   }
 
   /* ---------- drawing ---------- */
@@ -144,6 +145,8 @@
     n.title = "Note — click to edit it (Shift+Enter)";
     return n;
   }
+  // A line's text in its box. A line with no text stays empty (the page shows a placeholder): what is in the box gets saved.
+  function fill(tx, raw) { const t = edit.flat(raw); if (t.trim()) tx.replaceChildren(render.name(raw)); else tx.textContent = t; }
   function blockEl(it, c) {
     const wrap = el("div", "wblk " + (it.kind === "head" ? "wh wh" + it.level : it.kind === "table" ? "wtbl" : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     wrap.dataset.id = c.id;
@@ -168,7 +171,7 @@
       wrap.append(ck);
     }
     const tx = el("div", "wtx");
-    tx.append(render.name(c.name));
+    fill(tx, c.name);
     const locked = edit.locked(c.name);
     if (dv.edit && !locked) { tx.contentEditable = PLAIN ? "plaintext-only" : "true"; tx.spellcheck = true; }
     if (locked) { tx.title = "This line has encrypted text; edit it in the board's item editor."; wrap.classList.add("wlocked"); }
@@ -186,7 +189,7 @@
     const waiting = loadAll();
     // Saving makes the outline be read again; keep the page as it is (and the caret where it is) until it has been.
     if (waiting && flow.querySelector(".wblk")) { placePending(); mark(); return; }
-    const { list, capped } = flatten();
+    const { list, capped, cut } = flatten();
     items = list;
     const r = store.peek(dv.root);
     title.textContent = dv.nameOf(dv.root);
@@ -248,6 +251,7 @@
     if (waiting && list.length) foot.append(el("p", "wmsg", "Loading the rest of the document…"));
     const part = total > WMAX, from = list.from || 0, to = from + list.length;
     if (part && to < total) foot.append(el("p", "wmsg", `${(total - to).toLocaleString()} more lines after this aren't shown: the page holds ${WMAX.toLocaleString()} at most. Zoom in on a heading (Shift+F) to work on one part, or select a line further down in another view and come back.`));
+    for (const c of cut) foot.append(el("p", "wmsg", `“${dv.nameOf(c.id).slice(0, 60)}” has ${c.of.toLocaleString()} lines; only the first ${c.shown.toLocaleString()} are read here.`));
     if (capped) foot.append(el("p", "wmsg", `This document has more than ${WREAD.toLocaleString()} lines; only the first ${WREAD.toLocaleString()} are read.`));
     notice.hidden = !(part && from > 0);
     if (!notice.hidden) notice.textContent = `Showing lines ${(from + 1).toLocaleString()}–${to.toLocaleString()} of ${total.toLocaleString()}, around the line you selected: this document is longer than the page holds (${WMAX.toLocaleString()} lines). Zoom in on a heading (Shift+F) to work on one part.`;
@@ -405,7 +409,7 @@
   });
 
   /* ---------- caret helpers ---------- */
-  const textOf = (tx) => (tx ? tx.textContent.replace(/\u00a0/g, " ").replace(/[\r\n]+/g, " ") : "");
+  const textOf = (tx) => (tx ? tx.textContent.replace(/\u00a0/g, " ").replace(/[\r\n]/g, " ") : "");   // one for one, as edit.flat does
   function caret(tx) {
     const s = getSelection(); if (!s.rangeCount || !tx.contains(s.anchorNode)) return null;
     const r = s.getRangeAt(0), pre = document.createRange();
@@ -449,7 +453,7 @@
   /* ---------- saving ---------- */
   let saveTimer = null;
   function saveBlock(tx) {
-    if (!tx) return;
+    if (!tx || !tx.isConnected) return;                                // a box that was drawn again holds old text
     const wrap = tx.closest(".wblk"); if (!wrap) return;
     if (pending && wrap === pending.wrap) { commitPending(); return; }
     const id = wrap.dataset.id, n = store.node(id); if (!n) return;
@@ -457,7 +461,7 @@
     const t = edit.todo(textOf(tx));
     let at = null;
     if (t) { const cr = document.activeElement === tx ? caret(tx) : null; at = cr ? Math.max(0, cr.at - t.cut) : null; tx.textContent = t.text; }
-    const next = edit.name(n.name, textOf(tx));
+    const next = edit.retype(n.name, textOf(tx));
     if (next !== n.name) {
       const base = bases.has(id) ? bases.get(id) : undefined; bases.delete(id);   // the first save checks WorkFlowy still has it
       store.rename(id, next, { quiet: true, base }); dv.wrote(); const b = blocks.get(id); if (b) b.key = null;
@@ -549,6 +553,7 @@
   }
   function split(tx) {
     const wrap = tx.closest(".wblk"), cr = caret(tx); if (!cr) return;
+    clearTimeout(saveTimer);                                           // everything typed is saved below
     if (pending && wrap === pending.wrap) {
       if (!textOf(tx).trim()) return;                                  // Enter on an empty new paragraph: nothing to do
       const before = textOf(tx).slice(0, cr.at), after = textOf(tx).slice(cr.end), parentId = pending.parentId;
@@ -572,7 +577,7 @@
     }
     if (!after.trim()) { saveBlock(tx); newAfter(id); return; }
     group(() => {
-      const keep = edit.name(n.name, before.replace(/\s+$/, ""));
+      const keep = edit.retype(n.name, before.replace(/\s+$/, ""));
       if (keep !== n.name) store.rename(id, keep, { quiet: true });
       const p = intoHeading ? id : store.parentOf(id);
       const at = intoHeading ? 0 : dv.fullIndex(p, id) + 1;
@@ -587,6 +592,7 @@
   // Backspace at the start of `wrap`: join it to the paragraph above; the joined line is deleted (its text, and its
   // note, are in the paragraph above now). An empty paragraph is just deleted.
   function joinUp(wrap) {
+    clearTimeout(saveTimer);                                           // both paragraphs are saved below
     const prev = neighbour(wrap, -1);
     const tx = wrap.querySelector(".wtx");
     if (pending && wrap === pending.wrap) {
@@ -612,7 +618,7 @@
     const theirs = textOf(ptx);
     group(async () => {
       if (mine.trim()) {
-        const joined = edit.name(pn.name, theirs + (theirs && !/\s$/.test(theirs) && !/^\s/.test(mine) ? " " : "") + mine);
+        const joined = edit.retype(pn.name, theirs + (theirs && !/\s$/.test(theirs) && !/^\s/.test(mine) ? " " : "") + mine);
         if (joined !== pn.name) store.rename(pid, joined, { quiet: true });
       }
       if (n.note) store.setNote(pid, pn.note ? pn.note + "\n\n" + n.note : n.note, { quiet: true });
@@ -700,6 +706,7 @@
     tx.textContent = before + parts[0];
     let id = (pending && tx === pending.tx) ? commitPending() : tx.closest(".wblk").dataset.id;
     if (!id) return;
+    clearTimeout(saveTimer);
     saveBlock(tx);
     group(() => {
       const p = store.parentOf(id); if (!p) return;
@@ -708,7 +715,7 @@
         const words = k === parts.length - 2 ? line + after : line;
         last = store.create(p, at++, edit.newName(words), "bullets");
       });
-      if (after && last === id) { const n = store.node(id); store.rename(id, edit.name(n.name, before + parts[0] + after), { quiet: true }); }
+      if (after && last === id) { const n = store.node(id); store.rename(id, edit.retype(n.name, before + parts[0] + after), { quiet: true }); }
       store.touch([p, id]); dv.wrote(); blocks.delete(id); dv.osel = last; dv.draw();
       focusId(last, Math.max(0, textOf(blocks.get(last) && blocks.get(last).tx).length - after.length));
     });
@@ -736,7 +743,7 @@
       const b = blocks.get(id);
       if (!b || b.tx !== tx || !tx.isConnected) { store.adopt(id, { name: r.name }); return; }
       if (textOf(tx) !== start) return;                               // already typed: the first save will find it and ask
-      store.adopt(id, { name: r.name }); bases.set(id, r.name); tx.replaceChildren(render.name(r.name)); b.key = null;
+      store.adopt(id, { name: r.name }); bases.set(id, r.name); fill(tx, r.name); b.key = null;
       if (document.activeElement === tx) setCaret(tx, "end");
       dv.showMsg("This paragraph was changed elsewhere (in WorkFlowy or on another computer). You're editing the latest text.");
     });
@@ -745,7 +752,7 @@
   function adopted(id) {
     const b = blocks.get(id), n = store.node(id); if (!b || !n) return;
     bases.set(id, n.name);
-    if (b.tx) { b.tx.replaceChildren(render.name(n.name)); b.key = null; if (document.activeElement === b.tx) setCaret(b.tx, "end"); }
+    if (b.tx) { fill(b.tx, n.name); b.key = null; if (document.activeElement === b.tx) setCaret(b.tx, "end"); }
   }
   flow.addEventListener("focusout", (e) => {
     const tx = e.target.closest && e.target.closest(".wtx"); if (!tx || busy) return;
@@ -884,6 +891,12 @@
     focusPage: () => page.focus({ preventScroll: true }),
     reveal() { revealWanted = true; },
     adopted,
+    unsaved() {                                                        // typed text that hasn't been handed to the store yet
+      if (pending && textOf(pending.tx).trim()) return true;
+      const a = document.activeElement, w = a && a.classList && a.classList.contains("wtx") && flow.contains(a) ? a.closest(".wblk") : null;
+      const n = w && store.node(w.dataset.id);
+      return !!n && edit.retype(n.name, textOf(a)) !== n.name;
+    },
     undoGroup: () => undoGroup(false),
   };
   if (dv.mode === "writer") dv.draw();

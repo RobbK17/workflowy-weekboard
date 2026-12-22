@@ -1,5 +1,19 @@
 # Changelog
 
+## Document view 1.7.6 (2026-12-22)
+
+Fixes in the Document view add-on; the board itself is unchanged (1.6.6).
+
+- **Editor popup:** closing it before the editor had loaded cleared the line's name and note, and closing it during the change check dropped what you had typed. Neither happens now. Bold italic and other nested formatting is kept.
+- **Writer:** joining or splitting a paragraph right after typing no longer loses or repeats text, and clicking through an empty line no longer saves the word "(empty)".
+- **Names with line breaks** keep them when you open the line and leave it without typing. Words typed after a date stay outside the date.
+- **Changed elsewhere:** more typing while the question is open can't overwrite the other version, and when a name and its note both changed, you are asked about each.
+- **Undo** works for changes made to a new line before WorkFlowy had answered. An answer read before your edit no longer puts the old text back.
+- **Deleting:** if the lines inside can't be read, or the copy for undo can't be made, nothing is deleted and a message says so.
+- **Leaving the page** with typed text that isn't saved yet asks first, also for a new line.
+- **Long lists:** Outline, Manual columns and Writer say when only the first 2000 lines are shown; Outline and Manual columns hide **+ Add a line** there.
+- **Shift+T** opens the day the selected line is in, **Export › This document** works when the document is Home, and a mirrored line keeps its ◆ after it is opened.
+
 ## 1.6.6 (2026-12-21)
 
 - **Today digest, automatically.** Reports › Today digest has **⏰ Show this automatically at** a time (off by default) and **Weekdays only**. At that time the digest opens by itself, once a day; if the board wasn't open then, it opens the first time you open the board later that day. Opening or closing it counts as seen, and the day it was last shown is kept on the server (`GET`/`POST /digest-auto`, stored in the time-blocking state file), so all your browsers and the desktop app show it once between them. When the page is hidden (a background tab, or the desktop app in the tray) a notification "Today digest is ready" also appears; clicking it brings the board up with the digest.
