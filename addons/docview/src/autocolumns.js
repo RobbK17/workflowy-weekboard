@@ -714,8 +714,8 @@
     if (!text.trim()) { box.append(el("p", "olmsg", "No note yet.")); return; }
     render.noteMd(text, box);
   }
-  function popSave() {
-    const p = pop; if (!p || p.checking) return;
+  function popSave(last) {                                          // last: closing, so don't wait for the change check (the save itself checks too)
+    const p = pop; if (!p || !p.ready || (p.checking && !last)) return;   // not ready: the editors are still loading and hold nothing
     const n = store.node(p.id); if (!n) return;
     // the name: saved only when the Name editor changed it; its Markdown becomes WorkFlowy's own formatting
     const md = p.nameEd.get();
@@ -738,11 +738,14 @@
       p.noteMd0 = text;
     }
   }
-  const popLater = () => { if (!pop) return; clearTimeout(pop.timer); pop.timer = setTimeout(popSave, 800); };
+  // What the editors hold before you type (a one-line editor joins lines): only a difference from this is an edit.
+  const nameLine = (raw) => namemd.toMd(raw).replace(/[ \t]*[\r\n]+[ \t]*/g, " ");   // the Name box has one line
+  function popStart(p) { p.nameMd0 = p.nameEd.get(); if (!p.noNote) p.noteMd0 = p.noteEd.get(); }
+  const popLater = () => { if (!pop) return; clearTimeout(pop.timer); pop.timer = setTimeout(() => popSave(), 800); };
   function closePop(refocus = true) {
     const p = pop; if (!p) return;
     clearTimeout(p.timer); clearTimeout(p.prevTimer);
-    popSave();
+    popSave(true);
     pop = null;
     for (const e of [p.nameEd, p.noteEd]) { try { e.destroy(); } catch (err) { /* already gone */ } }
     p.root.remove();
@@ -922,7 +925,7 @@
     box.append(bar, head, body, foot);
     panel.append(root);
     popPlace(box, popGeometry());
-    pop = { id: c.id, root, box, prev, prevName, prevNote, noNote, mode: "note", timer: null, nameEd: NOED, noteEd: NOED, nameMd0: namemd.toMd(c.name || ""), noteMd0: namemd.toMd(c.note || "", { note: true }), lastColor: null,
+    pop = { id: c.id, root, box, prev, prevName, prevNote, noNote, mode: "note", timer: null, nameEd: NOED, noteEd: NOED, nameMd0: nameLine(c.name || ""), noteMd0: namemd.toMd(c.note || "", { note: true }), lastColor: null,
       name: { base: c.name || "" }, note: { base: c.note || "" },
       edView() { const e = this.mode === "name" ? this.nameEd : this.noteEd; return e && e.view ? e.view : { requestMeasure() {} }; } };
     const p = pop;
@@ -970,17 +973,21 @@
       if (!noNote) p.noteEd = box2(noteHost, noteText, "Write a note…", false);
       showMsg("The rich editor couldn't load, so these are plain text boxes. " + err.message);
     }
+    popStart(p);
+    p.ready = true;
     setMode(noNote ? "name" : "note");
     popPreview();
     // the change check: WorkFlowy (or another computer) may have a newer name or note than this copy
     p.checking = true;
     store.checkLive(p.id).then((r) => {
       p.checking = false;
-      if (pop !== p || !r) return;
+      if (pop !== p) return;
+      if (!r) { popSave(); return; }                                 // what was typed while checking
       const msgs = [];
-      if (r.changed.name && p.nameEd.get() === p.nameMd0) { store.adopt(p.id, { name: r.name }); p.name.base = r.name; p.nameMd0 = namemd.toMd(r.name); p.nameEd.set(p.nameMd0); msgs.push("name"); }
-      if (!noNote && r.changed.note && p.noteEd.get() === p.noteMd0) { store.adopt(p.id, { note: r.note }); p.note.base = r.note; p.noteMd0 = namemd.toMd(r.note, { note: true }); p.noteEd.set(p.noteMd0); msgs.push("note"); }
+      if (r.changed.name && p.nameEd.get() === p.nameMd0) { store.adopt(p.id, { name: r.name }); p.name.base = r.name; p.nameEd.set(nameLine(r.name)); p.nameMd0 = p.nameEd.get(); msgs.push("name"); }
+      if (!noNote && r.changed.note && p.noteEd.get() === p.noteMd0) { store.adopt(p.id, { note: r.note }); p.note.base = r.note; p.noteEd.set(namemd.toMd(r.note, { note: true })); p.noteMd0 = p.noteEd.get(); msgs.push("note"); }
       if (msgs.length) { popPreview(); showMsg("This line's " + msgs.join(" and ") + " changed elsewhere (in WorkFlowy or on another computer). You're editing the latest text."); }
+      popSave();
     }, () => { p.checking = false; });
   }
   // Editing the note in a box in the Details pane (Settings > Document view: "Edit notes in the editor popup" off).
@@ -1199,7 +1206,13 @@
   let dlg = null;
   // A question with two buttons (default: Cancel / Delete). The "no" button has the focus, so Enter or Esc never does
   // the risky thing by accident. Resolves true for "yes".
+  let dlgTurn = Promise.resolve();                                 // one question at a time: the next waits for this one's answer
   function confirmDelete(question, detail, labels) {
+    const answer = dlgTurn.then(() => askDelete(question, detail, labels));
+    dlgTurn = answer.then(() => {}, () => {});
+    return answer;
+  }
+  function askDelete(question, detail, labels) {
     const L = Object.assign({ yes: "Delete", no: "Cancel", danger: true }, labels || {});
     if (!dlg) {
       dlg = document.createElement("div"); dlg.className = "oldlg"; dlg.setAttribute("role", "alertdialog"); dlg.setAttribute("aria-modal", "true");
@@ -1236,7 +1249,8 @@
     if (hasKids(c)) {
       showMsg("Counting the lines inside…");
       let n = c.childCount || 0;
-      try { n = await store.countInside(id); } catch (x) { /* use the direct count */ }
+      try { n = await store.countInside(id); }
+      catch (x) { showMsg("Couldn't read the lines inside, so nothing was deleted: " + x.message); return null; }
       const ok = await confirmDelete(`Delete “${name}” and the ${n.toLocaleString()} line${n === 1 ? "" : "s"} inside it?`,
         n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).");
       drawStatus();
@@ -1248,6 +1262,7 @@
     const next = vis[k + 1] || vis[k - 1] || null;
     const r = await store.remove(id);
     if (!r) { showMsg("It's already gone."); return null; }
+    if (r.failed) { showMsg("Couldn't keep a copy for undo, so nothing was deleted: " + r.failed.message); return null; }
     wrote = true;
     if (isTree()) osel = next ? next.id : p && p !== root ? p : null;
     else if (next) { sel[ac] = next.id; sel.length = ac + 1; }
@@ -1308,7 +1323,7 @@
     if (c.label && !render.plain(c.name).trim()) { showMsg("Table rows have no text of their own: press → and edit the cells."); return; }
     const row = isTree() ? oRowOf(c.id) : rowOf(ac, c.id); if (!row) return;
     editing = { id: c.id, col: ac, row, pending: false, view: mode, base: c.name };
-    editing.input = editorFor(row, edit.text(c.name));
+    editing.input = editorFor(row, edit.flat(c.name));
     checkBeforeEdit(editing, "name");
   }
   /* The change check: before you change a line (or its note), read it live from WorkFlowy. If it was changed elsewhere
@@ -1323,25 +1338,29 @@
       const theirs = r[field];
       const open = (ed === editing || ed === noteEditing);
       if (!open || box.value !== start) return;                       // already typed: the first save will find it and ask
-      store.adopt(id, { [field]: theirs }); ed.base = theirs; box.value = edit.text(theirs);
+      store.adopt(id, { [field]: theirs }); ed.base = theirs; box.value = field === "note" ? edit.text(theirs) : edit.flat(theirs);
       showMsg((field === "note" ? "This line's note" : "This line") + " was changed elsewhere (in WorkFlowy or on another computer). You're editing the latest text.");
     });
   }
   // A save found the line changed elsewhere since your edit began: nothing was written. Ask what to keep.
   store.on(async (ev) => {
-    if (ev.type !== "conflict") return;
-    if (dlg && !dlg.hidden) return;
+    if (ev.type !== "conflict") return;                              // several are asked about one after another (confirmDelete waits its turn)
     const f = ev.field, what = f === "note" ? "The note of “" + nameOf(ev.id).slice(0, 50) + "”" : "This line";
     const useMine = await confirmDelete(what + " was changed elsewhere (in WorkFlowy or on another computer) before your edit was saved, so your edit wasn't saved yet.",
       "In WorkFlowy it reads: “" + edit.shown(ev.theirs).slice(0, 160) + "”. Your edit: “" + edit.shown(ev.mine).slice(0, 160) + "”. Keep theirs keeps WorkFlowy's text (your edit is dropped); Use mine saves your edit over it.",
       { yes: "Use mine", no: "Keep theirs", danger: false });
+    // anything typed since goes with "mine"; nothing was sent to WorkFlowy while the question was open
+    if (pop && pop.id === ev.id) { clearTimeout(pop.timer); popSave(true); }
+    if (f === "name" && editing && editing.id === ev.id) { clearTimeout(editing.timer); saveTyped(editing.id, editing.input.value, editing); }
+    if (f === "note" && noteEditing && noteEditing.id === ev.id) { clearTimeout(noteEditing.timer); saveNote(); }
+    store.settleConflict(ev);
     store.adopt(ev.id, { [f]: ev.theirs });
     if (useMine) { if (f === "note") store.setNote(ev.id, ev.mine); else store.rename(ev.id, ev.mine); wrote = true; }
     const val = useMine ? ev.mine : ev.theirs;
-    if (f === "name" && editing && editing.id === ev.id) { editing.input.value = edit.text(val); editing.base = ev.theirs; editing.baseUsed = !!useMine; }
+    if (f === "name" && editing && editing.id === ev.id) { editing.input.value = edit.flat(val); editing.base = ev.theirs; editing.baseUsed = !!useMine; }
     if (pop && pop.id === ev.id) {
-      if (f === "name") { pop.nameMd0 = namemd.toMd(val); pop.nameEd.set(pop.nameMd0); pop.name.base = ev.theirs; pop.name.baseUsed = !!useMine; }
-      else { pop.noteMd0 = namemd.toMd(val, { note: true }); pop.noteEd.set(pop.noteMd0); pop.note.base = ev.theirs; pop.note.baseUsed = !!useMine; }
+      if (f === "name") { pop.nameEd.set(nameLine(val)); pop.nameMd0 = pop.nameEd.get(); pop.name.base = ev.theirs; pop.name.baseUsed = !!useMine; }
+      else { pop.noteEd.set(namemd.toMd(val, { note: true })); pop.noteMd0 = pop.noteEd.get(); pop.note.base = ev.theirs; pop.note.baseUsed = !!useMine; }
       popPreview();
     }
     if (f === "note" && noteEditing && noteEditing.id === ev.id) { noteEditing.ta.value = edit.text(val); noteEditing.base = ev.theirs; noteEditing.baseUsed = !!useMine; }
@@ -1375,7 +1394,7 @@
   function saveTyped(id, text, ed) {
     const n = store.node(id); if (!n) return null;
     const t = edit.todo(text);
-    const next = edit.name(n.name, t ? t.text : text);
+    const next = edit.retype(n.name, t ? t.text : text);
     if (next !== n.name) {
       // the first save of an edit checks that WorkFlowy still has the text the edit started from (see checkBeforeEdit)
       const base = ed && !ed.baseUsed ? ed.base : undefined;
@@ -1471,7 +1490,7 @@
     const vis = visible(entry), k = vis.findIndex((x) => x.id === c.id), prev = vis[k - 1];
     if (!prev) { showMsg("There's no line above to indent it under."); return; }
     try { await store.load(prev.id); } catch (x) { showMsg(x.message); return; }
-    store.move(c.id, prev.id, store.peek(prev.id).children.length); wrote = true;
+    store.move(c.id, prev.id, store.peek(prev.id).truncated || store.peek(prev.id).children.length); wrote = true;
     if (isTree()) { expanded.add(prev.id); saveExp(); }
     else { sel[ac] = prev.id; sel[ac + 1] = c.id; sel.length = ac + 2; ac += 1; }
     draw();
@@ -1516,7 +1535,17 @@
     }
     if (ev.type === "writeError") { if (editing) { editing = null; } }
   });
-  window.addEventListener("beforeunload", (e) => { if (store.pending) { e.preventDefault(); e.returnValue = ""; } });
+  // Text in an open editor that hasn't been handed to the store yet (a new line is only sent when you leave it).
+  function unsavedText() {
+    if (editing) {
+      const v = editing.input.value; if (editing.pending) return !!v.trim();
+      const n = store.node(editing.id); if (n && edit.retype(n.name, v) !== n.name) return true;
+    }
+    if (noteEditing) { const n = store.node(noteEditing.id), v = noteEditing.ta.value; if (n && (v.trim() ? edit.name(n.note || "", v) : "") !== (n.note || "")) return true; }
+    if (pop && pop.ready && (pop.nameEd.get() !== pop.nameMd0 || (!pop.noNote && pop.noteEd.get() !== pop.noteMd0))) return true;
+    return !!(mode === "writer" && !panel.hidden && W() && W().unsaved());
+  }
+  window.addEventListener("beforeunload", (e) => { if (store.pending || unsavedText()) { e.preventDefault(); e.returnValue = ""; } });
 
   // After a redraw rebuilt the rows under an open editor, put the editor back (same text, same place).
   function restoreEditor() {
@@ -1555,11 +1584,14 @@
         parts.push(c.id + (open ? "+" : ""));
         if (open) walk(c.id, depth + 1, new Set([...seen, c.id]));    // a mirror loop never repeats a line
       }
+      if (e.truncated) rows.push({ note: `Showing the first ${e.children.length} of ${e.truncated}.`, parentId: pid, depth });
     };
     walk(root, 0, new Set([root]));
     return { rows, stamp: parts.join("|") };
   }
+  const cutShort = (id) => { const e = store.peek(id); return !!(e && e.truncated); };   // only the first 2000 lines are here, so "at the end" isn't
   function oRowEl(r) {
+    if (r.note) { const m = el("div", "olmsg oload", r.note); m.style.paddingLeft = 70 + r.depth * 22 + "px"; return m; }
     if (r.loading) { const m = el("div", "olmsg oload", "Loading…"); m.style.paddingLeft = 70 + r.depth * 22 + "px"; return m; }
     const c = store.node(r.id);
     const row = el("div", "olrow oorow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
@@ -1581,7 +1613,7 @@
   }
   function oDraw(again) {
     const { rows, stamp } = oFlatten();
-    const items = rows.filter((r) => !r.loading);
+    const items = rows.filter((r) => r.id);                        // not the "Loading…" and "Showing the first…" rows
     if (!osel || !items.some((r) => r.id === osel)) {
       const keep = osel && store.node(osel) && oPath().length;          // selected line is inside a collapsed branch: open the way to it
       if (keep && !again && !rows.some((r) => r.loading)) { for (const id of oPath().slice(0, -1)) expanded.add(id); saveExp(); return oDraw(true); }
@@ -1594,7 +1626,7 @@
       const frag = document.createDocumentFragment();
       rows.forEach((r) => frag.append(oRowEl(r)));
       if (!rows.length) frag.append(el("div", "olmsg", emptyText()));
-      if (edit) { const add = el("button", "oladd", "+ Add a line"); add.type = "button"; add.title = "Add a line at the end"; frag.append(add); }
+      if (edit && !cutShort(root)) { const add = el("button", "oladd", "+ Add a line"); add.type = "button"; add.title = "Add a line at the end"; frag.append(add); }
       outEl.replaceChildren(frag);
     }
     for (const r of outEl.querySelectorAll(".olrow.sel")) r.classList.remove("sel", "act");
@@ -1725,7 +1757,7 @@
       const stack = [top];                                           // stack[d]: where lines at depth d go
       for (const r of rows) {
         const host = stack[r.depth] || stack[stack.length - 1];
-        if (r.loading) { host.append(el("div", "olmsg", "Loading…")); continue; }
+        if (!r.id) { host.append(el("div", "olmsg", r.note || "Loading…")); continue; }
         const node = el("div", "mnode");
         node.append(mRowEl(r));
         host.append(node);
@@ -1735,7 +1767,7 @@
       if (!rows.length) top.append(el("div", "olmsg", emptyText()));
       const frag = document.createDocumentFragment();
       frag.append(top);
-      if (edit) { const add = el("button", "oladd", "+ Add a line"); add.type = "button"; add.title = "Add a line at the end"; frag.append(add); }
+      if (edit && !cutShort(root)) { const add = el("button", "oladd", "+ Add a line"); add.type = "button"; add.title = "Add a line at the end"; frag.append(add); }
       manEl.replaceChildren(frag);
     }
     for (const r of manEl.querySelectorAll(".olrow.sel")) r.classList.remove("sel", "act");
@@ -2145,9 +2177,21 @@
   const todayK = () => dateKey(new Date());
   const keyDate = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
   const dayName = (k) => keyDate(k).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  // a line and the lines it is in, innermost first (from the lists that are loaded, then from the outermost one's path)
+  function lineage(id) {
+    const out = [], seen = new Set();
+    for (let x = id; x && x !== TOP && !seen.has(x);) {
+      seen.add(x);
+      const n = store.node(x); if (n) out.push(n);
+      const p = store.parentOf(x); if (p) { x = p; continue; }
+      const e = store.peek(x); if (e) for (const a of e.path.slice().reverse()) out.push(store.node(a.id) || a);
+      break;
+    }
+    return out;
+  }
   // the line itself, or the line it's in, when it is a day page in the calendar
   function dayOfLine(n) {
-    for (let x = n, i = 0; x && i < 6; x = store.node(x.parent_id), i++) {
+    for (const x of n ? lineage(n.id) : []) {
       const m = DAY_NAME.exec(x.name || "");
       if (m) return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
     }
@@ -2170,7 +2214,7 @@
   // Writes made from the day pop-up or by "Send to a day" go to day pages; unless the open document is the calendar
   // (or inside it), they can't change it, so the board's "something changed" message is ignored for them.
   let sentAt = 0;
-  const docHasDays = () => { for (let x = store.node(root), i = 0; x && i < 8; x = store.node(x.parent_id), i++) if (DAY_NAME.test(x.name || "")) return true;
+  const docHasDays = () => { if (lineage(root).some((x) => DAY_NAME.test(x.name || ""))) return true;
     const kids = (store.peek(root) || {}).children || []; return kids.some((c) => /^\s*\d{4}\s*$/.test((c.name || "").replace(/<[^>]*>/g, "")) || DAY_NAME.test(c.name || "")); };
   store.quiet = () => (dayPopShown() || Date.now() - sentAt < 3000) && !docHasDays();
   let sendDlg = null;
@@ -2288,7 +2332,7 @@
     const what = b.dataset.exp, c = current();
     if (what === "line" && !c) { showMsg("Select a line first."); return; }
     if (what === "doc" && !root) { showMsg("Choose a document first."); return; }
-    ol.exporter.open({ root: what === "all" ? null : what === "line" ? c.id : root, self: what === "line", view: mode });
+    ol.exporter.open({ root: what === "all" || (what === "doc" && root === TOP_ID) ? null : what === "line" ? c.id : root, self: what === "line", view: mode });
   });
 
   /* Internals the Writer view (writer.js) builds on: the same document, zoom, selected line, Details and editing commands. */

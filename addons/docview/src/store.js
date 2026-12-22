@@ -64,7 +64,7 @@
   function remember(entry) {
     for (const c of entry.children) nodes.set(c.id, c);
     if (entry.id !== TOP) {
-      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.children.length, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
+      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.truncated || entry.children.length, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
       const had = nodes.get(entry.id);
       if (entry.label && !(had && had.label)) own.label = entry.label;   // keep the label its table gave it ("Header"), so every view reads the same
       if (had) Object.assign(had, own); else nodes.set(entry.id, own);
@@ -81,7 +81,7 @@
       id: data.id, name: data.name || "", note: data.note || "", layoutMode: data.layoutMode || "bullets",
       completedAt: data.completedAt || null, modifiedAt: data.modifiedAt || null, path: data.path || [], children: data.children,
       truncated: data.truncated || 0, at: Date.now(), source: "copy",
-      table: data.table || null, tableRow: data.tableRow || null,
+      table: data.table || null, tableRow: data.tableRow || null, mirrorOf: data.mirrorOf, mirrors: data.mirrors,
     };
     labelTable(entry);
     return entry;
@@ -118,7 +118,7 @@
     }));
     const known = nodes.get(id) || {};
     return { id, name: known.name || "", note: known.note || "", layoutMode: known.layoutMode || "bullets", completedAt: known.completedAt || null,
-      path: [], children: kids, truncated: 0, at: Date.now(), source: "live" };
+      path: [], children: kids, truncated: 0, at: Date.now(), source: "live", mirrorOf: known.mirrorOf, mirrors: known.mirrors };
   }
 
   function load(id, opts) {
@@ -132,12 +132,16 @@
   }
   function fetchInto(id, fresh) {
     const p = (async () => {
-      await idle();                                                // a read never overtakes a write still on its way
       let entry;
-      try { entry = await fromServer(id, fresh); }
-      catch (e) {
-        if (id === TOP || !/isn't in the server's copy/.test(e.message)) throw e;
-        entry = await fromWorkflowy(id);
+      for (let first = true; ; first = false) {
+        while (store.pending) await idle();                        // a read never overtakes a write still on its way
+        const before = writes;
+        try { entry = await fromServer(id, fresh && first); }
+        catch (e) {
+          if (id === TOP || !/isn't in the server's copy/.test(e.message)) throw e;
+          entry = await fromWorkflowy(id);
+        }
+        if (writes === before) break;                              // something was written meanwhile: this answer may be older, read again
       }
       entries.set(id, entry);
       if (entry.id !== id) entries.set(entry.id, entry);             // asked by short id: keep it under the full id too
@@ -163,7 +167,7 @@
 
   /* ---------- writes ---------- */
   const ops = [];                     // waiting to be sent, in order
-  let sending = false, idleWaiters = [], tmpSeq = 0;
+  let sending = false, idleWaiters = [], tmpSeq = 0, writes = 0;   // writes: how many were made (fetchInto compares it)
   const idMap = new Map();            // temporary id -> real id, once WorkFlowy answers
   const real = (id) => idMap.get(id) || id;
   const undoStack = [];
@@ -185,7 +189,7 @@
 
   let ownAt = 0;                      // when this page last wrote: the board's "something changed" message that follows is ours
   function send(op) {
-    ownAt = Date.now();
+    ownAt = Date.now(); writes++;
     store.pending++;
     ops.push(op);
     if (!sending) drain();
@@ -196,7 +200,7 @@
       const op = ops[0];
       let tries = 0;
       for (;;) {
-        try { await op.run(); break; }
+        try { if (!op.skip) await op.run(); break; }
         catch (e) {
           if (e.retryAfter && tries++ < 3) { await new Promise((r) => setTimeout(r, Math.max(1, e.retryAfter) * 1000)); continue; }
           failed(op, e); break;
@@ -223,7 +227,7 @@
   function insertChild(parentId, index, child) {
     const list = kidsOf(parentId);
     if (list) list.splice(Math.max(0, Math.min(index, list.length)), 0, child);
-    const p = nodes.get(parentId); if (p) p.childCount = (p.childCount || 0) + 1;
+    const p = nodes.get(parentId); if (p && p.childCount !== null) p.childCount = (p.childCount || 0) + 1;   // null: not known, stays so
   }
   function removeChild(parentId, id) {
     const list = kidsOf(parentId);
@@ -236,37 +240,54 @@
   /* A save that first makes sure the line still says `base` in WorkFlowy (the text your edit started from). If it was
      changed elsewhere meanwhile, nothing is written and a "conflict" event lets the page ask: keep theirs, or use mine.
      Used for the first save of each edit, so an edit made elsewhere is never overwritten without asking. */
+  const conflicts = new Map();        // "id|field" -> the conflict event waiting for an answer
+  const fieldKey = (id, field) => real(id) + "|" + field;
   function guarded(id, field, value, base, write) {
-    if (base === undefined) return write;
     return async () => {
+      const held = conflicts.get(fieldKey(id, field));
+      if (held) { held.mine = value; return; }                     // still being asked about: nothing is written, the answer uses the newest text
+      if (base === undefined) return write();
       let live = null;
       try { const d = await call("GET", "/nodes/" + encodeURIComponent(real(id))); live = d && d.node ? (d.node[field] || "") : null; } catch (e) { live = null; }
-      if (live !== null && live !== (base || "") && live !== (value || "")) { emit({ type: "conflict", id, field, theirs: live, mine: value }); return; }
+      if (live !== null && live !== (base || "") && live !== (value || "")) {
+        const ev = { type: "conflict", id, field, theirs: live, mine: value };
+        conflicts.set(fieldKey(id, field), ev); emit(ev); return;
+      }
       return write();
     };
   }
+  // The question was answered: saves of that field still waiting are dropped (the newest is in ev.mine), and new ones go through.
+  store.settleConflict = (ev) => {
+    const k = fieldKey(ev.id, ev.field);
+    for (const op of ops) if (op.field && fieldKey(op.id, op.field) === k) { ev.mine = op.value; op.skip = true; }
+    conflicts.delete(k);
+  };
 
+  // Every write takes a temporary id too, also after WorkFlowy gave the line its real one (undo may still hold the old id).
   store.rename = (id, name, opts = {}) => {
+    id = real(id);
     const n = nodes.get(id); if (!n || n.name === name) return;
     const old = n.name;
     n.name = name; n.modifiedAt = now();
     const own = entries.get(id); if (own) own.name = name;
     if (!opts.noUndo) undoStack.push({ what: "the edit", undo: () => store.rename(id, old, { noUndo: true }) });
-    send({ what: "saving text", run: guarded(id, "name", name, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { name })) });
+    send({ what: "saving text", id, field: "name", value: name, run: guarded(id, "name", name, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { name })) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
   store.setNote = (id, note, opts = {}) => {
+    id = real(id);
     const n = nodes.get(id); if (!n || (n.note || "") === note) return;
     const old = n.note || "";
     n.note = note; n.modifiedAt = now();
     const own = entries.get(id); if (own) { own.note = note; own.modifiedAt = n.modifiedAt; }
     if (!opts.noUndo) undoStack.push({ what: "the note", undo: () => store.setNote(id, old, { noUndo: true }) });
-    send({ what: "saving a note", run: guarded(id, "note", note, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { note })) });
+    send({ what: "saving a note", id, field: "note", value: note, run: guarded(id, "note", note, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { note })) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
   store.setDone = (id, done, opts = {}) => {
+    id = real(id);
     const n = nodes.get(id); if (!n || !!n.completedAt === !!done) return;
     n.completedAt = done ? now() : null;
     const own = entries.get(id); if (own) own.completedAt = n.completedAt;
@@ -277,6 +298,7 @@
 
   // A line's type: bullets, todo, h1, h2, h3, quote-block, code-block…
   store.setLayout = (id, layoutMode, opts = {}) => {
+    id = real(id);
     const n = nodes.get(id); if (!n || (n.layoutMode || "bullets") === layoutMode) return;
     const old = n.layoutMode || "bullets";
     n.layoutMode = layoutMode; n.modifiedAt = now();
@@ -287,6 +309,7 @@
   };
 
   store.create = (parentId, index, name, layoutMode, opts = {}) => {
+    parentId = real(parentId);
     const tmp = "tmp-" + (++tmpSeq);
     const child = { id: tmp, name, note: "", layoutMode: layoutMode || "bullets", completedAt: null, childCount: 0 };
     insertChild(parentId, index, child);
@@ -316,8 +339,9 @@
 
   // index: where the line ends up among ALL of the new parent's children (completed ones too), as the API counts.
   store.move = (id, parentId, index, opts = {}) => {
-    const from = parentIdOf(id) || opts.from; if (!from) return;   // opts.from: undo knows where the line is even when that isn't loaded
-    const n = nodes.get(id);
+    id = real(id); parentId = real(parentId);
+    const from = parentIdOf(id) || real(opts.from); if (!from) return;   // opts.from: undo knows where the line is even when that isn't loaded
+    const n = nodes.get(id); if (!n) return;
     const oldIndex = removeChild(from, id);
     insertChild(parentId, index, n);
     // paths below the moved line changed: forget those entries (they are read again, after this write, when needed)
@@ -337,7 +361,7 @@
   async function snapshot(id, budget) {
     const n = nodes.get(id);
     const s = { name: n ? n.name : "", note: (n && n.note) || "", layoutMode: (n && n.layoutMode) || "bullets", done: !!(n && n.completedAt), children: [], count: 0 };
-    if (n && n.childCount) {
+    if (n && n.childCount !== 0) {                                   // null: read live, so not known yet; look
       if (budget.left <= 0) { budget.over = true; return s; }
       const e = await store.load(id);
       for (const c of e.children) {
@@ -345,6 +369,7 @@
         const k = await snapshot(c.id, budget);
         s.children.push(k); s.count += 1 + k.count;
       }
+      if (e.truncated) { s.count += e.truncated - e.children.length; budget.over = true; }   // the store only holds the first 2000
     }
     return s;
   }
@@ -357,12 +382,15 @@
     s.children.forEach((c, k) => rebuild(c, id, k));
     return id;
   }
+  // Returns null when the line is already gone, { failed: error } when the copy for undo couldn't be made (nothing is deleted then).
   store.remove = async (id, opts = {}) => {
+    id = real(id);
     if (!nodes.get(id)) return null;
     const budget = { left: REBUILD_MAX };
-    const snap = opts.noUndo ? null : await snapshot(id, budget).catch(() => null);
+    let snap = null;
+    if (!opts.noUndo) { try { snap = await snapshot(id, budget); } catch (e) { return { failed: e }; } id = real(id); }
     const n = nodes.get(id); if (!n) return null;                    // gone while it was being read
-    const from = parentIdOf(id) || opts.from || null;
+    const from = parentIdOf(id) || real(opts.from) || null;
     const index = from ? removeChild(from, id) : -1;
     for (const [eid, e] of [...entries]) if (eid === id || e.path.some((p) => p.id === id)) entries.delete(eid);
     nodes.delete(id);

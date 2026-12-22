@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.0) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.6) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -253,7 +253,7 @@ Good to know:
 - **To-dos:** `[ ] ` or `[x] ` at the start of a line (new or existing) makes it a to-do, as in WorkFlowy (see the table above). A brand-new line's text is otherwise read by WorkFlowy as it does for any new line: starting it with `# ` makes a heading, and `**bold**` is bold.
 - **Outdent stops at the first column.** Zoom out (Shift+U) first to move a line further out.
 - When you go back to the board after making changes, the board refreshes its data (once everything is saved) so it shows them; the page itself isn't reloaded.
-- If you try to leave the page while changes are still being saved, the browser asks first.
+- If you try to leave the page while changes are still being saved, or with typed text that isn't saved yet, the browser asks first.
 
 ---
 
@@ -407,6 +407,7 @@ The keys start with `ol.` from the add-on's first name; they were kept through t
 | `vendor/codemirror.js` | CodeMirror 6 (MIT licence) for the editor popup, built into one file. Served at `/docview/cm`, loaded only when the popup first opens. |
 | `vendor/cm-src/` | How `codemirror.js` is built: `entry.js` (the editor setup), `html-stub.js`, `build.sh` (needs Node and npm) and CodeMirror's licence. |
 | `test/run.js`, `test/mock-workflowy.js` | Tests against a fake WorkFlowy. |
+| `test/client.js` | Tests of the page code that needs no browser (`edit.js`, `namemd.js`, `store.js`); `run.js` runs them. |
 | `README.md` | This file. |
 
 After editing anything in `src/`, run `node build.js` from the add-on's folder; `node build.js --check` exits 1 if `page.js` is out of date. Restart the server after any change: the board reads add-on files only when it starts.
@@ -436,7 +437,7 @@ One cache for all views, so moving between views never fetches the same thing tw
 | `store.setDone(id, done)` | Complete / un-complete. |
 | `store.setNote(id, note, { quiet })` | The line's note. |
 | `store.setLayout(id, layoutMode, { quiet })` | The line's type (`bullets`, `todo`, `h1`–`h3`, `quote-block`, `code-block`). |
-| `store.remove(id)` | Deletes a line and everything under it, for good. Keeps a copy first (up to `store.REBUILD_MAX` = 300 lines) so undo can build it again as new lines. `store.countInside(id)` counts the lines under it. |
+| `store.remove(id)` | Deletes a line and everything under it, for good. Keeps a copy first (up to `store.REBUILD_MAX` = 300 lines) so undo can build it again as new lines; if that copy can't be made, nothing is deleted and it returns `{ failed: error }`. `store.countInside(id)` counts the lines under it. |
 | `store.undo()` | Undoes the last change; returns a message. Undoing an add deletes the line; undoing a delete builds it again (`rebuilt` event). |
 | `store.checkLive(id)`, `store.adopt(id, { name, note })` | The change check: read a line live from WorkFlowy; take its text without writing. `rename` and `setNote` take `{ base }`: the save first checks WorkFlowy still has `base`, and if not sends a `conflict` event instead of writing. |
 | `store.pending`, `store.touch(ids)` | Writes not yet sent; tell views that these nodes changed. |
@@ -522,7 +523,7 @@ Expected: **38 passed, 0 failed**. The fake WorkFlowy accepts writes the way Wor
 - **Deleting is for good** in WorkFlowy (its API has no trash). Undo here builds a deleted line again as new lines: links to it, mirrors of it and its creation date don't come back, and a branch of more than 300 lines can't be built again.
 - **Encrypted lines and notes** can't be edited here.
 - **Mirrors.** A mirror shows where it sits, but its contents show only under the original (the server's copy lists each node once).
-- **Long lists.** A column shows at most 2000 lines and says how many there are.
+- **Long lists.** Every view shows at most the first 2000 lines of a list and says how many there are.
 - **Desktop only.** The phone page doesn't have Document view, and the Details pane (and the Writer view's heading list) hide on narrow windows.
 - **Freshness.** Changes made in WorkFlowy itself appear after ↻ or within 5 minutes; before you edit a line, the change check reads it live.
 - **Versions** are kept per computer, only while the board runs there, and can't be restored from Document view (use `workflowy_version.py restore` if you ever need to).
@@ -536,6 +537,18 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.6 (fixes):
+
+- **Editor popup:** closing it before the editor had loaded cleared the line's name and note, and closing it during the change check dropped what you had typed. Neither happens now. Bold italic and other nested formatting is kept.
+- **Writer:** joining or splitting a paragraph right after typing no longer loses or repeats text, and clicking through an empty line no longer saves the word "(empty)".
+- **Names with line breaks** keep them when you open the line and leave it without typing. Words typed after a date stay outside the date.
+- **Changed elsewhere:** more typing while the question is open can't overwrite the other version, and when a name and its note both changed, you are asked about each.
+- **Undo** works for changes made to a new line before WorkFlowy had answered. An answer read before your edit no longer puts the old text back.
+- **Deleting:** if the lines inside can't be read, or the copy for undo can't be made, nothing is deleted and a message says so.
+- **Leaving the page** with typed text that isn't saved yet asks first, also for a new line.
+- **Long lists:** Outline, Manual columns and Writer say when only the first 2000 lines are shown; Outline and Manual columns hide **+ Add a line** there.
+- **Shift+T** opens the day the selected line is in, **Export › This document** works when the document is Home, and a mirrored line keeps its ◆ after it is opened.
 
 1.7.5:
 

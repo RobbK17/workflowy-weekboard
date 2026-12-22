@@ -68,18 +68,31 @@
     const s = String(md || "");
     const note = !!opts.note;
     const RAW = /^(?:<u>|<\/u>|<span class="colored(?: (?:c|bc)-[a-z]{2,12})+">|<\/span>|<time\b[^>]*>[\s\S]*?<\/time>)/i;
-    // the index of the closing mark, skipping escapes, code and raw tags; -1 if there is none
-    function close(i, mark) {
-      for (let j = i; j < s.length; j++) {
+    // the index of the closing mark before `end`, skipping escapes, code and raw tags; -1 if there is none.
+    // For * and **, `inner` holds the marks opened on the way (1 or 2 stars), so "***" closes the inner one first.
+    function close(i, mark, end) {
+      const stars = mark[0] === "*" ? mark.length : 0, inner = [];
+      for (let j = i; j < end; j++) {
         const ch = s[j];
         if (ch === "\\" && /[!-\/:-@\[-`{-~]/.test(s[j + 1] || "")) { j++; continue; }
         if (ch === "`") { const run = /^`+/.exec(s.slice(j))[0], end = s.indexOf(run, j + run.length); if (end > 0) { j = end + run.length - 1; continue; } }
         if (ch === "<") { const r = RAW.exec(s.slice(j)); if (r) { j += r[0].length - 1; continue; } }
         if (ch === "\n") return -1;                                    // marks never run over lines
-        if (s.startsWith(mark, j) && j > i && !/\s/.test(s[j - 1])) {
-          if (mark === "*" && s[j + 1] === "*") { j++; continue; }    // part of ** (bold inside italics)
-          return j;
+        if (stars && ch === "*") {
+          const run = /^\*+/.exec(s.slice(j, end))[0].length;
+          const closes = j > i && !/\s/.test(s[j - 1]), opens = j + run < end && !/\s/.test(s[j + run]);
+          let left = run;
+          if (closes && run <= 2) {
+            const k = inner.lastIndexOf(run);
+            if (k >= 0) { inner.length = k; left = 0; } else if (run === stars) return j;
+          } else if (closes) {
+            while (inner.length && left >= inner[inner.length - 1]) left -= inner.pop();
+            if (!inner.length && left >= stars) return j + run - left;
+          }
+          if (left && opens) { if (left >= 2) inner.push(2); if (left !== 2) inner.push(1); }
+          j += run - 1; continue;
         }
+        if (!stars && s.startsWith(mark, j) && j > i && !/\s/.test(s[j - 1])) return j;
       }
       return -1;
     }
@@ -95,9 +108,13 @@
           if (stop > 0 && stop < end) { let t = s.slice(i + run.length, stop); if (run.length > 1 && /^ .* $/.test(t)) t = t.slice(1, -1); out += "<code>" + escHtml(t) + "</code>"; i = stop + run.length; continue; }
         }
         if (ch === "<") { const r = RAW.exec(rest); if (r) { out += r[0]; i += r[0].length; continue; } }
-        const m = rest.startsWith("**") ? ["**", "b"] : rest.startsWith("~~") ? ["~~", "s"] : ch === "*" ? ["*", "i"] : null;
+        let m = rest.startsWith("**") ? ["**", "b"] : rest.startsWith("~~") ? ["~~", "s"] : ch === "*" ? ["*", "i"] : null;
         if (m && /\S/.test(s[i + m[0].length] || "") ) {
-          const len = m[0].length, j = close(i + len, m[0]);
+          let len = m[0].length, j = close(i + len, m[0], end);
+          if (rest.startsWith("***")) {                                  // bold and italics start together: the one that ends last is outside
+            const k = close(i + 1, "*", end);
+            if (k >= 0 && k + 1 > (j < 0 ? -1 : j + 2)) { m = ["*", "i"]; len = 1; j = k; }
+          }
           if (j > i + len && j < end) { out += "<" + m[1] + ">" + parse(i + len, j) + "</" + m[1] + ">"; i = j + len; continue; }
           out += escHtml(m[0]); i += len; continue;                    // no partner: the mark is plain text
         }

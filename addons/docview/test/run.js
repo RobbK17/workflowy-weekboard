@@ -142,6 +142,8 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
     const me = (addons.json && (addons.json.addons || addons.json) || []).find && (addons.json.addons || addons.json).find((a) => a.id === "docview");
     check("the board lists the add-on as loaded", me && me.status === "loaded", JSON.stringify(me));
 
+    await require("./client.js")(check);
+
     let built = true; try { execFileSync(process.execPath, [path.join(ADDON, "build.js"), "--check"], { stdio: "ignore" }); } catch (e) { built = false; }
     check("page.js is built from src/ (node build.js)", built);
   } catch (e) { failed++; console.log("  FAIL " + e.message); }
