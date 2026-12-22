@@ -17,6 +17,30 @@ primary_region = "iad"          # pick the region closest to you: https://fly.io
   # NOTES_NAME = "WB-Notes"
   # IDLE_PURGE_MINUTES = "10"
   # SESSION_DAYS = "7"
+  # REMINDER_TZ = "America/New_York"         # your time zone: Fly's machines run in UTC
+
+  # Everything the board saves goes on the volume below. Without these lines nothing would be kept.
+  MOBILE_SETTINGS_FILE = "/data/mobile-settings.json"
+  DESKTOP_SETTINGS_FILE = "/data/desktop-settings.json"
+  CARD_COLORS_FILE = "/data/card-colors.json"
+  SORT_ORDER_FILE = "/data/sort-order.json"
+  FEATURES_STATE = "/data/weekboard-features.json"
+  TIMEBLOCKS_STATE = "/data/weekboard-timeblocks.json"
+  CALENDAR_STATE = "/data/weekboard-calendar.json"      # holds the secret addresses of calendars added in Settings
+  REMINDER_STATE = "/data/weekboard-reminders.json"
+  RECURRING_STATE = "/data/weekboard-recurring.json"
+  MARKDOWN_SETTINGS_FILE = "/data/markdown-settings.json"
+  DOCVIEW_SETTINGS_FILE = "/data/docview-settings.json"
+  DOCVIEW_SNAPSHOT_DIR = "/data/snapshots"              # versions of the lines you track in Document view
+
+# The permanent storage: a small disk that stays when the board restarts or is deployed again.
+# The first deploy of a new app creates it. If your app is already running without one, create it first:
+#   fly volumes create weekboard_data --region <your primary_region> --size 1
+[mounts]
+  source = "weekboard_data"
+  destination = "/data"
+  initial_size = "1gb"
+  snapshot_retention = 14       # days Fly keeps its daily backups of the disk
 
 [http_service]
   internal_port = 8080

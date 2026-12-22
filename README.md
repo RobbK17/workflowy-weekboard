@@ -4,7 +4,14 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.6**
+**Version 1.6.7**
+
+### What's new in 1.6.7
+
+- **Settings > Add-ons** lists the board and every add-on with its version, and says why when an add-on could not be loaded.
+- **Safer calendar addresses** on `vps` and `fly`: the server also checks redirects, and where a name leads, before it reads a calendar.
+- **Your text is safer:** pages written offline on the phone keep their text, leaving a page that couldn't be saved asks first, and Undo works for a delete that stopped halfway and can be tried again.
+- **Many fixes** to calendars, repeating tasks, reminders, template sync, filters, mirrors and Fly.io. See [CHANGELOG.md](CHANGELOG.md).
 
 ### What's new in 1.6.6
 
@@ -66,7 +73,7 @@ See CHANGELOG.md for details.
   - **Placing a task on the phone.** In a task's **🕐 Time block…** sheet, a row of **suggested starts** (the earliest free gap that fits the task, then up to three more) sets the time in one tap. In the opened calendar card, tap a **free gap** to choose one of the day's tasks that has no time; it is blocked at the start of that gap. Both skip meetings and your other time blocks, stay inside your free-time hours, and for today start from now. A task with no estimate becomes a 30-minute block. Undo works.
   - The phone's **Show calendar agenda** and **Free time counts** rows are switched off, with a line saying why, until the server has a calendar ("No calendar yet. Add one on the desktop board") or when the server is older than 1.6.0.
   - **Assistant (add-on 0.6.0):** a read-only `get_calendar` tool answers "when am I free Thursday?" and "what meetings do I have?".
-  - **Privacy:** the secret address lets anyone who has it read the calendar, so treat it like a password. It is stored in `weekboard-calendar.json` next to `server.js` (owner-only), or give it in `CALENDAR_ICS_URLS`. Hide titles turns every title into "Busy" on the server. On `vps` and `fly` the server refuses addresses that point at the server's own network.
+  - **Privacy:** the secret address lets anyone who has it read the calendar, so treat it like a password. It is stored in `weekboard-calendar.json` next to `server.js` (owner-only), or give it in `CALENDAR_ICS_URLS`. Hide titles turns every title into "Busy" on the server. On `vps` and `fly` the server refuses addresses that point at the server's own network, directly, through a redirect or through a name. To read a calendar on your own network from such a board, set it in `CALENDAR_ICS_URLS`.
   - **Limits:** up to 8 calendars, 8 MB each, 62 days per request. Repeat rules that use `BYYEARDAY`, `BYWEEKNO` or `BYHOUR` show only the first event. Step 4 of the plan (writing events to the calendar) is not built.
 
 Setup, step by step: see "Calendar (optional)" below.
@@ -530,7 +537,7 @@ Fly builds a small container from the `Dockerfile` and runs it with HTTPS and a 
 
 **You need:** a Fly.io account and the `flyctl` command (<https://fly.io/docs/flyctl/install/>).
 
-1. **Put these files in one folder:** `server.js`, `index.html`, `Dockerfile`, `.dockerignore`, `fly.toml`.
+1. **Put these files in one folder:** `server.js`, `index.html`, `mobile.html`, `m-sw.js`, the three `icon-*.png` files, the `addons` folder, `Dockerfile`, `.dockerignore` (named `dockerignore` in the repository: rename it) and `fly.toml`. For a board without add-ons, leave out `addons` and delete the `COPY addons` line in the `Dockerfile`.
 2. **Sign in:** `fly auth login`
 3. **Edit `fly.toml`.** Change `app` to a unique name (for example `my-weekboard`), and change `PUBLIC_URL` to `https://my-weekboard.fly.dev` (the same name). Optionally change `primary_region`.
 4. **Create the app (without deploying yet):**
@@ -551,9 +558,19 @@ Fly builds a small container from the `Dockerfile` and runs it with HTTPS and a 
 7. Open `https://my-weekboard.fly.dev` (or `fly open`) and sign in. Watch the log with `fly logs`.
 
 **Why one machine:** sign-in sessions and the search copy live in that machine's memory, so a second machine would sign you out at random. `fly.toml` also keeps the machine always on, so the sessions aren't lost when it would otherwise stop for being idle.
+**Permanent storage:** `fly.toml` sets up a 1 GB Fly volume called `weekboard_data`, mounted at `/data`, and keeps every file the board saves there: settings, card colors, item order, calendars, the Day template, the lists of reminders sent and repeating tasks copied, and Document view's versions. They stay when the board restarts or you deploy again. The first deploy of a new app creates the volume; Fly may charge a little for it.
+- *Already running a board on Fly without a volume?* Use the new `fly.toml` (put your `app`, `PUBLIC_URL` and region back in), create the volume, then deploy:
+  ```
+  fly volumes create weekboard_data --region iad --size 1
+  fly deploy
+  ```
+  Use your own `primary_region` in place of `iad`. Settings made before this were not kept, so make them once more.
+- *Check it:* `fly volumes list` shows the volume attached to your machine. Change a setting, run `fly deploy` again, and the setting should still be there. If settings don't save, `fly ssh console -C "ls -ld /data"` should show `node` as the owner; if it shows `root`, run `fly ssh console -C "chown -R node:node /data"`.
+- *Privacy:* the volume holds the secret addresses of calendars you add in Settings, and the text of lines you track in Document view. Deleting the volume deletes all of it.
+
 **Memory:** `fly.toml` asks for 512 MB because your outline is held in memory while search is in use. Raise it with `fly scale memory 1024` if search fails on a very large outline.
 **Your own domain:** `fly certs add board.example.com`, point DNS where it says, then change `PUBLIC_URL` in `fly.toml` and run `fly deploy`.
-**Updating:** replace `server.js` and `index.html`, then `fly deploy`.
+**Updating:** replace the same files (and the `addons` folder), then `fly deploy`.
 **Changing a secret:** run `fly secrets set ...` again. The app restarts.
 **Never commit** secrets or put them in `fly.toml`.
 
@@ -589,7 +606,7 @@ All settings are environment variables, set the same way as the key above.
 | `TIMEBLOCKS_STATE` | No | `weekboard-timeblocks.json` next to `server.js` | Where the server keeps the Day template, the quick blocks list, the "show my template" setting, left-out planned blocks and the automatic template schedule. |
 | `MOBILE_SYNC` | No | on | Set to `off` to remove the sharing switches for everyone: the phone page's "Share settings across my devices" and the desktop's "Share these settings between browsers" are hidden. |
 | `MOBILE_SETTINGS_FILE` | No | `mobile-settings.json` next to `server.js` | Where the shared phone-page settings are saved. |
-| `CALENDAR_ICS_URLS` | No | none | Calendar feeds to read, one `Name\|https://…` per line (or comma-separated addresses). Calendars added in Settings > Calendar are kept in `weekboard-calendar.json` instead. |
+| `CALENDAR_ICS_URLS` | No | none | Calendar feeds to read, one `Name\|https://…` per line (or comma-separated addresses). Calendars added in Settings > Calendar are kept in `weekboard-calendar.json` instead. On `vps` and `fly`, only addresses set here may be on a private network (Tailscale, a home server). |
 | `CALENDAR_REFRESH_MIN` | No | `10` | Minutes the server keeps a calendar feed before reading it again. |
 | `CALENDAR_STATE` | No | `weekboard-calendar.json` next to `server.js` | Where calendars added in Settings are saved (owner-only file). |
 | `NODE_USE_SYSTEM_CA` | No | off | Set to `1` on Windows to use the Windows certificate store (fixes certificate errors on networks that inspect HTTPS). Needs Node 22.15+ or 23.8+. |
@@ -743,6 +760,7 @@ Pick a saved filter from the list, or type one and press **Enter**. **?** shows 
 | `due:none`, `due:any` | No date at all (not on a calendar day and no WorkFlowy date inside), or any date. |
 | `est:none`, `est:any`, `est:<30m`, `est:>=1h` | By time estimate. |
 | `is:done`, `is:any`, `is:all` | Completed tasks, open and completed, or bullets as well as tasks. Open tasks only is the default. |
+| `-p:1`, `-due:week`, `-est:<30m`, `-is:done` | A minus leaves those tasks out. Tasks without a priority, date or estimate stay in. |
 | `under:"Project Alpha"`, `-under:Archive` | Tasks with (or without) that text in any line above them. |
 
 Combine them freely, for example `p:1-2 due:week #work` or `due:week est:none`.
@@ -897,7 +915,7 @@ You can set up both services; each reminder is then sent through both.
 | Your own server | Yes | Yes (needs `https://`) | Yes, always |
 | Fly.io | Yes | Yes | Yes, always |
 
-Set `REMINDER_TZ` on your own server and on Fly, because they run in UTC. On Fly the sent-list is lost when the machine restarts or redeploys, so a reminder from the last 15 minutes could be sent again (rare).
+Set `REMINDER_TZ` on your own server and on Fly, because they run in UTC.
 
 **If the test fails**
 
