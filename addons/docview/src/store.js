@@ -441,6 +441,13 @@
   };
   store.touch = (ids) => changed(ids.filter(Boolean));          // "these changed": views redraw them
   store.parentOf = parentIdOf;
+  // Everything pushed since `mark` becomes one undo (the editor popup's Lines tab saves many changes at once).
+  store.squash = (mark, what) => {
+    const parts = undoStack.splice(mark);
+    if (parts.length < 2) { undoStack.push(...parts); return; }
+    const cant = parts.find((u) => !u.undo);
+    undoStack.push({ what, undo: () => { for (const u of parts.reverse()) if (u.undo) u.undo(); }, cant: cant ? cant.cant : undefined });
+  };
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;
 
