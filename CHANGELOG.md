@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.8 (2026-12-22)
+
+- **Calendar dots for the whole month.** The month calendar used to dot only days the board had already loaded (the week on screen, Past due and Upcoming), so earlier weeks and other months looked empty until you scrolled to them. It now asks the server once per month grid (`GET /calendar/counts?from=&to=`, from the outline copy: no WorkFlowy calls, at most a minute old) and dots every day: a **dot** for open tasks (**red** on a past day), a faint **ring** when everything that day is done. Hover a day for "Tue, Dec 8 · 3 open, 2 done". ‹ › to another month fills its dots too. Days the board has loaded use the live counts, so ticking a task changes its dot at once; tasks inside a day's bullets count when Nested is on.
+
 ## 1.6.7 (2026-12-22)
 
 - **Settings > Add-ons** (desktop): the board's version and the version of each add-on in `addons/`, with **Loaded**, **Off** (not used in this mode) or **Problem** and the reason, which was only in the server's log before. It is read from the server each time you open it, and says so when the open page and the server are different versions.
