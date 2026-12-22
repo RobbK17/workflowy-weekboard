@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.9">
+<meta name="version" content="1.6.9.1">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -2024,8 +2024,15 @@ const dayPopEl = document.createElement("div");
 dayPopEl.id = "dayPop"; dayPopEl.hidden = true;
 document.body.appendChild(dayPopEl);
 function closeDayPop() { dayPopKey = null; dayPopAnchor = null; dayPopEl.hidden = true; dayPopEl.textContent = ""; }
-function openDayPop(anchor, k) {
+async function openDayPop(anchor, k) {
   if (dayPopKey === k) { closeDayPop(); return; }          // clicking the same day again closes it
+  if (!(k in cache)) {                                       // a day the board hasn't read (a calendar dot from the outline copy): read it first
+    try {
+      await loadDay(k);
+      if (prefs.nested !== "off") await Promise.all((dayBullets[k] || []).filter((b) => !nest[b.id]).map((b) => reloadBullet(b.id).catch(() => {})));
+    } catch (e) { showToast("Couldn't read that day: " + e.message); return; }
+  }
+  if (anchor && !anchor.isConnected) anchor = document.querySelector(`#cal .day[data-key="${k}"]`) || null;   // the calendar was redrawn while the day was read
   dayPopKey = k; dayPopAnchor = anchor;
   renderDayPop(true);
 }

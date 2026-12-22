@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.9**
+**Version 1.6.9.1**### What's new in 1.6.9.1
+
+- Clicking any dotted day in the month calendar opens its tasks again, also days the board hadn't loaded yet.
+
+
 
 ### What's new in 1.6.9
 

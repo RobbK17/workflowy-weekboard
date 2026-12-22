@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.9.1 (2026-12-22)
+
+- **Calendar: clicking a dot opens the day again.** Since 1.6.8 the calendar dots days the board hasn't read (from the outline copy), but clicking one of those did nothing, because the day pop-up only opened for days already read. It now reads the day first, then opens it.
+
 ## 1.6.9 (2026-12-22)
 
 - **Day headers in narrow columns:** the day name ("Wed 23") no longer breaks over two lines when the count is long ("3 open · 2h 30m"). The name stays together and the count moves under it, on the right.
