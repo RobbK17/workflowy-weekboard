@@ -55,7 +55,7 @@
     wrap.append(top, list, addBtn, ta, hint, askEl, bar);
     host.append(wrap);
 
-    const HINT_LIST = "Enter new line · Tab / Shift+Tab in or out a level · Alt+↑/↓ move (its lines go with it) · Shift+Enter the line's note · Ctrl+. fold · Backspace on an empty line removes it";
+    const HINT_LIST = "Enter new line · Tab / Shift+Tab in or out a level · Alt+↑/↓ move (its lines go with it) · Shift+Enter or + Note adds a note (Shift+Enter again goes back) · Ctrl+. fold · Backspace on an empty line removes it";
     const HINT_TEXT = "Two spaces per level · a line starting with > under an item is its note · ⟨N lines kept⟩ stands for lines not shown; they aren't touched";
 
     const mk = (c) => ({ key: "k" + (++seq), id: c ? c.id : null, md: c ? nameLine(c.name) : "", note: c ? noteMd(c.note) : "", kids: [], more: 0, open: true,
@@ -183,10 +183,12 @@
       const x2 = el("button", "ollnx", "✕"); x2.type = "button"; x2.tabIndex = -1; x2.title = it.locked ? "" : (n ? "Remove this line and the " + n + " inside it (on Save)" : "Remove this line (on Save)");
       if (it.locked) x2.disabled = true; else x2.onclick = () => removeItem(it, true);
       if (!it.id && !it.md && root.kids.length === 1 && !depth) x2.hidden = true;
-      const line = el("div", "ollnline"); line.append(tw, bu, inp, tag, cnt, x2);
+      const nb = el("button", "ollnnb", it.note || it.noteOpen ? "" : "+ Note"); nb.type = "button"; nb.tabIndex = -1; nb.title = "Add a note to this line (Shift+Enter)";
+      if (it.note || it.noteOpen || it.locked) nb.hidden = true; else nb.onclick = () => openNote(it);
+      const line = el("div", "ollnline"); line.append(tw, bu, inp, tag, cnt, nb, x2);
       row.append(line);
       if (it.note || it.noteOpen) {
-        const nt = el("textarea", "ollnnote"); nt.rows = 1; nt.value = it.note; nt.placeholder = "Note…"; nt.setAttribute("aria-label", "Note");
+        const nt = el("textarea", "ollnnote"); nt.rows = 1; nt.value = it.note; nt.placeholder = "Note… (Shift+Enter goes back to the line)"; nt.setAttribute("aria-label", "Note");
         if (it.locked) nt.readOnly = true;
         const fit = () => { nt.style.height = "auto"; nt.style.height = Math.min(nt.scrollHeight + 2, 220) + "px"; };
         nt.addEventListener("input", () => { it.note = nt.value; setTag(tag, it); fit(); changed(); });
@@ -271,7 +273,7 @@
       if (ctrl && e.shiftKey && (k === "ArrowUp" || k === "ArrowDown" || k === "ArrowRight")) return;   // the popup's tab keys
       if (k === "Escape") return;                                                                       // the popup asks
       e.stopPropagation();
-      if (k === "Enter" && e.shiftKey && !ctrl) { e.preventDefault(); if (it.locked) return; it.noteOpen = true; focusKey = it.key; draw(); const nt = list.querySelector(`.ollnrow[data-key="${it.key}"] .ollnnote`); if (nt) { nt.focus(); nt.setSelectionRange(nt.value.length, nt.value.length); } return; }
+      if (k === "Enter" && e.shiftKey && !ctrl) { e.preventDefault(); openNote(it); return; }
       if (k === "Enter" && !ctrl && !e.altKey) {
         e.preventDefault();
         const a = inp.selectionStart, rest = it.locked ? "" : inp.value.slice(inp.selectionEnd);
@@ -295,6 +297,13 @@
         if (!prev && visible().length === 1) return;
         removeItem(it, false); if (prev) focusItem(prev.it); else draw();
       }
+    }
+    function openNote(it) {
+      if (it.locked) return;
+      it.noteOpen = true; focusKey = it.key; draw();
+      const nt = list.querySelector(`.ollnrow[data-key="${it.key}"] .ollnnote`);
+      if (nt) { nt.focus(); nt.setSelectionRange(nt.value.length, nt.value.length); }
+      repaint();
     }
     function removeItem(it, viaButton) {
       const sib = siblings(it), i = sib.indexOf(it); if (i < 0) return;
