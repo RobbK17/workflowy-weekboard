@@ -839,7 +839,9 @@
       return h;
     };
     const nameHead = secHead("Name", "name"), noteHead = secHead("Note", "note");
-    edHost.append(nameHead, nameHost, noteHead, noteHost, linesHost);
+    root.dataset.id = c.id;
+    const filesHost = window.wbFiles && !noNote ? window.wbFiles.panel(c.id, c.files) : "";      // the standalone app's files on this line
+    edHost.append(nameHead, nameHost, noteHead, noteHost, filesHost, linesHost);
     const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);

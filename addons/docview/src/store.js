@@ -437,6 +437,12 @@
     const name = n.name || "", note = n.note || "";
     return { name, note, changed: { name: name !== (mine.name || ""), note: note !== (mine.note || "") } };
   };
+  // The files on a line changed (the standalone app): show them. No write here; its add-on has saved them.
+  store.setFiles = (id, files) => {
+    const n = nodes.get(id), own = entries.get(id); if (!n && !own) return;
+    for (const x of nodes.values()) if (x.id === id || x.mirrorOf === id) { x.files = files; changed([parentIdOf(x.id), x.id].filter(Boolean)); }
+    if (own) own.files = files;
+  };
   // Take WorkFlowy's text for a line (after the change check): no write, no undo; views redraw.
   store.adopt = (id, live) => {
     const n = nodes.get(id); if (!n) return;

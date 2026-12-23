@@ -438,6 +438,12 @@
     const name = n.name || "", note = n.note || "";
     return { name, note, changed: { name: name !== (mine.name || ""), note: note !== (mine.note || "") } };
   };
+  // The files on a line changed (the standalone app): show them. No write here; its add-on has saved them.
+  store.setFiles = (id, files) => {
+    const n = nodes.get(id), own = entries.get(id); if (!n && !own) return;
+    for (const x of nodes.values()) if (x.id === id || x.mirrorOf === id) { x.files = files; changed([parentIdOf(x.id), x.id].filter(Boolean)); }
+    if (own) own.files = files;
+  };
   // Take WorkFlowy's text for a line (after the change check): no write, no undo; views redraw.
   store.adopt = (id, live) => {
     const n = nodes.get(id); if (!n) return;
@@ -2624,7 +2630,9 @@
       return h;
     };
     const nameHead = secHead("Name", "name"), noteHead = secHead("Note", "note");
-    edHost.append(nameHead, nameHost, noteHead, noteHost, linesHost);
+    root.dataset.id = c.id;
+    const filesHost = window.wbFiles && !noNote ? window.wbFiles.panel(c.id, c.files) : "";      // the standalone app's files on this line
+    edHost.append(nameHead, nameHost, noteHead, noteHost, filesHost, linesHost);
     const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);

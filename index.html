@@ -2874,6 +2874,7 @@ function openTbTpl(startWd) {
 let blkBusy = false;
 // Right-click a timed task: make it tick itself after its time (adds the hidden !blk tag), or stop that
 function blkMenuItem(add, n, parent) {
+  if (window.wbFiles && !n.pending) add("Attach a file…", () => window.wbFiles.pick(n.id));      // the standalone app only
   if (!wf.tb || n.completedAt || n.pending || !timeBlockOf(n)) return;
   const on = BLK_RE.test(plain(n.name));
   add(on ? "Don't tick it by itself" : "Tick it by itself after its time", () => act(async () => {
