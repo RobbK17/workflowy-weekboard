@@ -1,5 +1,9 @@
 # Changelog
 
+## Document view 1.7.9 (2026-12-22)
+
+- **Editor popup: name, note, and children together.** Shift+Enter opens one box with the line's name, its note, and its direct children. Each child can have its own note. A child with lines inside shows a count; opening it moves the popup to that child. The preview shows the children indented under the name and note.
+
 ## 1.6.10 (2026-12-22)
 
 - **Day headers on one line again.** 1.6.9 moved a long count under the day name; now the whole header stays on one line. When the columns are too narrow for "Wed 23 · 3 open · 2h 30m", every header switches together to the count in a small grey badge followed by the time ("(3) 2h 30m"), and if that is still too wide, a shorter time ("(3) 2h30"). The day name, badge and time share one centre line; a past day with open tasks gets a red-tinted badge next to its ⚠. Hover the count for the full words ("3 open tasks · 2h 30m estimated"). In wider columns nothing changes, and the headers fit again when the window is resized.

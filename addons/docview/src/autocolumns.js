@@ -713,12 +713,18 @@
     if (!pop || pop.prev.closest(".olpopnoprev")) return;            // the preview is off
     const p = pop;
     p.prevName.replaceChildren(render.name(popNameRaw(p)));
-    if (p.mode === "lines" && p.lines) { p.lines.preview(p.prevNote); return; }
-    if (p.noNote) return;
-    const text = p.noteEd.get(), box = p.prevNote;
+    const box = p.prevNote;
     box.replaceChildren();
-    if (!text.trim()) { box.append(el("p", "olmsg", "No note yet.")); return; }
-    render.noteMd(text, box);
+    if (!p.noNote) {
+      const text = p.noteEd.get();
+      if (text.trim()) render.noteMd(text, box);
+      else box.append(el("p", "olmsg", "No note yet."));
+    }
+    if (p.lines) {
+      const kids = el("div", "olpopprevkids");
+      p.lines.preview(kids);
+      box.append(kids);
+    }
   }
   function popSave(last) {                                          // last: closing, so don't wait for the change check (the save itself checks too)
     const p = pop; if (!p || !p.ready || (p.checking && !last)) return;   // not ready: the editors are still loading and hold nothing
@@ -735,34 +741,30 @@
       }
       p.nameMd0 = body;
     }
-    if (p.noNote) return;
-    // the note: saved only when changed; its Markdown marks become WorkFlowy's own formatting (as in the name)
-    const text = p.noteEd.get();
-    if (text !== p.noteMd0) {
-      const next = text.trim() ? namemd.fromMd(text, { note: true }) : "";
-      if (next !== (n.note || "")) { const base = p.note.baseUsed ? undefined : p.note.base; p.note.baseUsed = true; store.setNote(p.id, next, { quiet: true, base }); wrote = true; }
-      p.noteMd0 = text;
+    if (!p.noNote) {
+      // the note: saved only when changed; its Markdown marks become WorkFlowy's own formatting (as in the name)
+      const text = p.noteEd.get();
+      if (text !== p.noteMd0) {
+        const next = text.trim() ? namemd.fromMd(text, { note: true }) : "";
+        if (next !== (n.note || "")) { const base = p.note.baseUsed ? undefined : p.note.base; p.note.baseUsed = true; store.setNote(p.id, next, { quiet: true, base }); wrote = true; }
+        p.noteMd0 = text;
+      }
     }
   }
   // What the editors hold before you type (a one-line editor joins lines): only a difference from this is an edit.
   const nameLine = (raw) => namemd.toMd(raw).replace(/[ \t]*[\r\n]+[ \t]*/g, " ");   // the Name box has one line
   function popStart(p) { p.nameMd0 = p.nameEd.get(); if (!p.noNote) p.noteMd0 = p.noteEd.get(); }
-  const popLater = () => { if (!pop) return; clearTimeout(pop.timer); pop.timer = setTimeout(() => popSave(), 800); };
+  const popLater = () => { if (!pop) return; clearTimeout(pop.timer); pop.timer = setTimeout(() => { popSave(); if (pop && pop.lines) pop.lines.save(); }, 800); };
   async function closePopAsk(refocus = true) {
     const p = pop; if (!p) return;
-    if (p.lines && p.lines.dirty()) {
-      if (p.mode !== "lines") p.setMode("lines");
-      const v = await p.lines.askClose();
-      if (pop !== p) return;
-      if (!v) { p.lines.focus(); return; }
-      if (v === "save" && !(await p.lines.save())) return;
-    }
-    closePop(refocus);
+    await closePop(refocus);
   }
-  function closePop(refocus = true) {
+  async function closePop(refocus = true) {
     const p = pop; if (!p) return;
     clearTimeout(p.timer); clearTimeout(p.prevTimer);
     popSave(true);
+    if (p.lines) await p.lines.save();
+    if (pop !== p) return;
     pop = null;
     for (const e of [p.nameEd, p.noteEd, p.lines]) { try { if (e) e.destroy(); } catch (err) { /* already gone */ } }
     p.root.remove();
@@ -770,19 +772,38 @@
     draw();
     if (refocus && !panel.hidden) focusList();
   }
+  async function openPopOn(id) {
+    const p = pop; if (!p) return;
+    await closePop(false);
+    // The document itself is not a row in the columns: going there would snap the selection to the first child.
+    if (id !== doc && id !== root) await goTo(id);
+    else { try { await store.load(id); } catch (e) { showMsg("That line isn't in your outline any more."); return; } }
+    await startNotePopup(id);
+  }
   function startNoteEdit() { return prefs.notePopup === false ? startNoteInline() : startNotePopup(); }   // Settings > Document view
   const NOED = { get: () => "", set() {}, focus() {}, destroy() {} };
-  async function startNotePopup() {
+  async function popNode(id) {
+    if (!id) return current();
+    let n = store.node(id);
+    if (n && n.name != null) return n;
+    try {
+      const e = await store.load(id);
+      n = store.node(id);
+      if (n && n.name != null) return n;
+      return { id: e.id, name: e.name || "", note: e.note || "", layoutMode: e.layoutMode || "bullets", completedAt: e.completedAt || null, childCount: e.truncated || (e.children || []).length, label: e.label };
+    } catch (x) { showMsg("That line isn't in your outline any more."); return null; }
+  }
+  async function startNotePopup(wantId) {
     if (pop) return;
     if (editing) finish();
     if (noteEditing) finishNote();
-    const c = current(); if (!c) return;
+    const c = await popNode(wantId); if (!c) return;
     if (edit.locked(c.name) || edit.locked(c.note)) { showMsg("This line has encrypted text; edit it in the board's item editor."); return; }
     const noNote = !!(c.label && !render.plain(c.name).trim());          // a table row: its name only
     const root = el("div", "olpop"), box = el("div", "olpopbox"); root.append(box);
     const bar = el("div", "olpopbar");
     const body = el("div", "olpopbody"), edHost = el("div", "olpoped"), prev = el("div", "olpopprev");
-    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines"); edHost.append(nameHost, noteHost, linesHost); linesHost.hidden = true;
+    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines"); edHost.append(nameHost, noteHost, linesHost);
     const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);
@@ -828,38 +849,38 @@
       b.onclick = () => { lsSet("poplayout", v); setLayout(v); };
       lay.append(b);
     }
-    bar.append(el("span", "olpopgripdots", "⠿"), el("span", null, "Edit line and note"), el("span", "olpopbarhint", "drag to move · double-click to center"), el("span", "olpoplaylbl", "Preview"), lay);
+    bar.append(el("span", "olpopgripdots", "⠿"), el("span", null, "Edit line"), el("span", "olpopbarhint", "drag to move · double-click to center"), el("span", "olpoplaylbl", "Preview"), lay);
     setLayout(["beside", "below", "off"].includes(lsGet("poplayout", "beside")) ? lsGet("poplayout", "beside") : "beside");
     bar.title = "Drag to move; drag an edge or the bottom-right corner to resize; double-click to put it back in the middle";
     for (const k of ["e", "s", "w", "se", "sw"]) { const h = el("div", "olpoprs olpoprs-" + k); h.setAttribute("aria-hidden", "true"); box.append(h); popDrag(box, h, k); }
     popDrag(box, bar, "move");
     bar.addEventListener("dblclick", () => { try { localStorage.removeItem("ol.popbox"); } catch (e) { /* not remembered */ } popPlace(box, popDefault()); if (pop) pop.edView().requestMeasure(); });
-    root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Edit the line and its note");
-    /* Name | Note: the editor works on one of them at a time (the preview shows both). The name is written as Markdown
+    root.setAttribute("role", "dialog"); root.setAttribute("aria-modal", "true"); root.setAttribute("aria-label", "Edit the line, its note, and its children");
+    /* Together: name, note and direct children in one box. The name is written as Markdown
        (**bold**, *italics*, ~~struck~~, `code`, [link](address)) and saved as WorkFlowy's own formatting. */
-    const head = el("div", "olpophead"), tabs = el("span", "olpoptabs"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Edit");
-    const tab = (m, label, tip) => { const b = el("button", null, label); b.type = "button"; b.dataset.m = m; b.title = tip; b.setAttribute("role", "tab"); b.onclick = () => setMode(m); tabs.append(b); return b; };
-    tab("name", "Name", "Edit the name (Ctrl+Shift+↑)");
-    const noteTab = tab("note", "Note", "Edit the note (Ctrl+Shift+↓)");
-    if (noNote) noteTab.hidden = true;
-    /* Lines: the lines inside this one (all levels), edited as a list or as indented text; saved with its own Save. */
+    const head = el("div", "olpophead");
     const noLines = noNote || (c.layoutMode === "table") || !ol.lines;
-    const linesTab = tab("lines", "Lines", "Edit the lines inside (Ctrl+Shift+→)");
-    if (noLines) linesTab.hidden = true;
-    const linesLabel = () => {
-      if (noLines) return;
-      const n = p.lines ? p.lines.count() : (typeof c.childCount === "number" ? c.childCount : null);
-      const d = p.lines && p.lines.dirty();
-      linesTab.textContent = n ? "Lines (" + n + ")" + (d ? " •" : "") : (d ? "Lines •" : "Lines +");
-      linesTab.title = (n ? "Edit the " + n + " lines inside" : "Add lines inside this one") + " (Ctrl+Shift+→)" + (d ? " · not saved yet" : "");
-    };
+    if (noNote) noteHost.hidden = true;
+    if (noLines) linesHost.hidden = true;
+    const crumb = el("div", "olpopcrumb");
+    const parentId = store.parentOf(c.id);
+    if (parentId && parentId !== TOP_ID) {
+      const up = el("button", "olpopup", render.plain((store.node(parentId) || {}).name || "Parent")); up.type = "button";
+      up.title = "Open the parent line";
+      up.onclick = () => openPopOn(parentId);
+      crumb.append(up, el("span", null, " › " + (render.plain(c.name || "").trim() || "this line")));
+    } else crumb.hidden = true;
     const modeHint = el("span", "olpopmodehint");
     /* The formatting bar: for the name or the note, whichever is being edited. Bold, italics, underline, strikethrough,
        code and links go in as Markdown marks (and <u>); colors as WorkFlowy's own tag. A color on words that already
        have one replaces it; None takes it off (the tag goes when no color is left). Ctrl+Shift+H puts the last color
        on again, as in WorkFlowy. */
     const fmtBar = el("span", "olfmt"); fmtBar.setAttribute("role", "toolbar"); fmtBar.setAttribute("aria-label", "Formatting");
-    const curEd = () => (p.mode === "lines" ? { ta: (p.lines && p.lines.input()) || null } : p.mode === "name" ? p.nameEd : p.noteEd);
+    let lastEd = noNote ? "name" : "note";
+    nameHost.addEventListener("focusin", () => { lastEd = "name"; });
+    noteHost.addEventListener("focusin", () => { lastEd = "note"; });
+    linesHost.addEventListener("focusin", () => { lastEd = "lines"; });
+    const curEd = () => (lastEd === "lines" && p.lines && p.lines.input() ? { ta: p.lines.input() } : lastEd === "name" ? p.nameEd : p.noteEd);
     const edSel = (ed) => { if (ed.sel) return { ...ed.sel(), text: ed.get() }; const ta = ed.ta; return ta ? { from: ta.selectionStart, to: ta.selectionEnd, text: ta.value } : { from: 0, to: 0, text: "" }; };
     const edPut = (ed, from, to, ins, a, b) => {
       if (ed.replace) { ed.replace(from, to, ins, a, b); return; }
@@ -946,45 +967,27 @@
     const hc = fbtn("🖍▾", "Highlight (Ctrl+Shift+H puts the last color on again)", () => palette("bc", hc), "olfmt-hc");
     root.addEventListener("mousedown", (e) => { if (palOpen && !e.target.closest(".olfmtpal, .olfmt-tc, .olfmt-hc")) closePal(); });
     const done = el("button", "olpopdone", "Done"); done.type = "button";
-    head.append(tabs, fmtBar, modeHint, done);
+    head.append(fmtBar, modeHint, done);
     const popTell = (msg) => { foot.textContent = msg; foot.classList.add("olpoptell"); clearTimeout(p.tellTimer); p.tellTimer = setTimeout(() => { foot.textContent = FOOT; foot.classList.remove("olpoptell"); }, 4000); };
-    const FOOT = "Esc, Shift+Enter or Done to close · Ctrl+Shift+↑ / ↓ / → name / note / lines · Ctrl+B / I / U, Ctrl+K link, Ctrl+Shift+H last color · saves as you type · Ctrl+F finds · Ctrl+Z undoes";
+    const FOOT = "Esc, Shift+Enter or Done to close · Ctrl+Shift+↑ / ↓ / → name / note / children · Ctrl+B / I / U, Ctrl+K link, Ctrl+Shift+H last color · saves as you type · Ctrl+F finds · Ctrl+Z undoes";
     const foot = el("div", "olhint", FOOT);
-    box.append(bar, head, body, foot);
+    box.append(bar, crumb, head, body, foot);
     panel.append(root);
     popPlace(box, popGeometry());
-    pop = { id: c.id, root, box, prev, prevName, prevNote, noNote, mode: "note", timer: null, nameEd: NOED, noteEd: NOED, nameMd0: nameLine(c.name || ""), noteMd0: namemd.toMd(c.note || "", { note: true }), lastColor: null,
+    pop = { id: c.id, root, box, prev, prevName, prevNote, noNote, timer: null, nameEd: NOED, noteEd: NOED, nameMd0: nameLine(c.name || ""), noteMd0: namemd.toMd(c.note || "", { note: true }), lastColor: null,
       name: { base: c.name || "" }, note: { base: c.note || "" },
-      edView() { const e = this.mode === "name" ? this.nameEd : this.noteEd; return e && e.view ? e.view : { requestMeasure() {} }; } };
+      edView() { const e = lastEd === "name" ? this.nameEd : this.noteEd; return e && e.view ? e.view : { requestMeasure() {} }; } };
     const p = pop;
-    function setMode(m) {
+    function focusPart(m) {
       if (m === "note" && noNote) m = "name";
       if (m === "lines" && noLines) m = noNote ? "name" : "note";
-      p.mode = m;
+      lastEd = m;
       try { if (window.wbDesktop && window.wbDesktop.repaint) requestAnimationFrame(() => window.wbDesktop.repaint()); } catch (e) { /* not the desktop app */ }
-      nameHost.hidden = m !== "name"; noteHost.hidden = m !== "note"; linesHost.hidden = m !== "lines";
-      for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.m === m));
-      modeHint.textContent = m === "name" ? "one line" : "";
-      if (m === "lines") {
-        if (!p.lines) {
-          p.lines = ol.lines.create(linesHost, p.id, {
-            level: lsGet("poplines", "all"), setLevel: (v) => lsSet("poplines", v),
-            onChange: () => { linesLabel(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); },
-            onKey: (e) => linesKey(e),
-            confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
-            message: (t) => popTell(t),
-          });
-          p.lines.load().then(() => { if (pop !== p) return; linesLabel(); popPreview(); if (p.mode === "lines") p.lines.focus(); }, (err) => popTell("Couldn't read the lines: " + err.message));
-        } else p.lines.focus();
-        popPreview();
-        return;
-      }
-      popPreview();
+      if (m === "lines") { if (p.lines) p.lines.focus(); return; }
       const e = m === "name" ? p.nameEd : p.noteEd;
       if (e.view) e.view.requestMeasure();
       e.focus();
     }
-    // Formatting keys in the Lines tab's boxes (the same marks as in the name)
     function linesKey(e) {
       const ctrl = e.ctrlKey || e.metaKey; if (!ctrl || e.altKey) return false;
       const k = e.key.toLowerCase();
@@ -993,10 +996,10 @@
       if (!run) return false;
       e.preventDefault(); e.stopPropagation(); run(); return true;
     }
-    p.setMode = setMode;
+    p.setMode = focusPart;
     const closeKeys = (e) => {
       if ((e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePopAsk(); return true; }
-      if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowRight")) { e.preventDefault(); e.stopPropagation(); setMode(e.key === "ArrowUp" ? "name" : e.key === "ArrowDown" ? "note" : "lines"); return true; }
+      if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowRight")) { e.preventDefault(); e.stopPropagation(); focusPart(e.key === "ArrowUp" ? "name" : e.key === "ArrowDown" ? "note" : "lines"); return true; }
       return false;
     };
     root.addEventListener("keydown", (e) => { if (!closeKeys(e)) e.stopPropagation(); });   // typing stays away from Document view's and the board's keys
@@ -1004,9 +1007,9 @@
     done.onclick = () => closePopAsk();
     const nameMd = p.nameMd0, noteText = p.noteMd0;
     const changed = () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); };
-    const toNote = () => { setMode("note"); return true; };
-    const swap = [{ key: "Ctrl-Shift-ArrowUp", run: () => { setMode("name"); return true; } }, { key: "Ctrl-Shift-ArrowDown", run: () => { setMode("note"); return true; } },
-      { key: "Ctrl-Shift-ArrowRight", run: () => { setMode("lines"); return true; } },
+    const toNote = () => { focusPart("note"); return true; };
+    const swap = [{ key: "Ctrl-Shift-ArrowUp", run: () => { focusPart("name"); return true; } }, { key: "Ctrl-Shift-ArrowDown", run: () => { focusPart("note"); return true; } },
+      { key: "Ctrl-Shift-ArrowRight", run: () => { focusPart("lines"); return true; } },
       { key: "Mod-b", run: () => { fmt.wrap("**", "**"); return true; } }, { key: "Mod-i", run: () => { fmt.wrap("*", "*"); return true; } },
       { key: "Mod-u", run: () => { fmt.wrap("<u>", "</u>"); return true; } }, { key: "Mod-e", run: () => { fmt.wrap("`", "`"); return true; } },
       { key: "Mod-Shift-x", run: () => { fmt.wrap("~~", "~~"); return true; } }, { key: "Mod-k", run: () => { fmt.link(); return true; } },
@@ -1031,8 +1034,17 @@
     }
     popStart(p);
     p.ready = true;
-    linesLabel();
-    setMode(noNote ? "name" : "note");
+    if (!noLines) {
+      p.lines = ol.lines.create(linesHost, p.id, {
+        onChange: () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); },
+        onKey: (e) => linesKey(e),
+        onOpen: (id) => openPopOn(id),
+        confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
+        message: (t) => popTell(t),
+      });
+      p.lines.load().then(() => { if (pop !== p) return; popPreview(); }, (err) => popTell("Couldn't read the children: " + err.message));
+    }
+    focusPart(noNote ? "name" : "note");
     popPreview();
     // the change check: WorkFlowy (or another computer) may have a newer name or note than this copy
     p.checking = true;
