@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.10";
+const VERSION = "1.6.11";
 
 const http = require("http");
 const https = require("https");
@@ -410,6 +410,25 @@ async function serveCalCounts(url, res) {
       if (c.open || c.done || c.nested) days[k] = c;
     }
     sendJson(res, 200, { days, indexTime: idx.at });
+  } catch (e) {
+    sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
+  }
+}
+// How many lines sit directly under each task, for the cards' "3 sub-items" button. From the outline copy, so a whole board
+// costs one request here and none to WorkFlowy. POST { ids } -> { counts: { id: n }, missing: [ids the copy doesn't have] }.
+const SUBCOUNT_MAX = 1000;
+async function serveSubCounts(req, res) {
+  let body; try { body = await readJson(req, 128 * 1024); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
+  const ids = body.ids;
+  if (!Array.isArray(ids) || ids.length > SUBCOUNT_MAX || !ids.every((x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(x))) return sendJson(res, 400, { error: `ids: a list of at most ${SUBCOUNT_MAX} line ids` });
+  try {
+    await ensureIndex(false);
+    const counts = {}, missing = [];
+    for (const id of ids) {
+      const n = idx.byId.get(id);
+      if (n) counts[id] = (idx.kids.get(kidsSource(n)) || []).length; else missing.push(id);
+    }
+    sendJson(res, 200, { counts, missing, indexTime: idx.at });
   } catch (e) {
     sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });
   }
@@ -993,7 +1012,7 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/mirrors", "/calendar/counts", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const DATA_PATHS = new Set(["/search", "/mirrors", "/calendar/counts", "/subcounts", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
@@ -2371,6 +2390,7 @@ async function handleRequest(req, res) {
   if ((req.method === "GET" || req.method === "POST") && url.pathname === "/digest-auto") return serveDigestAuto(req, res);
   if (req.method === "GET" && url.pathname === "/mirrors") return serveMirrors(url, res);
   if (req.method === "GET" && url.pathname === "/calendar/counts") return serveCalCounts(url, res);
+  if (req.method === "POST" && url.pathname === "/subcounts") return serveSubCounts(req, res);
   if (req.method === "GET" && url.pathname === "/item") return serveItem(url, res);
   if (req.method === "GET" && url.pathname === "/resolve") return serveResolve(url, res);
   if (req.method === "GET" && url.pathname === "/targets") return serveTargets(res);
