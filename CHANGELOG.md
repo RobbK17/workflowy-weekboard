@@ -5,6 +5,10 @@
 - **Files are recognized by name.** A line whose whole text is a file name (`Budget.xlsx`) gets a 📎 on the board, in Panes, in search, on the phone page and in Document view; click it to open the line in WorkFlowy, where the file is. WorkFlowy's API doesn't say which lines hold a file, so a typed file name gets one too, and a renamed attachment doesn't.
 - **A warning before a file is deleted.** Deleting such a line, or a line with one anywhere inside it, says that Undo brings back the text but not the file (`POST /filelines` looks through the server's outline copy; it never asks WorkFlowy).
 
+## Document view 1.7.17 (2026-12-23)
+
+- Room for files on a line in the Details panel and Writer, for a storage that keeps files itself (the standalone app). Nothing changes on the WorkFlowy board.
+
 ## Document view 1.7.16 (2026-12-23)
 
 - The 📎 in front of a file's line, and the same warning when deleting (Shift+Delete and the editor popup's children). Writer doesn't join a file's line to the one above, which would delete it.
