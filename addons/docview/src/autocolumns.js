@@ -803,7 +803,15 @@
     const root = el("div", "olpop"), box = el("div", "olpopbox"); root.append(box);
     const bar = el("div", "olpopbar");
     const body = el("div", "olpopbody"), edHost = el("div", "olpoped"), prev = el("div", "olpopprev");
-    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines"); edHost.append(nameHost, noteHost, linesHost);
+    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines");
+    // a small heading over each part, like the Children one; clicking it puts the cursor there
+    const secHead = (text, m) => {
+      const h = el("div", "olpopsec"); h.append(el("span", "olpopsect", text)); h.title = "Edit the " + text.toLowerCase();
+      h.addEventListener("mousedown", (e) => { if (e.target.closest(".olfmt")) return; e.preventDefault(); focusPart(m); });
+      return h;
+    };
+    const nameHead = secHead("Name", "name"), noteHead = secHead("Note", "note");
+    edHost.append(nameHead, nameHost, noteHead, noteHost, linesHost);
     const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);
@@ -844,7 +852,7 @@
       split.addEventListener("pointermove", move); split.addEventListener("pointerup", up); split.addEventListener("pointercancel", up);
     });
     split.addEventListener("dblclick", () => { lsSet("popsplit", 0.5); setLayout(layout); });
-    for (const [v, label, tip] of [["beside", "◧ Beside", "Preview beside the editor (left and right)"], ["below", "⬒ Below", "Preview below the editor (top and bottom)"], ["off", "▭ Off", "No preview: the editor uses all the space"]]) {
+    for (const [v, label, tip] of [["beside", "◧", "Preview beside the editor (left and right)"], ["below", "⬒", "Preview below the editor (top and bottom)"], ["off", "▭", "No preview: the editor uses all the space"]]) {
       const b = el("button", null, label); b.type = "button"; b.dataset.v = v; b.title = tip;
       b.onclick = () => { lsSet("poplayout", v); setLayout(v); };
       lay.append(b);
@@ -860,7 +868,7 @@
        (**bold**, *italics*, ~~struck~~, `code`, [link](address)) and saved as WorkFlowy's own formatting. */
     const head = el("div", "olpophead");
     const noLines = noNote || (c.layoutMode === "table") || !ol.lines;
-    if (noNote) noteHost.hidden = true;
+    if (noNote) noteHost.hidden = noteHead.hidden = true;
     if (noLines) linesHost.hidden = true;
     const crumb = el("div", "olpopcrumb");
     const parentId = store.parentOf(c.id);
@@ -868,7 +876,7 @@
       const up = el("button", "olpopup", render.plain((store.node(parentId) || {}).name || "Parent")); up.type = "button";
       up.title = "Open the parent line";
       up.onclick = () => openPopOn(parentId);
-      crumb.append(up, el("span", null, " › " + (render.plain(c.name || "").trim() || "this line")));
+      crumb.append(up, el("span", "olpopcrumbsep", " › "), el("b", null, render.plain(c.name || "").trim() || "this line"));
     } else crumb.hidden = true;
     const modeHint = el("span", "olpopmodehint");
     /* The formatting bar: for the name or the note, whichever is being edited. Bold, italics, underline, strikethrough,
@@ -877,9 +885,15 @@
        on again, as in WorkFlowy. */
     const fmtBar = el("span", "olfmt"); fmtBar.setAttribute("role", "toolbar"); fmtBar.setAttribute("aria-label", "Formatting");
     let lastEd = noNote ? "name" : "note";
-    nameHost.addEventListener("focusin", () => { lastEd = "name"; });
-    noteHost.addEventListener("focusin", () => { lastEd = "note"; });
-    linesHost.addEventListener("focusin", () => { lastEd = "lines"; });
+    /* The formatting buttons sit next to the heading of the part you're typing in (Name, Note or Children), so they're
+       where your eyes are and the top of the popup stays one bar. */
+    const placeFmt = (m) => {
+      const h = m === "name" ? nameHead : m === "note" ? noteHead : linesHost.querySelector(".ollnhead");
+      if (h && fmtBar.parentNode !== h) { closePal(); h.append(fmtBar); }
+    };
+    nameHost.addEventListener("focusin", () => { lastEd = "name"; placeFmt("name"); });
+    noteHost.addEventListener("focusin", () => { lastEd = "note"; placeFmt("note"); });
+    linesHost.addEventListener("focusin", (e) => { lastEd = "lines"; if (!e.target.closest(".olfmt")) placeFmt("lines"); });
     const curEd = () => (lastEd === "lines" && p.lines && p.lines.input() ? { ta: p.lines.input() } : lastEd === "name" ? p.nameEd : p.noteEd);
     const edSel = (ed) => { if (ed.sel) return { ...ed.sel(), text: ed.get() }; const ta = ed.ta; return ta ? { from: ta.selectionStart, to: ta.selectionEnd, text: ta.value } : { from: 0, to: 0, text: "" }; };
     const edPut = (ed, from, to, ins, a, b) => {
@@ -967,11 +981,16 @@
     const hc = fbtn("🖍▾", "Highlight (Ctrl+Shift+H puts the last color on again)", () => palette("bc", hc), "olfmt-hc");
     root.addEventListener("mousedown", (e) => { if (palOpen && !e.target.closest(".olfmtpal, .olfmt-tc, .olfmt-hc")) closePal(); });
     const done = el("button", "olpopdone", "Done"); done.type = "button";
-    head.append(fmtBar, modeHint, done);
+    void head; void modeHint;
     const popTell = (msg) => { foot.textContent = msg; foot.classList.add("olpoptell"); clearTimeout(p.tellTimer); p.tellTimer = setTimeout(() => { foot.textContent = FOOT; foot.classList.remove("olpoptell"); }, 4000); };
     const FOOT = "Esc, Shift+Enter or Done to close · Ctrl+Shift+↑ / ↓ / → name / note / children · Ctrl+B / I / U, Ctrl+K link, Ctrl+Shift+H last color · saves as you type · Ctrl+F finds · Ctrl+Z undoes";
     const foot = el("div", "olhint", FOOT);
-    box.append(bar, crumb, head, body, foot);
+    // one bar on top: drag handle, where this line is (or "Edit line"), the preview switch and Done
+    if (crumb.hidden) crumb.replaceChildren(el("span", "olpoptitle", "Edit line"));
+    crumb.hidden = false;
+    bar.replaceChildren(el("span", "olpopgripdots", "⠿"), crumb, el("span", "olpopbarhint"), lay, done);
+    bar.title = "Drag to move · double-click to put it back in the middle · drag an edge or the bottom-right corner to resize";
+    box.append(bar, body, foot);
     panel.append(root);
     popPlace(box, popGeometry());
     pop = { id: c.id, root, box, prev, prevName, prevNote, noNote, timer: null, nameEd: NOED, noteEd: NOED, nameMd0: nameLine(c.name || ""), noteMd0: namemd.toMd(c.note || "", { note: true }), lastColor: null,
@@ -1039,11 +1058,13 @@
         onChange: () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); },
         onKey: (e) => linesKey(e),
         onOpen: (id) => openPopOn(id),
+        onBack: () => focusPart(noNote ? "name" : "note"),
         confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
         message: (t) => popTell(t),
       });
       p.lines.load().then(() => { if (pop !== p) return; popPreview(); }, (err) => popTell("Couldn't read the children: " + err.message));
     }
+    placeFmt(noNote ? "name" : "note");
     focusPart(noNote ? "name" : "note");
     popPreview();
     // the change check: WorkFlowy (or another computer) may have a newer name or note than this copy
