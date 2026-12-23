@@ -391,8 +391,11 @@
 #olPanel .olpopprevkids { margin-top: 10px; }
 #olPanel .ollines [hidden] { display: none !important; }
 #olPanel .ollines { display: flex; flex-direction: column; gap: 6px; min-height: 0; box-sizing: border-box; padding: 8px 10px; }
-#olPanel .ollnhead { font-size: 12px; font-weight: 600; color: var(--muted); }
-#olPanel .ollnlist { display: flex; flex-direction: column; }
+#olPanel .ollnhead, #olPanel .olpopsec { font-size: 11.5px; font-weight: 600; color: var(--muted); letter-spacing: .01em; }
+#olPanel .olpopsec { flex: none; padding: 6px 10px 0; cursor: text; user-select: none; }
+#olPanel .olpopsec + .olpopednote, #olPanel .olpopsec + .olpopedname { margin-top: -2px; }
+#olPanel .olpopsec:not(:first-child) { border-top: 1px solid var(--border); margin-top: 2px; padding-top: 7px; }
+#olPanel .ollnlist { display: flex; flex-direction: column; margin-left: 20px; }   /* children sit one level in, under the line they belong to */
 #olPanel .ollnrow { border-radius: 7px; }
 #olPanel .ollnrow:focus-within { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #olPanel .ollnline { display: flex; align-items: center; gap: 4px; min-height: 30px; }
@@ -407,8 +410,8 @@
 #olPanel .ollnx:hover { background: rgba(127,127,127,.16); }
 #olPanel .ollnnote { display: block; box-sizing: border-box; width: calc(100% - 28px); margin: 4px 0 6px 22px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--card); color: var(--text); font-size: 12.5px; line-height: 1.45; font-family: inherit; resize: vertical; }
 #olPanel .ollnnote:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-#olPanel .ollnadd { flex: none; align-self: flex-start; padding: 3px 6px; border: 0; background: none; color: var(--accent); font-size: 13px; font-family: inherit; cursor: pointer; }
-#olPanel .ollnempty { margin: 4px 0 0; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 9px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+#olPanel .ollnadd { flex: none; align-self: flex-start; margin-left: 20px; padding: 3px 6px; border: 0; background: none; color: var(--accent); font-size: 13px; font-family: inherit; cursor: pointer; }
+#olPanel .ollnempty { margin: 4px 0 0 20px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 9px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 #olPanel .ollnempty b { color: var(--text); }
 #olPanel .ollnmsg { color: var(--muted); font-size: 13px; padding: 6px; }
 #olPanel ul.ollnprev { margin: 4px 0 0; padding-left: 20px; }

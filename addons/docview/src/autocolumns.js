@@ -803,7 +803,11 @@
     const root = el("div", "olpop"), box = el("div", "olpopbox"); root.append(box);
     const bar = el("div", "olpopbar");
     const body = el("div", "olpopbody"), edHost = el("div", "olpoped"), prev = el("div", "olpopprev");
-    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines"); edHost.append(nameHost, noteHost, linesHost);
+    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines");
+    // a small heading over each part, like the Children one; clicking it puts the cursor there
+    const secHead = (text, m) => { const h = el("div", "olpopsec", text); h.title = "Edit the " + text.toLowerCase(); h.addEventListener("mousedown", (e) => { e.preventDefault(); focusPart(m); }); return h; };
+    const nameHead = secHead("Name", "name"), noteHead = secHead("Note", "note");
+    edHost.append(nameHead, nameHost, noteHead, noteHost, linesHost);
     const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);
@@ -860,7 +864,7 @@
        (**bold**, *italics*, ~~struck~~, `code`, [link](address)) and saved as WorkFlowy's own formatting. */
     const head = el("div", "olpophead");
     const noLines = noNote || (c.layoutMode === "table") || !ol.lines;
-    if (noNote) noteHost.hidden = true;
+    if (noNote) noteHost.hidden = noteHead.hidden = true;
     if (noLines) linesHost.hidden = true;
     const crumb = el("div", "olpopcrumb");
     const parentId = store.parentOf(c.id);
@@ -1039,6 +1043,7 @@
         onChange: () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); },
         onKey: (e) => linesKey(e),
         onOpen: (id) => openPopOn(id),
+        onBack: () => focusPart(noNote ? "name" : "note"),
         confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
         message: (t) => popTell(t),
       });

@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.9) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.10) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -269,7 +269,10 @@ Good to know:
 - **The note** keeps WorkFlowy's own formatting too, as in WorkFlowy: it is shown as Markdown marks (`**bold**`, `*italics*`, `~~struck~~`, `` `code` ``, `[text](address)`, colors and underline as their tags) and saved back as WorkFlowy's formatting, so it shows in WorkFlowy as well. Markdown you type in a note (or that is already there, like `**bold**`) becomes WorkFlowy's formatting when the note is saved; headings, lists, quotes and ``` code blocks, which WorkFlowy notes don't have, stay as Markdown text for the Markdown add-on. A Windows path like `C:\Users` stays as typed. A note you don't change is never saved again.
 - **The note** is edited in an editor made for Markdown (CodeMirror, the editor MarkEdit is built on): headings, **bold**, *italics*, links and code are styled as you type, lists and quotes continue when you press Enter, Tab indents, **Ctrl+F** finds and replaces, and **Ctrl+Z** undoes inside the box.
 - **The preview** is drawn by the Markdown add-on's renderer (as in the board's Notes window); without the Markdown add-on it shows the text with clickable links. **Preview: ◧ Beside | ⬒ Below | ▭ Off** in the top bar puts it beside the editor (left and right), below it (top and bottom), or turns it off so the editor uses all the space. Beside is the default. Drag the **divider** between the editor and the preview to share the space differently; the share holds when you switch between Beside and Below. Double-click it for half and half. This browser remembers the choice and the shares.
-- **Children** lists the lines right under this one. Each child has its own name and can have its own note (**Add note**, or **Shift+Enter** on the child). **Enter** starts the next child, **Alt+↑/↓** moves a child, **↑/↓** go from child to child, and **✕** removes a child. A child with lines inside shows **n inside**; click that to open the child in the same popup. The parent name at the top goes back. **Add child** adds one at the end. Pasting several lines makes each one its own child. Children save as you pause, like the name and note. Removing a child that has lines inside asks first.
+- **Name**, **Note** and **Children** each have a small heading (click it to type there). The children sit one level in, under the line they belong to.
+- **Children** lists the lines right under this one. Each child has its own name and can have its own note (**Add note**, or **Shift+Enter** on the child). A child with lines inside shows **n inside**; click that to open the child in the same popup. The parent name at the top goes back. **Add child** adds one at the end. Pasting several lines makes each one its own child. Children save as you pause, like the name and note, and each save is one **Ctrl+Z** in Document view.
+  - **Keys in a child, as in Document view:** **Enter** adds a new child below (it never splits the text, and an empty new child doesn't add another); **Shift+Enter** opens the child's note (Shift+Enter or Esc in the note goes back); **Ctrl+Enter** completes it; **Ctrl+Shift+↑/↓** (or **Alt+↑/↓**) move it; **Tab** puts it under the child above, **Shift+Tab** moves it out, right after this line (either way it leaves the list); **Shift+Delete** or **Ctrl+Shift+Backspace** deletes it; **↑/↓** go from child to child; **Ctrl+Shift+←** goes back to the note; **Esc** closes the popup.
+  - **Deleting asks first** when the child has lines inside, or when it isn't known yet whether it has (✕ does the same). **Backspace** on an empty child only removes one that isn't saved yet; a saved child is deleted only with Shift+Delete or ✕.
 - **Saving** is as you pause and when you close it (**Esc**, **Shift+Enter**, **Done**, or a click outside the box). It uses the same change check as editing in place: if WorkFlowy or another computer changed the name or note since the popup opened, you're asked which to keep. Afterwards **Ctrl+Z** in Document view undoes the changes, one save at a time.
 - **Moving and resizing.** Drag the top bar (**⠿ Edit line**) to move the box, and drag its left, right or bottom edge or a bottom corner to resize it. It stays inside Document view. The place and size are remembered in this browser (as a share of the window, so they fit a different window too); **double-click the top bar** to put it back in the middle.
 - **Encrypted lines** don't open (edit them in the board's item editor). **Table rows** open with their name only.
@@ -538,6 +541,15 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.10:
+
+- **Editor popup: Name and Note headings**, like Children, and the children sit one level in.
+- **Keys in the children follow Document view's:** Enter adds a new child without splitting the text (and never a second empty one), Shift+Enter is the child's note, Ctrl+Enter completes, Ctrl+Shift+↑/↓ move, Tab / Shift+Tab indent and outdent, Shift+Delete deletes, Ctrl+Shift+← goes back to the note. Backspace no longer deletes a saved child.
+- **Fewer writes:** deleting a child no longer moves every child after it (removing the first of 50 children was 50 writes to WorkFlowy; now it's one).
+- **One Ctrl+Z per save** of the children, instead of one per change.
+- **Deleting asks** also when it isn't known yet whether a child has lines inside, and the question says when undo can't bring a big branch back.
+- **Desktop app:** the children list asks for a fresh paint after it draws (some graphics drivers left it blank).
 
 1.7.9:
 

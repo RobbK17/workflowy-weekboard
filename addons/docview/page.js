@@ -1362,6 +1362,13 @@
      wbOutline.lines.create(host, rootId, opts) -> editor
        opts: { onChange(), onKey(e, input) -> true when handled, onOpen(id), confirm(...), message(text) }
        editor.load(), editor.dirty(), editor.save(), editor.focus(), editor.input(), editor.preview(box), editor.count()
+
+   Keys in a child's name follow Document view's: Enter adds a new child below (it never splits the text, and an empty
+   new child doesn't add another), Shift+Enter opens the child's note (Shift+Enter or Esc in the note goes back),
+   Ctrl+Enter completes it, Ctrl+Shift+↑/↓ (or Alt+↑/↓) move it, Tab / Shift+Tab indent it under the child above / out
+   beside this line (it leaves the list), Shift+Delete or Ctrl+Shift+Backspace delete it, ↑/↓ go from child to child,
+   Ctrl+Shift+← goes back to the note, Esc closes the popup. Backspace on an empty child only removes one that isn't
+   saved yet. Each save is one Ctrl+Z in Document view.
 */
 (function () {
   "use strict";
@@ -1390,6 +1397,7 @@
       md0: c ? nameLine(c.name) : "", note0: c ? noteMd(c.note) : "", raw: c ? c.name || "" : "", noteRaw: c ? c.note || "" : "",
       done: !!(c && c.completedAt), locked: !!(c && (edit.locked(c.name) || edit.locked(c.note))),
       noteOpen: !!(c && c.note), todo: !!(c && c.layoutMode === "todo"), inside: c && typeof c.childCount === "number" ? c.childCount : 0,
+      unknown: !!(c && typeof c.childCount !== "number"),           // not known yet: removing it asks, as it may have lines inside
     });
 
     async function load() {
@@ -1412,7 +1420,15 @@
     function fail(err) {
       list.replaceChildren(el("div", "ollnmsg", "The children couldn't be shown here: " + (err && err.message || err) + ". Close the popup and try again."));
     }
+    /* Some Windows graphics drivers didn't paint the popup after its contents changed (it showed once another window
+       was clicked): ask the desktop app for a fresh paint after drawing. */
+    let paintAsked = false;
+    function repaint() {
+      if (paintAsked) return; paintAsked = true;
+      requestAnimationFrame(() => { paintAsked = false; try { if (window.wbDesktop && window.wbDesktop.repaint) window.wbDesktop.repaint(); } catch (e) { /* not the desktop app */ } });
+    }
     function draw() {
+      repaint();
       list.replaceChildren();
       empty.hidden = true;
       if (!loadedOnce) { list.append(el("div", "ollnmsg", "Reading the children…")); addBtn.hidden = true; return; }
@@ -1427,6 +1443,7 @@
         if (r && document.activeElement !== r && wrap.isConnected && !host.hidden) r.focus();
       }
     }
+    const shown = (it) => (render.plain(namemd.fromMd(it.md || "")).trim() || "this child").slice(0, 60);
     function rowEl(it) {
       const row = el("div", "ollnrow" + (it.done ? " done" : "")); row.dataset.key = it.key;
       const bu = el("span", "ollnbu", it.todo ? (it.done ? "☑" : "☐") : "•");
@@ -1448,7 +1465,7 @@
         nb.onclick = () => openNote(it);
         line.append(nb);
       }
-      const x = el("button", "ollnx", "✕"); x.type = "button"; x.title = it.inside ? "Remove this child and the lines inside it" : "Remove this child";
+      const x = el("button", "ollnx", "✕"); x.type = "button"; x.title = (it.inside ? "Delete this child and the lines inside it" : "Delete this child") + " (Shift+Delete)";
       if (it.locked) x.disabled = true; else x.onclick = () => removeItem(it);
       line.append(x);
       row.append(line);
@@ -1478,35 +1495,78 @@
     }
     function keys(e, it, inp) {
       if (opts.onKey && opts.onKey(e, inp)) return;
-      if (e.key === "Escape") return;
+      const k = e.key, ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey;
+      if (k === "Escape") return;                                                  // the popup closes
+      if (ctrl && shift && !alt && k === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); if (opts.onBack) opts.onBack(); return; }
       e.stopPropagation();
-      if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openNote(it); return; }
-      if (e.key === "Enter" && !e.ctrlKey && !e.altKey) {
+      if (k === "Enter" && shift && !ctrl && !alt) { e.preventDefault(); openNote(it); return; }
+      if (k === "Enter" && ctrl && !shift && !alt) { e.preventDefault(); toggleDone(it); return; }
+      if (k === "Enter" && !ctrl && !shift && !alt) {
         e.preventDefault();
-        const a = inp.selectionStart, rest = it.locked ? "" : inp.value.slice(inp.selectionEnd);
-        if (!it.locked) it.md = inp.value.slice(0, a);
-        const nu = mk(null); nu.md = rest; nu.noteOpen = false;
+        if (!it.id && !it.md.trim()) return;                                       // an empty new child doesn't add another
+        const nu = mk(null); nu.noteOpen = false;
         kids.splice(kids.indexOf(it) + 1, 0, nu);
-        focusItem(nu, 0); changed(); return;
+        focusItem(nu, 0); return;                                                  // nothing to save until it has text
       }
-      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      if (k === "Tab" && !ctrl && !alt) { e.preventDefault(); if (shift) outdent(it); else indent(it); return; }
+      if ((alt && !ctrl && !shift || ctrl && shift && !alt) && (k === "ArrowUp" || k === "ArrowDown")) {
         e.preventDefault();
-        const i = kids.indexOf(it), j = i + (e.key === "ArrowUp" ? -1 : 1);
+        const i = kids.indexOf(it), j = i + (k === "ArrowUp" ? -1 : 1);
         if (j < 0 || j >= kids.length) return;
         kids.splice(i, 1); kids.splice(j, 0, it); focusItem(it, inp.selectionStart); changed(); return;
       }
-      if (!e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      if (!alt && !ctrl && !shift && (k === "ArrowUp" || k === "ArrowDown")) {
         e.preventDefault();
-        const i = kids.indexOf(it), to = kids[i + (e.key === "ArrowUp" ? -1 : 1)];
+        const i = kids.indexOf(it), to = kids[i + (k === "ArrowUp" ? -1 : 1)];
         if (to) focusItem(to, inp.selectionStart);
         return;
       }
-      if (e.key === "Backspace" && !inp.value && inp.selectionStart === 0 && !it.locked) {
-        if (it.inside) { opts.message && opts.message("This child has lines inside. Use ✕ to remove it with them."); return; }
+      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
+      if (k === "Backspace" && !ctrl && !alt && !inp.value && inp.selectionStart === 0 && !it.locked) {
+        if (it.id) { opts.message && opts.message("To delete this child, press Shift+Delete or click ✕."); return; }
         e.preventDefault();
         const i = kids.indexOf(it), prev = kids[i - 1];
-        kids.splice(i, 1); if (prev) focusItem(prev); else draw(); changed();
+        kids.splice(i, 1); if (prev) focusItem(prev); else draw();
       }
+    }
+    // Ctrl+Enter: complete or un-complete, at once (as in Document view)
+    async function toggleDone(it) {
+      if (it.locked) return;
+      if (!it.id) { if (!it.md.trim()) return; await save(); }
+      if (!it.id) return;
+      it.done = !it.done;
+      store.setDone(store.realId(it.id), it.done);
+      focusItem(it);
+    }
+    // Tab: under the child above (as its last line); Shift+Tab: out, right after this line. Either way it leaves the list.
+    async function indent(it) {
+      const i = kids.indexOf(it), prev = kids[i - 1];
+      if (!prev) { opts.message && opts.message("There's no child above to put it under."); return; }
+      if (it.locked || prev.locked) return;
+      if (!it.id && !it.md.trim()) return;
+      await save();
+      if (!it.id || !prev.id) return;
+      const id = store.realId(it.id), pid = store.realId(prev.id);
+      const at = typeof prev.inside === "number" ? prev.inside : 0;
+      store.move(id, pid, at, { from: rootId });
+      orig.delete(id); kids.splice(kids.indexOf(it), 1); prev.inside = (prev.inside || 0) + 1; prev.unknown = false;
+      focusItem(prev); opts.message && opts.message("Moved under “" + shown(prev) + "”.");
+      if (opts.onChange) opts.onChange();
+    }
+    async function outdent(it) {
+      const up = store.parentOf(rootId);
+      if (!up) { opts.message && opts.message("This line's parent isn't loaded, so the child can't move out from here."); return; }
+      if (it.locked) return;
+      if (!it.id && !it.md.trim()) return;
+      await save();
+      if (!it.id) return;
+      const id = store.realId(it.id), pe = store.peek(up);
+      const at = pe ? pe.children.findIndex((c) => c.id === store.realId(rootId)) + 1 : 0;
+      store.move(id, up, Math.max(0, at), { from: rootId });
+      orig.delete(id); const i = kids.indexOf(it); kids.splice(i, 1);
+      const next = kids[i] || kids[i - 1]; if (next) focusItem(next); else draw();
+      opts.message && opts.message("Moved out, right after this line.");
+      if (opts.onChange) opts.onChange();
     }
     function openNote(it) {
       if (it.locked) return;
@@ -1515,17 +1575,20 @@
       if (nt) { nt.focus(); nt.setSelectionRange(nt.value.length, nt.value.length); }
     }
     async function removeItem(it) {
-      if (it.inside) {
-        const name = (render.plain(namemd.fromMd(it.md)).trim() || "this child").slice(0, 60);
-        const ok = await (opts.confirm ? opts.confirm("Delete “" + name + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?",
-          "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines.", { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
-        if (!ok) return;
+      if (it.locked) return;
+      if (it.id && (it.inside || it.unknown)) {
+        const max = store.REBUILD_MAX || 300;
+        const q = it.inside ? "Delete “" + shown(it) + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?" : "Delete “" + shown(it) + "” and any lines inside it?";
+        const d = it.inside > max ? "WorkFlowy can't bring it back, and with more than " + max + " lines inside it can't be undone here either."
+          : "WorkFlowy can't bring it back. Ctrl+Z in Document view builds it again as new lines (links to it and mirrors of it don't come back).";
+        const ok = await (opts.confirm ? opts.confirm(q, d, { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
+        if (!ok) { focusItem(it); return; }
       }
       const i = kids.indexOf(it); if (i < 0) return;
       kids.splice(i, 1);
       const next = kids[i] || kids[i - 1];
       if (next) focusItem(next); else draw();
-      changed();
+      if (it.id) changed();
     }
     async function openChild(it) {
       if (!it.id) { await save(); }
@@ -1556,7 +1619,16 @@
     }
     async function saveNow() {
       if (!loadedOnce) return true;
+      const mark = store.undoMark();
       try {
+        // deletes first, so the children after a deleted one don't need moving
+        const still = new Set(kids.filter((it) => it.id).map((it) => store.realId(it.id)));
+        for (const [id] of [...orig]) {
+          if (still.has(id) || still.has(store.realId(id))) continue;
+          const r = await store.remove(id);
+          if (r && r.failed) { opts.message && opts.message("Couldn't delete one child: " + r.failed.message); continue; }
+          orig.delete(id);
+        }
         const keep = new Set();
         const live = kids.filter((it) => it.id || it.md.trim() || it.note.trim());
         for (let i = 0; i < live.length; i++) {
@@ -1564,7 +1636,7 @@
           if (!it.id) {
             const t = edit.todo(it.md), body = t ? t.text : it.md;
             it.id = store.create(rootId, i, namemd.fromMd(body), t ? "todo" : undefined);
-            if (t && t.done) store.setDone(it.id, true);
+            if ((t && t.done) || it.done) store.setDone(it.id, true);
             if (it.note.trim()) store.setNote(it.id, namemd.fromMd(it.note, { note: true }), { quiet: true });
             it.md = nameLine(namemd.fromMd(body)); it.md0 = it.md; it.note0 = it.note; it.raw = namemd.fromMd(body); it.noteRaw = it.note.trim() ? namemd.fromMd(it.note, { note: true }) : "";
             keep.add(store.realId(it.id));
@@ -1587,16 +1659,12 @@
           const at = entry ? entry.children.findIndex((c) => c.id === id) : -1;
           if (at !== i) store.move(id, rootId, i);
         }
-        for (const [id] of orig) {
-          if (keep.has(id) || keep.has(store.realId(id))) continue;
-          const r = await store.remove(id);
-          if (r && r.failed) opts.message && opts.message("Couldn't delete one child: " + r.failed.message);
-        }
         kids = kids.filter((it) => it.id || it.md.trim() || it.note.trim());
         kids.forEach((it) => { if (it.id) it.id = store.realId(it.id); });
         baseline();
         store.touch([rootId]);
       } catch (err) { opts.message && opts.message("Couldn't save the children: " + (err && err.message || err)); return false; }
+      finally { if (store.squash) store.squash(mark, "the changes to the children"); }
       return true;
     }
 
@@ -2433,7 +2501,11 @@
     const root = el("div", "olpop"), box = el("div", "olpopbox"); root.append(box);
     const bar = el("div", "olpopbar");
     const body = el("div", "olpopbody"), edHost = el("div", "olpoped"), prev = el("div", "olpopprev");
-    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines"); edHost.append(nameHost, noteHost, linesHost);
+    const nameHost = el("div", "olpopedname"), noteHost = el("div", "olpopednote"), linesHost = el("div", "olpopedlines");
+    // a small heading over each part, like the Children one; clicking it puts the cursor there
+    const secHead = (text, m) => { const h = el("div", "olpopsec", text); h.title = "Edit the " + text.toLowerCase(); h.addEventListener("mousedown", (e) => { e.preventDefault(); focusPart(m); }); return h; };
+    const nameHead = secHead("Name", "name"), noteHead = secHead("Note", "note");
+    edHost.append(nameHead, nameHost, noteHead, noteHost, linesHost);
     const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);
@@ -2490,7 +2562,7 @@
        (**bold**, *italics*, ~~struck~~, `code`, [link](address)) and saved as WorkFlowy's own formatting. */
     const head = el("div", "olpophead");
     const noLines = noNote || (c.layoutMode === "table") || !ol.lines;
-    if (noNote) noteHost.hidden = true;
+    if (noNote) noteHost.hidden = noteHead.hidden = true;
     if (noLines) linesHost.hidden = true;
     const crumb = el("div", "olpopcrumb");
     const parentId = store.parentOf(c.id);
@@ -2669,6 +2741,7 @@
         onChange: () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); },
         onKey: (e) => linesKey(e),
         onOpen: (id) => openPopOn(id),
+        onBack: () => focusPart(noNote ? "name" : "note"),
         confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
         message: (t) => popTell(t),
       });

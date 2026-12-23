@@ -1,5 +1,9 @@
 # Changelog
 
+## Document view 1.7.10 (2026-12-22)
+
+- **Editor popup:** Name and Note headings like Children, and the children indented one level. Keys in the children follow Document view's (Enter adds a child without splitting text, Shift+Enter note, Ctrl+Enter complete, Ctrl+Shift+↑/↓ move, Tab / Shift+Tab, Shift+Delete). Deleting a child no longer moves the children after it (one write instead of one per child), each save is one Ctrl+Z, deleting asks when the inside count isn't known, and the desktop app repaints the list after drawing.
+
 ## Document view 1.7.9 (2026-12-22)
 
 - **Editor popup: name, note, and children together.** Shift+Enter opens one box with the line's name, its note, and its direct children. Each child can have its own note. A child with lines inside shows a count; opening it moves the popup to that child. The preview shows the children indented under the name and note.
