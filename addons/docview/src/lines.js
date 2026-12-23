@@ -107,7 +107,8 @@
     function typeOf(it, at) {
       if (it.locked || it.type === "table") return;
       const on = focusKey === it.key;
-      ol.types.menu(at, { name: namemd.fromMd(it.md || ""), layoutMode: it.type }, { pick: async (t) => {
+      const table = it.id && opts.onTable ? async () => { await save(); opts.onTable(store.realId(it.id)); } : null;
+      ol.types.menu(at, { name: namemd.fromMd(it.md || ""), layoutMode: it.type }, { table, pick: async (t) => {
         if (!it.id && !it.md.trim()) { it.type = t === "list" ? "bullets" : t; focusItem(it); return; }
         await save(); if (!it.id) return;
         const id = store.realId(it.id);

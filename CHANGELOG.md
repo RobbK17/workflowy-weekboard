@@ -1,5 +1,11 @@
 # Changelog
 
+## Document view 1.7.20 (2026-12-23)
+
+- **Insert a table:** **Table** in a line's type menu makes one with 2 columns and 3 rows and opens it, ready to type. An empty line becomes the table; otherwise it goes below the line.
+- **Rows and columns** can be added, moved and deleted in the editor popup's grid: + below and beside it, ⋮ on a row or column, and Tab in the last cell adds a row. Deleting one with text asks first; Ctrl+Z brings it back.
+- Fixed: undoing the deletion of a whole table could freeze the page, and earlier undo steps did nothing for a line that undo had brought back.
+
 ## Document view 1.7.19 (2026-12-23)
 
 - **Tables in the editor popup:** Shift+Enter on a table shows it as a grid you can type in, under the note. Tab or Enter goes to the next cell; it saves as you pause, and only the cells you changed, with the same check for changes made elsewhere.

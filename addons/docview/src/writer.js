@@ -158,7 +158,7 @@
       const cap = el("div", "wtcap", render.plain(c.name) || "Table");
       wrap.append(cap);
       const e = store.peek(c.id);
-      if (!e || !e.table) { wrap.append(el("div", "wmsg", "Loading the table…")); store.load(c.id).then(() => dv.draw(), () => {}); return wrap; }
+      if (!e || !e.table) { const m = el("div", "wmsg", "Loading the table…"); wrap.append(m); store.load(c.id).then((t) => { if (t.table) dv.draw(); else m.textContent = "This table can't be shown yet. Press ↻ in a moment."; }, () => {}); return wrap; }
       const t = el("table", "olgrid");
       e.table.rows.forEach((r, k) => {
         const tr = el("tr");

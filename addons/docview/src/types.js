@@ -1,6 +1,9 @@
 /* Outliner add-on: a line's type (Bullet, Task, Numbered, headings, Checklist).
      wbOutline.types.menu(at, node, opts)   -> the menu of types. at: an element or { x, y }; node: { id, name, layoutMode };
-                                               opts.pick(type) is called with the choice; opts.extra: [[label, fn], …] below the types
+                                               opts.pick(type) is called with the choice; opts.extra: [[label, fn], …] below the types;
+                                               opts.table(): the menu has Table, which calls this (making it is the view's job)
+     wbOutline.types.list(at, label, items, esc) -> any small menu that looks and works the same; items: [glyph, label, fn, on, class] or null for a line;
+                                               esc(): called when the menu is closed without a choice (where the cursor goes back to)
      wbOutline.types.set(id, type)          -> changes a line (a promise); one Ctrl+Z puts everything back
      wbOutline.types.isList(name)           -> true for a checklist (a bullet with !list in its name, as in the Daily notes)
    Making a line a checklist adds !list to its name and makes the lines right under it tasks. */
@@ -35,24 +38,29 @@
     return true;
   }
 
-  let box = null, back = null;
+  let box = null, back = null, onEsc = null;
   function close(refocus) {
-    if (!box) return;
+    if (!box) return; onEsc = null;
     const had = box.contains(document.activeElement); box.remove(); box = null;
     if (refocus && had && back && back.isConnected) back.focus({ preventScroll: true });
     back = null;
   }
   function menu(at, node, opts) {
-    close(); back = document.activeElement;
     const cur = isList(node.name) ? "list" : node.layoutMode || "bullets";
-    box = el("div", "oltypes"); box.setAttribute("role", "menu"); box.setAttribute("aria-label", "Line type");
-    const item = (glyph, label, fn, on) => {
-      const b = el("button", on ? "on" : ""); b.type = "button"; b.setAttribute("role", on == null ? "menuitem" : "menuitemradio"); if (on != null) b.setAttribute("aria-checked", String(!!on));
+    const items = TYPES.map(([t, g, label]) => [g, label, () => { if (t !== cur) opts.pick(t); }, t === cur]);
+    if (opts.table) items.push(["▦", "Table", opts.table]);
+    if (opts.extra && opts.extra.length) items.push(null, ...opts.extra.map(([label, fn]) => ["", label, fn]));
+    list(at, "Line type", items);
+  }
+  function list(at, title, items, esc) {
+    close(); back = document.activeElement; onEsc = esc;
+    box = el("div", "oltypes"); box.setAttribute("role", "menu"); box.setAttribute("aria-label", title);
+    const item = ([glyph, label, fn, on, cls]) => {
+      const b = el("button", [on ? "on" : "", cls || ""].join(" ").trim()); b.type = "button"; b.setAttribute("role", on == null ? "menuitem" : "menuitemradio"); if (on != null) b.setAttribute("aria-checked", String(!!on));
       b.append(el("b", null, glyph), el("span", null, label)); b.onclick = () => { close(true); fn(); }; box.append(b); return b;
     };
     let first = null;
-    for (const [t, g, label] of TYPES) { const b = item(g, label, () => { if (t !== cur) opts.pick(t); }, t === cur); if (t === cur) first = b; }
-    if (opts.extra && opts.extra.length) { box.append(el("hr")); for (const [label, fn] of opts.extra) item("", label, fn); }
+    for (const it of items) { if (!it) { box.append(el("hr")); continue; } const b = item(it); if (it[3]) first = b; }
     document.body.append(box);
     const r = at.getBoundingClientRect ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y, bottom: at.y }, w = box.offsetWidth, h = box.offsetHeight;
     box.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
@@ -64,7 +72,7 @@
   // on the window, before the views' own keys (this file loads before them)
   window.addEventListener("keydown", (e) => {
     if (!box) return;
-    if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopImmediatePropagation(); close(true); return; }
+    if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopImmediatePropagation(); const f = onEsc; close(true); if (f) f(); return; }
     if (e.key === "Shift" || e.key === "Alt" || e.key === "Control" || e.key === "Meta") return;
     e.stopImmediatePropagation();
     const l = [...box.querySelectorAll("button")], i = l.indexOf(document.activeElement);
@@ -74,5 +82,5 @@
       e.preventDefault(); const k = e.key.toLowerCase(), hit = l.slice(i + 1).concat(l).find((b) => { const t = b.lastChild.textContent.toLowerCase(); return /\d/.test(k) ? t === "heading " + k : t.startsWith(k); }); if (hit) hit.focus();
     }
   }, true);
-  ol.types = { TYPES, menu, set, isList, close, get open() { return !!box; } };
+  ol.types = { TYPES, menu, list, set, isList, close, get open() { return !!box; } };
 })();
