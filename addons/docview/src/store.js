@@ -122,7 +122,8 @@
   }
 
   function load(id, opts) {
-    const have = entries.get(id);
+    let have = entries.get(id);
+    if (have && have.local && have.layoutMode === "table" && !have.table) have = null;   // a table made here: its grid comes from the server
     if (have && !opts.fresh) {
       if (Date.now() - have.at > store.maxAge && !inflight.has(id)) fetchInto(id, false).catch(() => {});   // stale: answer now, reload quietly
       return Promise.resolve(have);
@@ -135,6 +136,7 @@
       let entry;
       for (let first = true; ; first = false) {
         while (store.pending) await idle();                        // a read never overtakes a write still on its way
+        id = real(id);                                               // a new line has its real id by now
         const before = writes;
         try { entry = await fromServer(id, fresh && first); }
         catch (e) {
@@ -149,8 +151,8 @@
       emit({ type: "loaded", id, entry });
       return entry;
     })();
-    inflight.set(id, p);
-    p.catch((error) => emit({ type: "error", id, error })).finally(() => { if (inflight.get(id) === p) inflight.delete(id); });
+    const key = id; inflight.set(key, p);
+    p.catch((error) => emit({ type: "error", id, error })).finally(() => { if (inflight.get(key) === p) inflight.delete(key); });
     return p;
   }
 
@@ -169,7 +171,8 @@
   const ops = [];                     // waiting to be sent, in order
   let sending = false, idleWaiters = [], tmpSeq = 0, writes = 0;   // writes: how many were made (fetchInto compares it)
   const idMap = new Map();            // temporary id -> real id, once WorkFlowy answers
-  const real = (id) => idMap.get(id) || id;
+  // A deleted line that undo built again has a new id: the old one leads to it, so earlier undo steps still find the line.
+  const real = (id) => { for (let k = 0; k < 50 && idMap.has(id); k++) id = idMap.get(id); return id; };
   const undoStack = [];
   store.pending = 0;
   function idle() { return store.pending ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve(); }
@@ -306,7 +309,7 @@
     const n = nodes.get(id); if (!n || (n.layoutMode || "bullets") === layoutMode) return;
     const old = n.layoutMode || "bullets";
     n.layoutMode = layoutMode; n.modifiedAt = now();
-    const own = entries.get(id); if (own) own.layoutMode = layoutMode;
+    const own = entries.get(id); if (own) { own.layoutMode = layoutMode; own.local = true; }
     if (!opts.noUndo) undoStack.push({ what: "the change of type", undo: () => store.setLayout(id, old, { noUndo: true }) });
     send({ what: "changing the type", id, run: () => post("/nodes/" + encodeURIComponent(real(id)), { layoutMode }) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
@@ -326,7 +329,7 @@
     insertChild(parentId, index, child);
     nodes.set(tmp, child);
     const pe = entries.get(parentId);
-    entries.set(tmp, { id: tmp, name, note: "", layoutMode: child.layoutMode, completedAt: null, children: [], truncated: 0, at: Date.now(), source: "copy",
+    entries.set(tmp, { id: tmp, name, note: "", layoutMode: child.layoutMode, completedAt: null, children: [], truncated: 0, at: Date.now(), source: "copy", local: true,
       path: pe ? [...pe.path, ...(parentId === TOP ? [] : [{ id: parentId, name: pe.name }])] : [] });
     // undo: delete it again (by its real id once WorkFlowy has given it one)
     if (!opts.noUndo) undoStack.push({ what: "adding a line", undo: () => store.remove(real(tmp), { noUndo: true }) });
@@ -354,7 +357,7 @@
     id = real(id); parentId = real(parentId);
     const from = parentIdOf(id) || real(opts.from); if (!from) return;   // opts.from: undo knows where the line is even when that isn't loaded
     const n = nodes.get(id); if (!n) return;
-    const oldIndex = removeChild(from, id);
+    let oldIndex = removeChild(from, id); if (oldIndex < 0 && opts.fromIndex != null) oldIndex = opts.fromIndex;   // opts.fromIndex: where it was, when that list isn't loaded
     insertChild(parentId, index, n);
     // paths below the moved line changed: forget those entries (they are read again, after this write, when needed)
     for (const [eid, e] of [...entries]) if (eid !== id && e.path.some((p) => p.id === id)) entries.delete(eid);
@@ -372,7 +375,7 @@
   store.REBUILD_MAX = REBUILD_MAX;
   async function snapshot(id, budget) {
     const n = nodes.get(id);
-    const s = { name: n ? n.name : "", note: (n && n.note) || "", layoutMode: (n && n.layoutMode) || "bullets", done: !!(n && n.completedAt), files: (n && n.files) || null, children: [], count: 0 };
+    const s = { id, name: n ? n.name : "", note: (n && n.note) || "", layoutMode: (n && n.layoutMode) || "bullets", done: !!(n && n.completedAt), files: (n && n.files) || null, children: [], count: 0 };
     if (n && n.childCount !== 0) {                                   // null: read live, so not known yet; look
       if (budget.left <= 0) { budget.over = true; return s; }
       const e = await store.load(id);
@@ -402,6 +405,7 @@
   };
   function rebuild(s, parentId, index) {
     const id = store.create(parentId, index, s.name, s.layoutMode, { noUndo: true, files: s.files });
+    if (s.id && real(s.id) === s.id && s.id !== id) idMap.set(s.id, id);
     if (s.note) store.setNote(id, s.note, { noUndo: true, quiet: true });
     if (s.done) store.setDone(id, true, { noUndo: true });
     s.children.forEach((c, k) => rebuild(c, id, k));
@@ -416,7 +420,7 @@
     if (!opts.noUndo) { try { snap = await snapshot(id, budget); } catch (e) { return { failed: e }; } id = real(id); }
     const n = nodes.get(id); if (!n) return null;                    // gone while it was being read
     const from = parentIdOf(id) || real(opts.from) || null;
-    const index = from ? removeChild(from, id) : -1;
+    let index = from ? removeChild(from, id) : -1; if (index < 0 && opts.index != null) index = opts.index;
     for (const [eid, e] of [...entries]) if (eid === id || e.path.some((p) => p.id === id)) entries.delete(eid);
     nodes.delete(id);
     const label = (n.name ? "“" + n.name.replace(/<[^>]*>/g, "").slice(0, 40) + "”" : "the line");
@@ -469,6 +473,8 @@
   };
   // A line seen only inside another answer (a table's cell): enough of a record to rename it. A real one is never replaced.
   store.know = (id, name) => { if (!nodes.has(real(id))) nodes.set(real(id), { id: real(id), name }); };
+  store.saved = () => idle();                                    // resolves when nothing is waiting to be written
+  store.drop = (id) => { entries.delete(real(id)); };            // read this line again next time (a table that was just made has no grid here yet)
   store.touch = (ids) => changed(ids.filter(Boolean));          // "these changed": views redraw them
   store.parentOf = parentIdOf;
   // Everything pushed since `mark` becomes one undo (the editor popup's Lines tab saves many changes at once).

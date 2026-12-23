@@ -119,6 +119,18 @@ module.exports = async (check) => {
   eq("and counts the lost changes that have no text", ev.others, 1);
   eq("nothing after the failed save is sent", e.log.length, 1);
 
+  // undo after a deleted line was built again: older steps still find it under its new id
+  {
+    const env = storeOf(tree()), st = env.store; await st.load("None"); await st.load("a");
+    st.rename("a1", "A1 typed"); await settle(); await st.remove("a1"); await settle();
+    st.undo(); await settle(); const nid = st.realId("a1");
+    check("a line built again answers to its old id", nid !== "a1" && env.tree[nid].name === "A1 typed", nid);
+    st.undo(); await settle(); eq("an older undo reaches the line built again", env.tree[nid].name, "A1");
+    // a line made into a table here has no grid yet: it is read again, not answered from this page's copy
+    const before = st.peek("a"); st.setLayout("a", "table"); await settle(); const now = await st.load("a");
+    check("a line made into a table is read again", now !== before && !now.local);
+  }
+
   // a table's cell, known only from the table's own answer (the editor popup's grid)
   {
     const env = storeOf(tree()), st = env.store;

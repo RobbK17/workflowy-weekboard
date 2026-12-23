@@ -813,13 +813,13 @@
     draw();
     if (refocus && !panel.hidden) focusList();
   }
-  async function openPopOn(id) {
+  async function openPopOn(id, inGrid) {
     const p = pop; if (!p) return;
     await closePop(false);
     // The document itself is not a row in the columns: going there would snap the selection to the first child.
     if (id !== doc && id !== root) await goTo(id);
     else { try { await store.load(id); } catch (e) { showMsg("That line isn't in your outline any more."); return; } }
-    await startNotePopup(id);
+    await startNotePopup(id, inGrid);
   }
   function startNoteEdit() { return prefs.notePopup === false ? startNoteInline() : startNotePopup(); }   // Settings > Document view
   const NOED = { get: () => "", set() {}, focus() {}, destroy() {} };
@@ -834,7 +834,7 @@
       return { id: e.id, name: e.name || "", note: e.note || "", layoutMode: e.layoutMode || "bullets", completedAt: e.completedAt || null, childCount: e.truncated || (e.children || []).length, label: e.label };
     } catch (x) { showMsg("That line isn't in your outline any more."); return null; }
   }
-  async function startNotePopup(wantId) {
+  async function startNotePopup(wantId, inGrid) {                    // inGrid: a new table, so start in its first cell
     if (pop) return;
     if (editing) finish();
     if (noteEditing) finishNote();
@@ -1104,7 +1104,9 @@
     p.ready = true;
     if (!noLines) {
       p.lines = (isTable ? ol.grid : ol.lines).create(linesHost, p.id, {
-        rowId,
+        rowId, start: !!inGrid,
+        // the popup closes first: its list would put the lines back in the order it knows, without the table
+        onTable: async (id) => { await closePop(false); const t = await newTable(id); if (t) { await goTo(t); await startNotePopup(t, true); } },
         onSave: () => { wrote = true; },
         onRead: () => { if (pop === p) popPreview(); },
         onChange: () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); },
@@ -1118,7 +1120,7 @@
       p.lines.load().then(() => { if (pop !== p) return; popPreview(); }, (err) => popTell("Couldn't read the " + (isTable ? "table" : "children") + ": " + err.message));
     }
     placeFmt(noNote ? "name" : "note");
-    if (!rowId) focusPart(noNote ? "name" : "note");                   // a row: the grid puts the cursor in it once it's read
+    if (!rowId && !(inGrid && isTable)) focusPart(noNote ? "name" : "note");                   // a row: the grid puts the cursor in it once it's read
     // the desktop app repaints once as the popup opens (some graphics drivers left it blank); not on every click, which flickered
     try { if (window.wbDesktop && window.wbDesktop.repaint) requestAnimationFrame(() => window.wbDesktop.repaint()); } catch (e) { /* not the desktop app */ }
     popPreview();
@@ -1194,7 +1196,7 @@
     const e = store.peek(tableId);
     if (!e || !e.table) {
       box.textContent = "Loading the table…"; box.classList.add("olmsg");
-      store.load(tableId).then(() => { if (box.isConnected) drawDetail(); }, () => { box.textContent = "Couldn't load the table."; });
+      store.load(tableId).then((t) => { if (!t.table) box.textContent = "This table can't be shown yet. Press ↻ in a moment."; else if (box.isConnected) drawDetail(); }, () => { box.textContent = "Couldn't load the table."; });
       return;
     }
     const rows = e.table.rows;
@@ -1661,10 +1663,38 @@
   function typeMenu(at, again) {
     const c = current(); if (!canType(c)) { showMsg("The type of this line can't be changed here."); return; }
     const id = c.id, P = window.wbPins, extra = P && !String(store.realId(id)).startsWith("tmp-") ? [[P.has(store.realId(id)) ? "Unpin from the sidebar" : "Pin to the sidebar", () => { P.toggle(store.realId(id), c.name); drawStatus(); }]] : [];
-    ol.types.menu(at, c, { extra, pick: async (t) => {
+    const table = async () => { if (mode === "writer" && W()) W().flush(); const t = await newTable(id); if (t) { await goTo(t); await startNotePopup(t, true); } };
+    ol.types.menu(at, c, { extra, table, pick: async (t) => {
       try { if (mode === "writer" && W()) W().flush(); if (await ol.types.set(store.realId(id), t)) wrote = true; } catch (x) { showMsg(x.message); }
       draw(); if (again) editAgain(false); else if (mode === "writer" && W()) W().editSel(); else focusList();
     } });
+  }
+  /* A new table: 2 columns and 3 rows, the first one the header. An empty line becomes the table; a line with text or
+     lines inside keeps them, and the table goes right below it. WorkFlowy's API doesn't list tables among the types it
+     takes (it does take them), so what it made is read back. Returns the table's id, or null after saying why not. */
+  let making = false;
+  async function newTable(id) {
+    if (making) return null;
+    id = store.realId(id);
+    const n = store.node(id), up = store.parentOf(id); if (!n || !up) { showMsg("A table can't go here: this line's parent isn't open."); return null; }
+    making = true; showMsg("Making the table…"); msgUntil = Infinity;
+    const done = (m) => { making = false; showMsg(m); return null; };
+    try {
+      const blank = !render.plain(n.name || "").trim() && !n.note && n.childCount === 0 && !n.mirrorOf && !n.mirrors && !(n.files && n.files.length);
+      const mark = store.undoMark();
+      let t = id;
+      if (blank) { store.rename(id, "Table"); store.setLayout(id, "table"); }
+      else t = store.create(up, store.peek(up).children.findIndex((c) => c.id === id) + 1, "Table", "table");
+      for (let r = 0; r < 3; r++) { const row = store.create(t, r, "", "bullets", { noUndo: !blank }); for (let k = 0; k < 2; k++) store.create(row, k, "", "bullets", { noUndo: true }); }
+      store.squash(mark, "adding the table"); wrote = true;
+      await store.saved();
+      t = store.realId(t);
+      if (String(t).startsWith("tmp-") || !store.node(t)) return done("The table couldn't be made.");   // the failed save is shown by itself
+      let type = "table"; try { const d = await call("GET", "/nodes/" + encodeURIComponent(t)); type = d && d.node && d.node.data ? d.node.data.layoutMode : type; } catch (e) { /* no answer: the save itself went through */ }
+      if (type !== "table") return done("WorkFlowy didn't make it a table: it's a plain line with lines inside. Ctrl+Z removes it.");
+      store.drop(t); making = false; msgUntil = 0;
+      return t;
+    } catch (e) { return done("The table couldn't be made: " + e.message); }
   }
   function rowType(e, r) {                                            // a click on a line's marker, or a right-click on the line
     clearTimeout(clickTimer);
