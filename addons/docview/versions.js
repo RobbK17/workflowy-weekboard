@@ -11,6 +11,10 @@
    - Old versions are thinned out: all from the last 2 days (Settings > Document view: 2, 3, 5, 7 or 10), then the newest of each day for 30 days, then the newest of
      each week. Only this add-on's own version files are removed (names like 20261216T151500Z.json).
 
+   - Versions are readable copies, so the files are readable only by the account that runs the board (0600, folders 0700).
+   - A line encrypted after it was saved is still readable in its older versions. "Remove the old text" (POST
+     /docview/versions/scrub) replaces it there; nothing is removed until you ask.
+
    Settings (environment): DOCVIEW_SNAPSHOT_DIR (default: the board folder's "snapshots"), DOCVIEW_VERSION_MINUTES
    (default 15; 0 turns the automatic check off). With Document view turned off in Settings, the check saves nothing. */
 "use strict";
@@ -31,7 +35,17 @@ module.exports = (ctx, opts = {}) => {
 
   /* ---------- marked lines ---------- */
   function readMarked() { try { const d = JSON.parse(fs.readFileSync(markedFile, "utf8")); return d && d.nodes && typeof d.nodes === "object" ? d : { nodes: {} }; } catch (e) { return { nodes: {} }; } }
-  function writeMarked(d) { fs.mkdirSync(dir, { recursive: true }); const tmp = markedFile + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(d, null, 2) + "\n"); fs.renameSync(tmp, markedFile); }
+  // Owner-only files, written whole and then renamed. The mode is set again in case a leftover .tmp file had another one.
+  function writePrivate(file, data) {
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, file);
+  }
+  const makeDir = (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+  function writeMarked(d) { makeDir(dir); writePrivate(markedFile, d); }
+  // the folders of saved versions, one per line id
+  function savedIds() { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && ID_RE.test(d.name)).map((d) => d.name); } catch (e) { return []; } }
 
   /* ---------- snapshots from the server's copy, in workflowy_version.py's format ---------- */
   const kidsOf = (idx, id) => (idx.kids.get(id) || []).slice().sort((a, b) => a.priority - b.priority);
@@ -86,13 +100,11 @@ module.exports = (ctx, opts = {}) => {
     const snap = { format: FORMAT, version: VERSION, captured_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), root_id: id, root: tree };
     const have = list(id);
     if (have.length) { try { if (contentKey(readSnap(id, have[have.length - 1])) === contentKey(snap)) return null; } catch (e) { /* unreadable: write a new one */ } }
-    fs.mkdirSync(nodeDir(id), { recursive: true });
+    makeDir(nodeDir(id));
     const base = stamp(new Date());
     let file = base + ".json";
     for (let k = 2; fs.existsSync(path.join(nodeDir(id), file)); k++) file = `${base}-${k}.json`;
-    const tmp = path.join(nodeDir(id), file + ".tmp");
-    fs.writeFileSync(tmp, JSON.stringify(snap, null, 2) + "\n");
-    fs.renameSync(tmp, path.join(nodeDir(id), file));
+    writePrivate(path.join(nodeDir(id), file), snap);
     thin(id);
     return file;
   }
@@ -108,6 +120,70 @@ module.exports = (ctx, opts = {}) => {
       if (!seen.has(bucket)) { seen.add(bucket); keep.add(f); }
     }
     for (const f of files) if (!keep.has(f)) { try { fs.unlinkSync(path.join(nodeDir(id), f)); } catch (e) { /* gone already */ } }
+  }
+
+  // Files saved before 1.7.14 could be read by other accounts on this computer: close them. Only this add-on's own files.
+  function tighten() {
+    const set = (p, mode) => { try { fs.chmodSync(p, mode); } catch (e) { /* not there, or not ours */ } };
+    set(markedFile, 0o600);
+    for (const id of savedIds()) { const files = list(id); if (!files.length) continue; set(nodeDir(id), 0o700); for (const f of files) set(path.join(nodeDir(id), f), 0o600); }
+  }
+  tighten();
+
+  /* ---------- text that was encrypted after it was saved ----------
+     A field (name or note) of an older version is "exposed" when the line has encrypted text now that this version didn't
+     have, and the version holds words that aren't readable in the line now. "Now" is the board's copy of the outline, or
+     the newest version that has the line when it is gone from the outline. */
+  const TOKEN_RE = /wbenc1\.[A-Za-z0-9_-]{59,}/g;
+  const REMOVED = "🔒 (text removed: this was encrypted later)";
+  const tokensOf = (s) => String(s || "").match(TOKEN_RE) || [];
+  const wordsOf = (s) => plain(String(s || "").replace(TOKEN_RE, " ")).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  function isExposed(old, now) {
+    if (!old || old === REMOVED) return false;
+    const had = new Set(tokensOf(old));
+    if (!tokensOf(now).some((t) => !had.has(t))) return false;
+    const readable = new Set(wordsOf(now));
+    return wordsOf(old).some((w) => !readable.has(w));
+  }
+  // The exposed fields in one line's saved versions: [{ file, snap, hits: [{ node, field }] }]. read(id, file) gives a parsed version.
+  function findExposed(id, read) {
+    const idx = ctx.getIndex(), newest = new Map(), out = [];
+    for (const file of list(id).reverse()) {
+      let snap; try { snap = read(id, file); } catch (e) { continue; }
+      const hits = [];
+      const walk = (n) => {
+        if (!newest.has(n.id)) newest.set(n.id, (idx && idx.byId.get(n.id)) || { name: n.name, note: n.note });
+        const now = newest.get(n.id);
+        for (const field of ["name", "note"]) if (isExposed(n[field], now[field])) hits.push({ node: n, field });
+        for (const c of n.children || []) walk(c);
+      };
+      walk(snap.root);
+      if (hits.length) out.push({ file, snap, hits });
+    }
+    return out;
+  }
+  // Replaces the exposed text in every saved version (or only counts it). Permanent: the old text isn't kept anywhere here.
+  function scrub(countOnly) {
+    const lines = new Set(); let versions = 0, failed = 0;
+    for (const id of savedIds()) {
+      for (const { file, snap, hits } of findExposed(id, readSnap)) {
+        if (!countOnly) {
+          for (const h of hits) h.node[h.field] = REMOVED;
+          try { writePrivate(path.join(nodeDir(id), file), snap); } catch (e) { failed++; continue; }
+        }
+        versions++; for (const h of hits) lines.add(h.node.id);
+      }
+    }
+    if (!countOnly) {
+      snapCache.clear(); diffCache.clear();
+      const d = readMarked(), idx = ctx.getIndex(); let changed = false;      // the list of tracked lines keeps their names too
+      for (const [id, m] of Object.entries(d.nodes)) {
+        const n = idx && idx.byId.get(id);
+        if (n && m && isExposed(m.name, n.name)) { m.name = plain(n.name.replace(TOKEN_RE, "🔒")).slice(0, 120); changed = true; }
+      }
+      if (changed) { try { writeMarked(d); } catch (e) { failed++; } }
+    }
+    return { lines: lines.size, versions, failed };
   }
 
   /* ---------- the check every few minutes ---------- */
@@ -239,7 +315,7 @@ module.exports = (ctx, opts = {}) => {
       } catch (e) { /* skip */ }
       return { file: f, at: captured || new Date(timeOf(f)).toISOString(), lines, changes, present };
     }).reverse();
-    ctx.sendJson(res, 200, { tracked, coveredBy: cover, versions: out, ownVersions: within ? own.length : undefined, check: { minutes, last: lastCheck || null, result: lastResult, keepAllDays: settings().keepAllDays }, dir });
+    ctx.sendJson(res, 200, { tracked, coveredBy: cover, versions: out, ownVersions: within ? own.length : undefined, exposed: findExposed(from, snapOf).length, check: { minutes, last: lastCheck || null, result: lastResult, keepAllDays: settings().keepAllDays }, dir });
   }
   // POST /docview/versions/track { id, on, name }  ->  turns tracking on (and saves a first version) or off
   async function track(req, res) {
@@ -275,6 +351,14 @@ module.exports = (ctx, opts = {}) => {
       ctx.sendJson(res, 200, { changes: list });
     } catch (e) { ctx.sendJson(res, e.status || (e.code === "ENOENT" ? 404 : 500), { error: e.code === "ENOENT" ? "That version file isn't there any more." : e.message }); }
   }
+  // POST /docview/versions/scrub { count: true }  ->  { lines, versions, failed }: how much text encrypted since is still readable
+  // POST /docview/versions/scrub { confirm: true }  ->  the same, after replacing it in every saved version (can't be undone)
+  async function scrubRoute(req, res) {
+    let b; try { b = JSON.parse((await ctx.readBody(req, 4096)).toString() || "{}"); } catch (e) { return ctx.sendJson(res, 400, { error: "bad request" }); }
+    if (!b || (b.count !== true) === (b.confirm !== true)) return ctx.sendJson(res, 400, { error: "send count or confirm" });
+    try { await ctx.ensureIndex(false); } catch (e) { return ctx.sendJson(res, 502, { error: e.message }); }
+    ctx.sendJson(res, 200, scrub(b.count === true));
+  }
   // POST /docview/versions/check  ->  run the check now (also used by the tests)
   async function checkNow(req, res) { await check(); ctx.sendJson(res, 200, { last: lastCheck || null, result: lastResult }); }
 
@@ -284,6 +368,7 @@ module.exports = (ctx, opts = {}) => {
       { method: "POST", path: "/docview/versions/track", handler: track },
       { method: "GET", path: "/docview/versions/diff", handler: changes },
       { method: "POST", path: "/docview/versions/check", handler: checkNow },
+      { method: "POST", path: "/docview/versions/scrub", handler: scrubRoute },
     ],
     check, snapshot, diff, dir,
   };
