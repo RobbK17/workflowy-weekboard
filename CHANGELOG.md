@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.6.15 (2026-12-23)
+
+- **Sidebar widgets** (Settings > Sidebar): **Today**, **Waiting on** (`#waiting`), **Pinned lines** and **Daily notes**, each on or off, in any order, **Stacked** (each can be folded) or as **Tabs**. Daily notes is off until you switch it on. The choices and the pins are shared between browsers with the other settings.
+- `POST /widgets` answers from the server's outline copy, and refreshes it for the widgets at most every half hour (or with the refresh button).
+- The Inbox, Pages, Groups and Reports buttons have their own panel at the bottom of the sidebar, always in view.
+
+## Document view 1.7.18 (2026-12-23)
+
+- **Line types:** click a line's bullet or number, right-click the line, or press Alt+Shift+T: Bullet, Task, Numbered, Checklist (`!list`, and the lines right under it become tasks) and headings. Also for the children in the editor popup. One Ctrl+Z undoes a change.
+- Typing `1. `, `# ` to `### ` or `- ` at the start of a line sets its type, as `[ ] ` does. A click on a task's box ticks it; numbered lines show their number, and Enter goes on with the next one.
+
+## 1.6.14 (2026-12-23)
+
+- **Files are recognized by name.** A line whose whole text is a file name (`Budget.xlsx`) gets a 📎 on the board, in Panes, in search, on the phone page and in Document view; click it to open the line in WorkFlowy, where the file is. WorkFlowy's API doesn't say which lines hold a file, so a typed file name gets one too, and a renamed attachment doesn't.
+- **A warning before a file is deleted.** Deleting such a line, or a line with one anywhere inside it, says that Undo brings back the text but not the file (`POST /filelines` looks through the server's outline copy; it never asks WorkFlowy).
+
+## Document view 1.7.17 (2026-12-23)
+
+- Room for files on a line in the Details panel and Writer, for a storage that keeps files itself (the standalone app). Nothing changes on the WorkFlowy board.
+
+## Document view 1.7.16 (2026-12-23)
+
+- The 📎 in front of a file's line, and the same warning when deleting (Shift+Delete and the editor popup's children). Writer doesn't join a file's line to the one above, which would delete it.
+
 ## 1.6.13 (2026-12-22)
 
 - **Lighter page loads:** the desktop page loads the add-ons' scripts as separate files (`/addon-js/…`) that the browser keeps until an add-on changes. The phone page still has them inside the page, so it works offline as before.

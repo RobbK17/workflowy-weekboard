@@ -92,7 +92,8 @@
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; r.classList.add("oltrow"); if (c.label === "Header") r.classList.add("olthead"); }
     else t.append(render.name(c.name));
     if (c.cellLabel) { const l = document.createElement("span"); l.className = "olcl"; l.textContent = c.cellLabel + ":"; r.append(g, l, t); }
-    else r.append(g, t);
+    else r.append(g, render.clip(c), t);
+    { const f = render.files(c); if (f) r.append(f); }
     if (c.note) { const n = document.createElement("span"); n.className = "olnote"; n.title = "Has a note"; n.setAttribute("aria-label", "has a note"); n.textContent = "≡"; r.append(n); }
     if (hasKids(c)) {
       const k = document.createElement("span"); k.className = "olk";
@@ -322,11 +323,12 @@
   /* Details pane: a "Details" header, the line's name with its type, a status row, then labelled sections: Note
      (shown with the Markdown add-on's renderer when it is on, otherwise as text with clickable links; Shift+Enter or
      Edit changes it), Table (when the line belongs to one), and the actions. */
-  const TYPE_NAMES = { bullets: "Bullet", todo: "Task", h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", "quote-block": "Quote", "code-block": "Code", table: "Table", board: "Board", p: "Paragraph" };
+  const TYPE_NAMES = { bullets: "Bullet", todo: "Task", numbered: "Numbered", h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", "quote-block": "Quote", "code-block": "Code", table: "Table", board: "Board", p: "Paragraph" };
   let noteEditing = null;              // { id, ta, timer }
   function typeOf(c) {
     if (c.label && !render.plain(c.name).trim()) return c.label === "Header" ? "Table header" : "Table row";
     if (c.cellLabel) return "Table cell";
+    if (ol.types.isList(c.name)) return "Checklist";
     return TYPE_NAMES[c.layoutMode] || "Bullet";
   }
   function when(sec) {
@@ -392,10 +394,12 @@
 
     // name and type
     const nameBox = el("div", "oldname");
-    const chip = el("span", "olchip", typeOf(c));
+    const chip = el(canType(c) ? "button" : "span", "olchip", typeOf(c) + (canType(c) ? " ▾" : ""));
+    if (canType(c)) { chip.type = "button"; chip.title = "Change the type (Alt+Shift+T)"; chip.onclick = () => typeMenu(chip); }
     const h = el("h3", "lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.name(c.name));
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
+    { const k = render.clip(c); if (k) h.prepend(k, " "); }
     nameBox.append(h, chip);
 
     // status
@@ -437,10 +441,22 @@
     detailEl.append(nameBox, status);
     const mir = mirrorSection(c); if (mir) detailEl.append(mir);
     detailEl.append(noteSec);
+    const fil = filesSection(c); if (fil) detailEl.append(fil);
     const tableId = tableFor(c);
     if (tableId) drawGrid(tableId, c.id);
     const ver = versionsSection(c); if (ver) detailEl.append(ver);
     detailEl.append(acts);
+  }
+
+  // the files on the line, with a way to add one (the standalone app only: WorkFlowy's API can't)
+  function filesSection(c) {
+    const id = store.realId(c.id);
+    if (!window.wbFiles || !id || String(id).startsWith("tmp-") || id === TOP_ID) return null;
+    const btn = el("button", "olsecbtn", "Add"); btn.type = "button"; btn.title = "Attach a file to this line"; btn.onclick = () => window.wbFiles.pick(id);
+    const sec = section("Files", btn), f = render.files(c);
+    if (f) sec.append(f);
+    else { const add = el("button", "oladdnote", "+ Attach a file, or drop one on the line"); add.type = "button"; add.onclick = btn.onclick; sec.append(add); }
+    return sec;
   }
 
   /* ---------- versions (the Details pane's Versions section) ----------
@@ -757,10 +773,10 @@
     // the name: saved only when the Name editor changed it; its Markdown becomes WorkFlowy's own formatting
     const md = p.nameEd.get();
     if (md !== p.nameMd0) {
-      const t = edit.todo(md), body = t ? t.text : md, next = namemd.fromMd(body);
+      const t = edit.mark(md, p.nameMd0), body = t ? t.text : md, next = namemd.fromMd(body);
       if (next !== (n.name || "")) { const base = p.name.baseUsed ? undefined : p.name.base; p.name.baseUsed = true; store.rename(p.id, next, { quiet: true, base }); wrote = true; }
       if (t) {
-        if ((n.layoutMode || "bullets") !== "todo") { store.setLayout(p.id, "todo", { quiet: true }); wrote = true; }
+        if ((n.layoutMode || "bullets") !== t.layout) { store.setLayout(p.id, t.layout, { quiet: true }); wrote = true; }
         if (t.done && !n.completedAt) { store.setDone(p.id, true); wrote = true; }
         p.nameEd.set(body);                                             // the brackets became a tick box
       }
@@ -836,7 +852,9 @@
       return h;
     };
     const nameHead = secHead("Name", "name"), noteHead = secHead("Note", "note");
-    edHost.append(nameHead, nameHost, noteHead, noteHost, linesHost);
+    root.dataset.id = c.id;
+    const filesHost = window.wbFiles && !noNote ? window.wbFiles.panel(c.id, c.files) : "";      // the standalone app's files on this line
+    edHost.append(nameHead, nameHost, noteHead, noteHost, filesHost, linesHost);
     const prevName = el("div", "olpopprevname"), prevNote = el("div", "olpopprevnote olnotebody"); prev.append(prevName, prevNote);
     const split = el("div", "olpopsplit"); split.setAttribute("role", "separator"); split.title = "Drag to share the space between the editor and the preview; double-click for half and half";
     body.append(edHost, split, prev);
@@ -1363,13 +1381,16 @@
     const c = id && store.node(id); if (!c) return null;
     if (id === doc || id === root) { showMsg("That's the line you have open. Zoom out (Shift+U) to delete it."); return null; }
     const name = (render.plain(c.name).trim() || "this line").slice(0, 60);
+    const fw = await store.fileWarning(id);
+    if (!store.node(id)) return null;
+    if (fw && !hasKids(c)) { if (!await confirmDelete(`Delete “${name}”?`, fw)) { focusList(); return null; } }
     if (hasKids(c)) {
       showMsg("Counting the lines inside…");
       let n = c.childCount || 0;
       try { n = await store.countInside(id); }
       catch (x) { showMsg("Couldn't read the lines inside, so nothing was deleted: " + x.message); return null; }
       const ok = await confirmDelete(`Delete “${name}” and the ${n.toLocaleString()} line${n === 1 ? "" : "s"} inside it?`,
-        n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).");
+        (n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).") + (fw ? " " + fw : ""));
       drawStatus();
       if (!ok) { focusList(); return null; }
     }
@@ -1430,13 +1451,14 @@
     input.addEventListener("input", () => {
       if (!editing) return;
       // "[ ] " / "[x] " typed at the start: make it a to-do straight away, as WorkFlowy does
-      if (/^\s*(?:[-*]\s+)?\[( |x|X)?\]\s/.test(editing.input.value)) {
+      // ("1. " numbered, "# " a heading, "- " a bullet: the same)
+      if (/^\s*(?:[-*]\s+)?\[( |x|X)?\]\s/.test(editing.input.value) || (!/^\s*(?:[-*]\s+)?\[/.test(editing.input.value) && edit.mark(editing.input.value, value, true))) {
         if (editing.pending) {
-          const t = edit.todo(editing.input.value), inp = editing.input, at = Math.max(0, (inp.selectionStart || 0) - t.cut);
-          editing.layout = "todo"; editing.done = t.done;
+          const t = edit.mark(editing.input.value, value, true), inp = editing.input, at = Math.max(0, (inp.selectionStart || 0) - t.cut);
+          editing.layout = t.layout; editing.done = t.done;
           inp.value = t.text; inp.setSelectionRange(at, at);
-          const g = editing.row.querySelector(".olg"); if (g) g.textContent = t.done ? "☑" : "☐";
-        } else { clearTimeout(editing.timer); autosave(); }
+          markRow(editing, t);
+        } else { clearTimeout(editing.timer); autosave(true); }
         return;
       }
       if (editing.pending) return;
@@ -1510,26 +1532,26 @@
     if (!parentId || !entry) return;
     const after = afterId ? store.node(afterId) : null;
     const index = afterId ? fullIndex(parentId, afterId) + 1 : entry.children.length;
-    const layout = after && after.layoutMode === "todo" ? "todo" : "bullets";
+    const layout = goesOn(after);
     const list = colsEl.querySelectorAll(".olist")[col]; if (!list) return;
     const row = document.createElement("div"); row.className = "olrow lm-" + layout + " olnew";
-    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = layout === "todo" ? "☐" : "•";
+    const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = markFor(layout, false, afterId);
     const t = document.createElement("span"); t.className = "olt";
     row.append(g, t);
     const anchor = afterId ? rowOf(col, afterId) : null;
     if (anchor) anchor.after(row); else list.insertBefore(row, list.querySelector(".oladd"));
     const msgs = list.querySelectorAll(".olmsg");
     for (const m of msgs) m.remove();
-    editing = { id: null, col, row, pending: true, parentId, index, layout, view: "columns", cleared: msgs.length > 0 };
+    editing = { id: null, col, row, pending: true, parentId, index, layout, afterId, view: "columns", cleared: msgs.length > 0 };
     editing.input = editorFor(row, ""); editing.input.placeholder = NEW_HINT;
   }
   // Enter in either view: a new line after the selected one (or, with nothing selected, at the end).
   function newLineAfter(id) { if (mode === "writer") { if (W()) W().newAfter(id); return; } if (isTree()) oStartNew(id ? store.parentOf(id) || root : root, id || null); else startNew(ac, id || null); }
   /* Save typed text to a line. "[ ] " or "[x] " at the start makes it a to-do (done for [x]), as in WorkFlowy: the
      brackets are taken off and the line's type changes. Returns the to-do match (or null). */
-  function saveTyped(id, text, ed) {
+  function saveTyped(id, text, ed, live) {
     const n = store.node(id); if (!n) return null;
-    const t = edit.todo(text);
+    const t = edit.mark(text, edit.flat(n.name), live);
     const next = edit.retype(n.name, t ? t.text : text);
     if (next !== n.name) {
       // the first save of an edit checks that WorkFlowy still has the text the edit started from (see checkBeforeEdit)
@@ -1538,18 +1560,18 @@
       store.rename(id, next, { quiet: true, base }); wrote = true;
     }
     if (t) {
-      if ((n.layoutMode || "bullets") !== "todo") { store.setLayout(id, "todo", { quiet: true }); wrote = true; }
+      if ((n.layoutMode || "bullets") !== t.layout) { store.setLayout(id, t.layout, { quiet: true }); wrote = true; }
       if (t.done && !n.completedAt) { store.setDone(id, true); wrote = true; }
     }
     return t;
   }
-  function autosave() {
+  function autosave(live) {
     if (!editing || editing.pending || editing.checking) return;
-    const inp = editing.input, t = saveTyped(editing.id, inp.value, editing);
+    const inp = editing.input, t = saveTyped(editing.id, inp.value, editing, live);
     if (t) {                                                         // the brackets became a tick box: take them out of the editor too
       const at = Math.max(0, (inp.selectionStart || 0) - t.cut);
       inp.value = t.text; inp.setSelectionRange(at, at);
-      const g = editing.row && editing.row.querySelector(".olg"); if (g) g.textContent = t.done ? "☑" : "☐";
+      markRow(editing, t);
     }
   }
   // Save what is in the editor and close it. Returns the id of the line that was edited or created (or null).
@@ -1564,8 +1586,8 @@
       ed.row.remove();
       if (ed.cleared) { colCache.delete(ed.parentId); oStamp = ""; mStamp = ""; }   // "Nothing inside." was taken away for it: draw it again
       if (!text.trim()) { if (!quiet) draw(); return null; }
-      const t = edit.todo(text);
-      const id = store.create(ed.parentId, ed.index, edit.newName(t ? t.text : text), t ? "todo" : ed.layout);
+      const t = edit.mark(text);
+      const id = store.create(ed.parentId, ed.index, edit.newName(t ? t.text : text), t ? t.layout : ed.layout);
       if ((t && t.done) || ed.done) store.setDone(id, true);
       wrote = true;
       if (ed.view !== "columns") { if (!quiet) osel = id; if (ed.parentId !== root) { expanded.add(ed.parentId); saveExp(); } }
@@ -1609,6 +1631,7 @@
     }
     if (e.key === "Escape") { stop(); finish(); focusList(); return; }
     if (mod && e.shiftKey && e.key === "Backspace") { stop(); deleteLine(); return; }
+    if (e.code === "KeyT" && e.altKey && e.shiftKey && !mod) { stop(); const r = editing.row.getBoundingClientRect(), id = finish(); if (id) typeMenu({ x: r.left + 12, y: r.bottom }, true); return; }
     if (e.key === "Enter" && e.shiftKey && !mod) { stop(); const id = finish(); if (id) startNoteEdit(); return; }
     if (e.key === "Tab") {
       stop();
@@ -1631,6 +1654,41 @@
     if (isTree()) { treeEl().focus({ preventScroll: true }); return; }
     const list = colsEl.querySelectorAll(".olist")[ac]; if (list) list.focus({ preventScroll: true });
   }
+
+  /* ---------- the type of a line (types.js) ----------
+     Click a line's bullet, number or H1 for the menu (a task's box ticks it; right-click any line), or Alt+Shift+T. */
+  function canType(c) { return !!(edit && c && c.layoutMode !== "table" && !(c.label && !render.plain(c.name).trim()) && !c.cellLabel && c.id !== TOP_ID); }
+  function typeMenu(at, again) {
+    const c = current(); if (!canType(c)) { showMsg("The type of this line can't be changed here."); return; }
+    const id = c.id, P = window.wbPins, extra = P && !String(store.realId(id)).startsWith("tmp-") ? [[P.has(store.realId(id)) ? "Unpin from the sidebar" : "Pin to the sidebar", () => { P.toggle(store.realId(id), c.name); drawStatus(); }]] : [];
+    ol.types.menu(at, c, { extra, pick: async (t) => {
+      try { if (mode === "writer" && W()) W().flush(); if (await ol.types.set(store.realId(id), t)) wrote = true; } catch (x) { showMsg(x.message); }
+      draw(); if (again) editAgain(false); else if (mode === "writer" && W()) W().editSel(); else focusList();
+    } });
+  }
+  function rowType(e, r) {                                            // a click on a line's marker, or a right-click on the line
+    clearTimeout(clickTimer);
+    if (editing) finish(true);
+    if (r.dataset.col != null && mode === "columns") selectRow(r); else { osel = r.dataset.id; draw(); }
+    clearTimeout(clickTimer);
+    const c = current(); if (!c) return;
+    if (e.type === "click" && c.layoutMode === "todo") { toggleDone(); return; }
+    typeMenu(e.type === "click" ? { x: e.clientX - 10, y: e.clientY + 8 } : { x: e.clientX, y: e.clientY });
+  }
+  if (edit) for (const box of [colsEl, outEl, manEl]) if (box) {
+    const row = (e) => { const r = e.target.closest(".olrow"); return r && r.dataset.id && !r.classList.contains("olnew") ? r : null; };
+    const can = (r) => canType(store.node(r.dataset.id));
+    box.addEventListener("click", (e) => { const r = e.target.closest(".olg") && row(e); if (r && can(r)) { e.stopImmediatePropagation(); rowType(e, r); } }, true);
+    box.addEventListener("dblclick", (e) => { if (e.target.closest(".olg")) e.stopImmediatePropagation(); }, true);
+    box.addEventListener("contextmenu", (e) => { const r = row(e); if (!r || r.classList.contains("editing") || e.target.closest("a, .wbf") || !can(r)) return; e.preventDefault(); rowType(e, r); });
+  }
+  // the marker drawn for a line that is being typed: after is the line above it
+  function markFor(layout, done, afterId) { return layout === "numbered" ? (afterId && (store.node(afterId) || {}).layoutMode === "numbered" ? store.numberOf(store.realId(afterId)) + 1 : 1) + "." : render.glyph({ layoutMode: layout, completedAt: done }); }
+  function markRow(ed, t) {
+    const g = ed.row && ed.row.querySelector(".olg"); if (g) g.textContent = ed.id && t.layout === "numbered" ? store.numberOf(ed.id) + "." : markFor(t.layout, t.done, ed.afterId);
+    if (ed.row) ed.row.className = ed.row.className.replace(/\blm-\S+/, "lm-" + t.layout);
+  }
+  const goesOn = (n) => (n && ["todo", "numbered"].includes(n.layoutMode) ? n.layoutMode : "bullets");   // a new line after a task is a task
 
   function toggleDone() {
     const c = current(); if (!c) return;
@@ -1681,6 +1739,7 @@
     draw();
   }
   store.on((ev) => {
+    if (ev.type === "files") { draw(); return; }                     // a file was attached, renamed or removed
     if (ev.type === "rebuilt") {                                     // undo of a delete: select the line built again
       if (isTree()) osel = ev.id; else { const p = store.parentOf(ev.id); const i = sel.indexOf(p); if (p === parentOf(ac)) sel[ac] = ev.id; else if (i >= 0) { sel[i + 1] = ev.id; sel.length = i + 2; ac = i + 1; } }
       return;
@@ -1856,7 +1915,8 @@
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
-    if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, t);
+    if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, render.clip(c), t);
+    { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
     return row;
   }
@@ -1959,15 +2019,15 @@
     if (!entry) { store.load(parentId).then(() => oStartNew(parentId, afterId), () => {}); return; }
     const after = afterId ? store.node(afterId) : null;
     const index = afterId ? fullIndex(parentId, afterId) + 1 : (parentId === root && !afterId ? entry.children.length : 0);
-    const layout = after && after.layoutMode === "todo" ? "todo" : "bullets";
+    const layout = goesOn(after);
     const anchorRow = afterId ? oRowOf(afterId) : parentId !== root ? oRowOf(parentId) : null;
     const depth = anchorRow ? (Number(anchorRow.dataset.depth) || 0) + (afterId ? 0 : 1) : 0;
     const row = el("div", "olrow olnew lm-" + layout + (mode === "manual" ? " mrow" : " oorow"));
     row.dataset.depth = depth;
     if (!afterId && parentId !== root) row.dataset.first = "1";
     const ind = el("span", "olind"); ind.style.width = depth * 22 + "px";
-    if (mode === "manual") row.append(el("span", "olg", layout === "todo" ? "☐" : "•"), el("span", "olt"));
-    else row.append(el("span", "olcnt", ""), ind, el("span", "oltw", ""), el("span", "olg", layout === "todo" ? "☐" : "•"), el("span", "olt"));
+    if (mode === "manual") row.append(el("span", "olg", markFor(layout, false, afterId)), el("span", "olt"));
+    else row.append(el("span", "olcnt", ""), ind, el("span", "oltw", ""), el("span", "olg", markFor(layout, false, afterId)), el("span", "olt"));
     placeNew(row, anchorRow);
     const msgs = treeEl().querySelectorAll(":scope > .olmsg");
     for (const m of msgs) m.remove();
@@ -1990,7 +2050,8 @@
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
-    if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, t);
+    if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, render.clip(c), t);
+    { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
     if (hasKids(c)) {
       const k = el("span", "mtw" + (r.open ? " open" : ""), r.open ? "⊖" : (c.childCount ? c.childCount + " ⊕" : "⊕"));
@@ -2388,6 +2449,7 @@
     if (!expMenu.hidden) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); expOpen(false); expBtn.focus(); } return; }   // the Export menu
     // typing in a text box is left alone; a checkbox or button inside the panel doesn't swallow the panel's keys
     const typing = t && t.closest && t.closest("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable]:not([contenteditable='false'])");
+    if (typing && mode === "writer" && e.code === "KeyT" && e.altKey && e.shiftKey && t.closest(".wtx")) { e.preventDefault(); e.stopImmediatePropagation(); const r = t.closest(".wblk"); W().flush(); if (r.dataset.id) { osel = r.dataset.id; typeMenu(r); } return; }
     if (typing) { if (e.key === "Escape" && panel.contains(t)) { t.blur(); e.preventDefault(); } return; }
     if (t && t.matches && t.matches("input[type=checkbox]") && e.key === " ") return;   // Space still ticks it
     if (crumbMenu && crumbMenu.m.contains(t)) return;
@@ -2399,6 +2461,7 @@
         Enter: !mod && (e.shiftKey ? startNoteEdit : () => newLineAfter(isTree() ? osel : sel[ac])),
         Tab: !mod && (() => (e.shiftKey ? outdent() : indent())),
       }[e.key] || (mod && e.key === "Enter" && toggleDone)
+        || (e.code === "KeyT" && e.altKey && e.shiftKey && !mod && (() => { const r = panel.querySelector(".olrow.sel.act, .olrow.act, .wblk.wsel"); typeMenu(r ? r : detailEl); }))
         || (mod && e.shiftKey && e.key === "ArrowUp" && (() => moveLine(-1)))
         || (mod && e.shiftKey && e.key === "ArrowDown" && (() => moveLine(1)))
         || (mod && !e.shiftKey && (e.key === "z" || e.key === "Z") && undo)

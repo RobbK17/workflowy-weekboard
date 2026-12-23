@@ -39,7 +39,7 @@
       key: "k" + (++seq), id: c ? c.id : null, md: c ? nameLine(c.name) : "", note: c ? noteMd(c.note) : "",
       md0: c ? nameLine(c.name) : "", note0: c ? noteMd(c.note) : "", raw: c ? c.name || "" : "", noteRaw: c ? c.note || "" : "",
       done: !!(c && c.completedAt), locked: !!(c && (edit.locked(c.name) || edit.locked(c.note))),
-      noteOpen: !!(c && c.note), todo: !!(c && c.layoutMode === "todo"), inside: c && typeof c.childCount === "number" ? c.childCount : 0,
+      noteOpen: !!(c && c.note), type: (c && c.layoutMode) || "bullets", inside: c && typeof c.childCount === "number" ? c.childCount : 0,
       unknown: !!(c && typeof c.childCount !== "number"),           // not known yet: removing it asks, as it may have lines inside
     });
 
@@ -90,10 +90,34 @@
       }
     }
     const shown = (it) => (render.plain(namemd.fromMd(it.md || "")).trim() || "this child").slice(0, 60);
+    function glyph(it) {
+      if (it.type !== "numbered") return render.glyph({ layoutMode: it.type, completedAt: it.done });
+      let k = 1; for (let i = kids.indexOf(it) - 1; i >= 0 && kids[i].type === "numbered"; i--) k++; return k + ".";
+    }
+    // the menu of types for a child; a new child without a name only remembers the choice
+    function typeOf(it, at) {
+      if (it.locked || it.type === "table") return;
+      const on = focusKey === it.key;
+      ol.types.menu(at, { name: namemd.fromMd(it.md || ""), layoutMode: it.type }, { pick: async (t) => {
+        if (!it.id && !it.md.trim()) { it.type = t === "list" ? "bullets" : t; focusItem(it); return; }
+        await save(); if (!it.id) return;
+        const id = store.realId(it.id);
+        try { await ol.types.set(id, t); } catch (x) { opts.message && opts.message(x.message); return; }
+        const n = store.node(id); if (n) { it.type = n.layoutMode || "bullets"; it.raw = n.name || ""; it.md = it.md0 = nameLine(n.name); const o = orig.get(id) || orig.get(it.id); if (o) { o.raw = it.raw; o.md = it.md; } }
+        if (on) focusItem(it); else select(it);
+        if (opts.onChange) opts.onChange();
+      } });
+    }
+    const after = (it) => { const nu = mk(null); if (it && ["todo", "numbered"].includes(it.type)) nu.type = it.type; return nu; };   // a new child after a task is a task
     function rowEl(it) {
       const row = el("div", "ollnrow" + (it.done ? " done" : "") + (selKey === it.key && !focusKey ? " sel" : "")); row.dataset.key = it.key; row.tabIndex = -1;
       row.addEventListener("keydown", (e) => { if (e.target === row) rowKeys(e, it); });
-      const bu = el("span", "ollnbu", it.todo ? (it.done ? "☑" : "☐") : "•");
+      const bu = el("button", "ollnbu", glyph(it)); bu.type = "button"; bu.tabIndex = -1;
+      bu.title = it.type === "todo" ? "Tick it (Ctrl+Enter) · right-click to change its type" : "Change its type (Alt+Shift+T)";
+      if (it.locked || it.type === "table") bu.disabled = true;
+      for (const ev of ["pointerdown", "mousedown"]) bu.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); });   // else the row is selected (and drawn again) first
+      bu.onclick = () => { if (it.type === "todo") toggleDone(it); else typeOf(it, bu); };
+      bu.oncontextmenu = (e) => { e.preventDefault(); if (!bu.disabled) typeOf(it, bu); };
       const inp = el("input", "ollnin"); inp.type = "text"; inp.value = it.md; inp.placeholder = it.id ? "" : "Child name";
       inp.setAttribute("aria-label", "Child name");
       if (it.locked) { inp.readOnly = true; inp.title = "Encrypted text: edit it in the board's item editor"; }
@@ -153,10 +177,11 @@
         e.preventDefault();
         if (blankNew) { closeBlank(it); return; }                                  // Enter on an empty new child closes it, as elsewhere
         if (it.id && it.edit0 != null && it.md !== it.edit0) { it.edit0 = null; select(it); return; }   // as in the columns: Enter after changing a child saves it and stops; Enter again adds one
-        const nu = mk(null); nu.noteOpen = false;
+        const nu = after(it); nu.noteOpen = false;
         kids.splice(kids.indexOf(it) + 1, 0, nu);
         focusItem(nu, 0); return;                                                  // nothing to save until it has text
       }
+      if (e.code === "KeyT" && alt && shift && !ctrl) { e.preventDefault(); typeOf(it, list.querySelector(`.ollnrow[data-key="${it.key}"] .ollnbu`)); return; }
       if (k === "Tab" && !ctrl && !alt) { e.preventDefault(); if (shift) outdent(it); else indent(it); return; }
       if ((alt && !ctrl && !shift || ctrl && shift && !alt) && (k === "ArrowUp" || k === "ArrowDown")) {
         e.preventDefault();
@@ -240,8 +265,9 @@
       e.stopPropagation();
       const i = kids.indexOf(it);
       if (k === "F2") { e.preventDefault(); focusItem(it); return; }
+      if (e.code === "KeyT" && alt && shift && !ctrl) { e.preventDefault(); typeOf(it, list.querySelector(`.ollnrow[data-key="${it.key}"] .ollnbu`)); return; }
       if (k === "Enter" && !ctrl && !shift && !alt) {                             // as in the columns: Enter adds a child below
-        e.preventDefault(); const nu = mk(null); nu.noteOpen = false; kids.splice(i + 1, 0, nu); focusItem(nu, 0); return;
+        e.preventDefault(); const nu = after(it); nu.noteOpen = false; kids.splice(i + 1, 0, nu); focusItem(nu, 0); return;
       }
       if (!ctrl && !shift && !alt && k === "ArrowRight") { e.preventDefault(); selKey = null; openChild(it); return; }   // → opens the child (its children, or a first one)
       if (!ctrl && !shift && !alt && k === "ArrowLeft") { e.preventDefault(); if (opts.onUp) { selKey = null; opts.onUp(); } return; }   // ← the parent
@@ -272,12 +298,14 @@
     }
     async function removeItem(it) {
       if (it.locked) return;
-      if (it.id && (it.inside || it.unknown)) {
+      const fw = it.id ? await store.fileWarning(it.id) : "";
+      if (kids.indexOf(it) < 0) return;
+      if (it.id && (it.inside || it.unknown || fw)) {
         const max = store.REBUILD_MAX || 300;
-        const q = it.inside ? "Delete “" + shown(it) + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?" : "Delete “" + shown(it) + "” and any lines inside it?";
+        const q = it.inside ? "Delete “" + shown(it) + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?" : "Delete “" + shown(it) + (it.unknown ? "” and any lines inside it?" : "”?");
         const d = it.inside > max ? "WorkFlowy can't bring it back, and with more than " + max + " lines inside it can't be undone here either."
           : "WorkFlowy can't bring it back. Ctrl+Z in Document view builds it again as new lines (links to it and mirrors of it don't come back).";
-        const ok = await (opts.confirm ? opts.confirm(q, d, { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
+        const ok = await (opts.confirm ? opts.confirm(q, d + (fw ? " " + fw : ""), { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
         if (!ok) { focusItem(it); return; }
       }
       const wasSel = selKey === it.key;
@@ -294,7 +322,7 @@
       if (!id || String(id).startsWith("tmp-")) { opts.message && opts.message("Wait until this child is saved, then open it."); return; }
       if (opts.onOpen) opts.onOpen(id);
     }
-    addBtn.onclick = () => { const nu = mk(null); kids.push(nu); focusItem(nu, 0); };
+    addBtn.onclick = () => { const nu = after(kids[kids.length - 1]); kids.push(nu); focusItem(nu, 0); };
     list.addEventListener("paste", (e) => {
       const inp = e.target.closest && e.target.closest(".ollnin"); if (!inp) return;
       const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
@@ -332,8 +360,8 @@
         for (let i = 0; i < live.length; i++) {
           const it = live[i];
           if (!it.id) {
-            const t = edit.todo(it.md), body = t ? t.text : it.md;
-            it.id = store.create(rootId, i, namemd.fromMd(body), t ? "todo" : undefined);
+            const t = edit.mark(it.md), body = t ? t.text : it.md; if (t) it.type = t.layout;
+            it.id = store.create(rootId, i, namemd.fromMd(body), it.type);
             if ((t && t.done) || it.done) store.setDone(it.id, true);
             if (it.note.trim()) store.setNote(it.id, namemd.fromMd(it.note, { note: true }), { quiet: true });
             it.md = nameLine(namemd.fromMd(body)); it.md0 = it.md; it.note0 = it.note; it.raw = namemd.fromMd(body); it.noteRaw = it.note.trim() ? namemd.fromMd(it.note, { note: true }) : "";
@@ -343,9 +371,9 @@
           const id = store.realId(it.id); keep.add(id);
           const o = orig.get(id) || orig.get(it.id);
           if (it.md !== it.md0) {
-            const t = edit.todo(it.md), body = t ? t.text : it.md, next = namemd.fromMd(body);
+            const t = edit.mark(it.md, it.md0), body = t ? t.text : it.md, next = namemd.fromMd(body);
             store.rename(id, next, { quiet: true, base: o ? o.raw : it.raw });
-            if (t) { store.setLayout(id, "todo", { quiet: true }); if (t.done) store.setDone(id, true); it.md = nameLine(next); }
+            if (t) { store.setLayout(id, t.layout, { quiet: true }); it.type = t.layout; if (t.done) store.setDone(id, true); it.md = nameLine(next); }
             it.md0 = it.md; it.raw = next;
           }
           if (it.note !== it.note0) {

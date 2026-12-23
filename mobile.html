@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.13">
+<meta name="version" content="1.6.15">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -135,6 +135,7 @@
   .gaddbtn { flex: none; height: 40px; padding: 0 14px; border: none; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
   .gaddbtn:disabled { background: var(--col); color: var(--muted); cursor: default; }
   .gadd:focus { outline: none; border-style: solid; border-color: var(--accent); background: var(--card); }
+  .fclip { display: inline-block; padding: 2px 6px 2px 0; text-decoration: none; }
   .mirtag { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: -3px 0 -3px 2px; vertical-align: -3px; color: var(--muted); border-radius: 6px; }       /* ◆ mirror, ◇ original: tap for where */
   .mirtag svg { width: 11px; height: 11px; display: block; }
   .gtag { display: block; font-size: 12px; color: var(--muted); margin-bottom: 1px; overflow-wrap: anywhere; }
@@ -1470,6 +1471,7 @@ function openSearch(term) {
           const row = document.createElement("div"); row.className = "sbtn"; row.style.cssText = "text-align:left;white-space:normal";
           const t = document.createElement("div"); t.textContent = (h.todo ? (h.done ? "☑ " : "☐ ") : "") + (shown(dropRepeat(dropLeads(h.name))) || "(empty)");
           if (h.mirror || h.mirrors) { const mt = mirrorTagEl({ data: { mirror: h.mirror ? { origin_id: "x" } : { mirror_ids: Array(h.mirrors).fill("x") } } }); if (mt) t.appendChild(mt); }
+          { const fc = fileClip(h); if (fc) t.prepend(fc); }
           const pth = document.createElement("div"); pth.className = "sub"; pth.textContent = (h.path || []).map(shown).join(" › ") || "Top level";
           row.append(t, pth); row.onclick = () => zoomInto({ id: h.id, name: h.name });
           out.appendChild(row);
@@ -2546,8 +2548,9 @@ function cardEl(n, bullet, inZoom) {
   if (isOpened(n)) { el.classList.add("dec"); const dm = document.createElement("span"); dm.className = "decmark"; dm.setAttribute("aria-label", "Decrypted"); dm.textContent = "🔓"; t.prepend(dm); }
   const tbk = isTask ? parseTimeBlock(plain(n.name)) : null;
   if (tbk) t.prepend(tbBadge(n, tbk, est));                       // first in the title, so it floats to the right of its first line
-  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); }
+  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); const fc = fileClip(n); if (fc) t.prepend(fc); }
   body.appendChild(t);
+  { const fr = fileRow(n); if (fr) body.appendChild(fr); }
   const note = plain(n.note || "").trim();
   if (note) { const nn = document.createElement("div"); nn.className = "n"; nn.textContent = showNote(note); body.appendChild(nn); }
   if (pr) { const c = document.createElement("span"); c.className = "chip pb pb" + pr; c.textContent = "P" + pr; c.setAttribute("aria-label", PRIO_NAMES[pr] + " priority"); body.appendChild(c); }
@@ -2916,6 +2919,34 @@ const canMirror = () => document.documentElement.dataset.storage !== "local";
 function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && typeof m.origin_id === "string" && m.origin_id ? m.origin_id : ""; }
 function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
 const isMirror = (n) => !!mirrorOrigin(n);
+/* Lines that hold a file. WorkFlowy's API doesn't say so, so a line counts when its whole text is a file name
+   ("Budget.xlsx"): it gets a 📎 that opens the line in WorkFlowy, where the file is, and a warning before it is deleted,
+   because Undo brings back the text but not the file. The standalone app keeps files itself (window.wbFiles, its add-on). */
+const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
+const isFileLine = (n) => document.documentElement.dataset.storage !== "local" && !!n && !n.pending && FILE_LINE.test(plain(n.name || "").replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim());
+const fileRow = (n) => (window.wbFiles && n && !n.pending ? window.wbFiles.row(n) : null);
+function fileClip(n) {
+  if (!n || !n.id || !isFileLine(n)) return null;
+  const a = document.createElement("a");
+  a.className = "fclip"; a.href = "https://workflowy.com/#/" + String(n.id).slice(-12); a.target = "_blank"; a.rel = "noopener"; a.draggable = false;
+  a.textContent = "📎"; a.title = "This looks like a file: open the line in WorkFlowy"; a.setAttribute("aria-label", "Open this file's line in WorkFlowy");
+  for (const ev of ["click", "mousedown", "dblclick"]) a.addEventListener(ev, (e) => e.stopPropagation());
+  return a;
+}
+// Files among these lines and everything inside them (the server's copy knows the lines that aren't loaded here)
+async function fileWarning(nodes) {
+  if (document.documentElement.dataset.storage === "local") return "";
+  const names = [], walk = (n) => { if (mirrorOrigin(n)) return; if (isFileLine(n)) names.push(plain(n.name).trim()); (n.children || []).forEach(walk); };
+  nodes.forEach(walk);
+  let count = names.length, list = names;
+  try {
+    const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: nodes.map((n) => n.id) }), signal: AbortSignal.timeout(3000) });
+    if (r.ok) { const j = await r.json(); if (j.count > count) { count = j.count; list = j.names; } }
+  } catch (e) { /* the lines on this page are all we know */ }
+  if (!count) return "";
+  const shown = list.slice(0, 3).map((x) => `“${x.slice(0, 60)}”`).join(", ") + (count > 3 ? ` and ${count - 3} more` : "");
+  return count === 1 ? `${shown} looks like an attached file. Undo brings back the line's text, but not the file.` : `These look like attached files: ${shown}. Undo brings back the lines' text, but not the files.`;
+}
 function mirrorTagEl(n) {
   const mine = isMirror(n), cnt = mirrorCount(n);
   if (!mine && !cnt) return null;
@@ -3166,6 +3197,8 @@ function openDelete(n) {
   openSheet((s) => {
     const isTask = typeOf(n) === "todo";
     head(s, isTask ? "Delete this task?" : "Delete this?", shown(n.name) + (isTask ? "" : " (anything indented under it is deleted too)"));
+    const fw = document.createElement("div"); fw.className = "sub"; fw.setAttribute("role", "status"); fw.hidden = true; s.appendChild(fw);
+    fileWarning([n]).then((w) => { if (w) { fw.textContent = "📎 " + w; fw.hidden = false; } });
     sbtn(s, "Delete", async () => {
       closeSheet();
       try { await call("DELETE", `/nodes/${n.id}`); removeNode(n.id); listsCache = listsCache.filter((x) => x.id !== n.id); err(""); draw(); toast("Deleted"); }

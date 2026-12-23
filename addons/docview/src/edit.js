@@ -9,7 +9,10 @@
      wbOutline.edit.locked(raw)        -> true for a line with encrypted text, which can't be edited here (the 🔒 would
                                           overwrite the real encrypted text). Edit those in the board's item editor.
      wbOutline.edit.newName(text)      -> stored text for a brand-new line typed as plain words
-     wbOutline.edit.todo(text)         -> { text, done, cut } when the text starts with "[ ] " or "[x] " (make it a to-do), else null */
+     wbOutline.edit.todo(text)         -> { text, done, cut } when the text starts with "[ ] " or "[x] " (make it a to-do), else null
+     wbOutline.edit.mark(text, was, live) -> the same for every marker: "[ ] " to-do, "1. " numbered, "# " "## " "### " headings, "- " bullet:
+                                          { text, done, cut, layout }, else null. A marker the line already had (was) is left alone;
+                                          live: while typing, so the marker counts before anything follows it */
 (function () {
   "use strict";
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -45,6 +48,13 @@
     todo(text) {
       const m = /^\s*(?:[-*]\s+)?\[( |x|X)?\](?:\s+|$)/.exec(String(text || ""));
       return m ? { text: String(text).slice(m[0].length), done: /x/i.test(m[1] || ""), cut: m[0].length } : null;
+    },
+    mark(text, was, live) {
+      const t = edit.todo(text); if (t) return { ...t, layout: "todo" };
+      const re = /^\s*(\d{1,3}[.)]|#{1,3}|[-*])\s+/, m = re.exec(String(text || "")); if (!m) return null;
+      const rest = String(text).slice(m[0].length); if (!rest && !live) return null;
+      const old = re.exec(String(was || "")); if (old && old[1] === m[1]) return null;
+      return { text: rest, done: false, cut: m[0].length, layout: m[1][0] === "#" ? "h" + m[1].length : /^\d/.test(m[1]) ? "numbered" : "bullets" };
     },
   };
   window.wbOutline = window.wbOutline || {};

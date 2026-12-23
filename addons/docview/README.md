@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.15) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.18) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -239,6 +239,8 @@ Every change shows at once and is saved to WorkFlowy in the background, in order
 | Complete a task | **Ctrl+Enter** — again to un-complete |
 | Edit the name and note | **Shift+Enter** (also while editing the line's text), **Edit** / **+ Add a note** in Details, or a click on a note in Writer. Opens the [editor popup](#the-editor-popup). |
 | Make it a to-do | Type **`[ ] `** at the start of a line (or **`[x] `** for a done one, also `- [ ] `), as in WorkFlowy: the brackets disappear and the line gets a tick box. Works in every view, for new and existing lines |
+| Change the type of a line | Click its **bullet** or number (in Details, the type under the name; for a task, right-click the line, as a click on its box ticks it), or press **Alt+Shift+T**: Bullet, Task, Numbered, Checklist, Heading 1 to 3. The same for the children in the editor popup. **Checklist** adds `!list` to the name, as in the Daily notes, and makes the lines right under it tasks. One Ctrl+Z puts it all back |
+| …while typing | At the start of a line: **`1. `** numbered, **`# `** **`## `** **`### `** headings, **`- `** a bullet. A line that already starts with such text is left as it is. A new line after a task or a numbered line is one too |
 | Delete a line | **Shift+Delete**, or **Ctrl+Shift+Backspace** (also while editing it). See [Deleting](#deleting) |
 | Undo | **Ctrl+Z** undoes text and note changes, moves, indents, completing, adding a line (it deletes it again) and deleting (it builds the line again), newest first |
 
@@ -404,6 +406,7 @@ The keys start with `ol.` from the add-on's first name; they were kept through t
 | `src/store.js` | `wbOutline.store` — the shared cache every view reads through. |
 | `src/render.js` | `wbOutline.render` — safe name rendering and small display helpers. |
 | `src/namemd.js` | `wbOutline.namemd` — a WorkFlowy name as Markdown and back, for the editor popup's Name mode (`toMd`, `fromMd`). Only WorkFlowy's tags come back; dates are kept exactly as WorkFlowy wrote them. |
+| `src/types.js` | `wbOutline.types` — the menu of line types, and changing one (with checklists) as a single undo. |
 | `src/edit.js` | `wbOutline.edit` — editing helpers: the words to edit, the words to read (encrypted text as 🔒), formatting-safe saving, encrypted-line check, and spotting `[ ] ` / `[x] ` to make a to-do. |
 | `src/autocolumns.js` | The views: Auto columns, Manual columns and Outline, the document picker, breadcrumbs, Details pane, editing, deleting, the Board \| Document switch and keys. (The name dates from when it held only Auto Columns.) It shares its internals with the Writer view as `wbOutline._dv`. |
 | `src/writer.js` | The Writer view: the page of text and its sheets, splitting, joining and deleting paragraphs, the heading list and moving fast. |
@@ -544,6 +547,19 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.18:
+
+- **Line types:** click a line's bullet or number, right-click the line, or press Alt+Shift+T for a menu: Bullet, Task, Numbered, Checklist and headings. In every view and for the children in the editor popup. The menu also pins a line to the board's sidebar.
+- Typing `1. `, `# ` to `### ` or `- ` at the start of a line sets its type, like `[ ] `. A click on a task's box ticks it. Numbered lines show their number.
+
+1.7.17:
+
+- The Details panel and Writer show the files on a line when the storage keeps files itself (the standalone app). Nothing changes on the WorkFlowy board.
+
+1.7.16:
+
+- **Files:** a line whose whole text is a file name gets a 📎 that opens it in WorkFlowy, where the file is. Deleting one, or a line with one inside, warns that Ctrl+Z brings back the text but not the file. (WorkFlowy's API doesn't say which lines hold a file, so the name decides.)
 
 1.7.15:
 

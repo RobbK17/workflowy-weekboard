@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.13">
+<meta name="version" content="1.6.15">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -298,6 +298,9 @@
   .mirtag { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 3px; vertical-align: -2px; color: var(--muted); border-radius: 4px; flex: none; cursor: help; }
   .mirtag svg { width: 10px; height: 10px; display: block; }
   .mirtag.live { cursor: pointer; } .mirtag.live:hover, .mirtag.live:focus-visible { color: var(--text, inherit); background: rgba(127,127,127,.16); outline: none; }
+  .fclip { display: inline-block; flex: none; margin-right: 4px; font-size: .95em; line-height: 1.3; text-decoration: none; border-radius: 4px; cursor: pointer; }
+  .fclip:hover, .fclip:focus-visible { background: rgba(127,127,127,.18); outline: none; }
+  .card > .fclip { align-self: flex-start; margin: 1px 0 0; } .pl > .fclip { align-self: center; margin: 0 2px 0 0; }
   .card > .mirtag { align-self: flex-start; margin: 2px 0 0 2px; }
   .movepop button { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text); cursor: pointer; font: inherit; }
   .movepop .mq button { flex: 1; white-space: nowrap; padding: 5px 4px; }
@@ -331,11 +334,27 @@
   /* Daily page: read from WorkFlowy, nested like the outline */
   /* Daily page fills the space left in the sidebar and scrolls inside itself. */
   #outliner { flex: 1 1 0; min-height: 300px; display: flex; flex-direction: column; }
-  #outliner > h3, #outliner > .outbar, #outliner > .viewbar { flex: none; }
+  #outliner > h3, #outliner > .viewbar { flex: none; }
+  #outliner[hidden], .wg[hidden], #wgTabs[hidden] { display: none; }
+  /* Widgets (Settings > Sidebar): Today, Waiting on, Pinned lines and the Daily notes, stacked or as tabs. The order is set with "order". */
+  #sideFoot { order: 99; margin-top: auto; padding: 6px 10px; position: sticky; bottom: 0; z-index: 3; box-shadow: 0 -8px 0 var(--bg); } #sideFoot .outbar { margin-top: 0; } #sideFoot .counters:not([hidden]) { margin-bottom: 6px; }
+  .wg h3 { margin-bottom: 6px; } .wg.shut h3 { margin-bottom: 0; }
+  .wg h3 .wgh { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; } .wg h3 .wgh i { font-style: normal; color: var(--muted); font-size: 11px; width: 10px; }
+  .wgl { background: var(--card); border-radius: 6px; padding: 3px 0; font-size: 13px; max-height: 42vh; overflow-y: auto; scrollbar-width: thin; }
+  .wgr { display: flex; align-items: flex-start; gap: 7px; padding: 4px 9px; } .wgr:hover { background: rgba(127,127,127,.09); }
+  .wgr input { flex: none; margin: 2px 0 0; } .wgr .wgt { flex: 1; min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; } .wgr .wgt:hover, .wgr .wgt:focus-visible { color: var(--accent); outline: none; }
+  .wgr .wgt small { display: block; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wgr .wgw { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; padding-top: 1px; } .wgr .wgw.late { color: #d64545; } .wgr.done .wgt { text-decoration: line-through; opacity: .6; }
+  .wgr .wgdot { flex: none; width: 9px; height: 9px; margin: 4px 2px 0; border-radius: 50%; }
+  .wgr .wgx { flex: none; border: 0; background: none; padding: 0 3px; color: var(--muted); cursor: pointer; opacity: 0; } .wgr:hover .wgx, .wgr .wgx:focus-visible { opacity: 1; }
+  .wgl .wge { padding: 7px 10px; color: var(--muted); font-size: 12.5px; } .wgl .wgmore { display: block; border: 0; background: none; padding: 4px 10px; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+  #wgTabs { flex: none; display: flex; flex-wrap: wrap; gap: 4px; } #wgTabs button { padding: 4px 9px; font-size: 12.5px; border-radius: 6px; } #wgTabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #side.tabbed .wg h3 .wgh i { display: none; } #side.tabbed .wgl { max-height: none; }
+  .wgset { display: flex; align-items: center; gap: 6px; padding: 5px 0; } .wgset label { flex: 1; } .wgset button { padding: 1px 8px; } .wgset button:disabled { opacity: .35; }
   .pagetree { flex: 1 1 0; min-height: 60px; overflow-y: auto; scrollbar-width: thin; background: var(--card);
               border-radius: 6px; padding: 6px 8px; margin-bottom: 12px; font-size: 13px; }
   /* Expanded: the calendar and Past due / Upcoming panels hide, so the page (and the add pad) get the whole sidebar. */
-  #side.expanded #cal, #side.expanded #extras { display: none; }
+  #side.expanded:not(.nonotes) #cal, #side.expanded:not(.nonotes) #extras, #side.expanded:not(.nonotes) .wg { display: none; }
   .pl { display: flex; gap: 6px; align-items: flex-start; padding: 2px 0; }
   .pl .tg { flex: none; width: 20px; padding: 0; border: none; background: none; color: var(--text); opacity: .8; font-size: 17px; line-height: 1.15; text-align: center; }
   .pl button.tg { cursor: pointer; border-radius: 4px; }
@@ -481,8 +500,8 @@
   .ver a:hover { text-decoration: underline; }
   .footright { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 12px; }
   body:not(.nosidebar) #foot.withcnt .footright { min-width: min(300px, 100%); justify-content: space-between; }   /* at least as wide as the sidebar above it; wider (or wrapped) when there's more to show, such as an update notice */
-  .pagebar .counters { display: flex; gap: 10px; font-size: 11px; white-space: nowrap; }
-  .pagebar .counters[hidden] { display: none; }
+  #sideFoot .counters { display: flex; gap: 10px; font-size: 11px; white-space: nowrap; }
+  #sideFoot .counters[hidden] { display: none; }
   .cnt { background: none; border: none; padding: 0; font: inherit; color: var(--muted); cursor: pointer; }
   .cnt:hover { color: var(--accent); text-decoration: underline; }
   .ver { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 11px; color: var(--muted); text-align: right; }
@@ -1169,6 +1188,10 @@
   <aside id="side">
     <section class="panel" id="cal"></section>
     <div id="extras"></div>
+    <div id="wgTabs" role="tablist" aria-label="Sidebar widgets" hidden></div>
+    <section class="panel wg" id="wgToday" data-wg="today" hidden></section>
+    <section class="panel wg" id="wgWaiting" data-wg="waiting" hidden></section>
+    <section class="panel wg" id="wgPinned" data-wg="pins" hidden></section>
     <section class="panel" id="outliner">
       <h3 id="pageHead"><strong id="pageHeading">Daily notes</strong><button class="mini nav" id="pagePrev" title="Previous day's notes" aria-label="Previous day's notes">&#8249;</button><span id="outTitle"></span><button class="mini nav" id="pageNext" title="Next day's notes" aria-label="Next day's notes">&#8250;</button><button class="mini" id="pageExpand" title="Expand to fill the sidebar" aria-label="Expand to fill the sidebar">&#x2922;</button><button class="mini" id="pageRefresh" title="Reload" aria-label="Reload">&#8635;</button><button class="mini" id="pageMore" aria-haspopup="true" aria-expanded="false" title="More: rename the notes bullet, move notes in" aria-label="More: rename the notes bullet, move notes in">&#8943;</button></h3>
       <div class="pop fixed" id="pageMenu" role="menu" hidden>
@@ -1176,7 +1199,10 @@
 
       </div>
       <div class="pagetree" id="pageTree">Loading…</div>
-      <div class="pagebar"><span class="kbsave pagesave" id="pageSave" role="status" aria-live="polite"></span><div class="counters" id="counters" hidden></div><button class="mini" id="pageEdit" type="button" aria-label="Edit like a text editor"></button></div>
+      <div class="pagebar"><span class="kbsave pagesave" id="pageSave" role="status" aria-live="polite"></span><button class="mini" id="pageEdit" type="button" aria-label="Edit like a text editor"></button></div>
+    </section>
+    <section class="panel" id="sideFoot">
+      <div class="counters" id="counters" hidden></div>
       <div class="outbar">
         <span class="outright">
           <button id="inboxBtn" class="unset" title="Open your Inbox (I). Drop a task here to send it to the Inbox.">&#128229; Inbox<span class="cnt" id="inboxCnt" hidden></span></button>
@@ -1217,6 +1243,7 @@
     <div class="set-body">
       <nav class="set-nav" role="tablist" aria-label="Settings sections">
         <button type="button" role="tab" data-sec="board" class="on">Week board</button>
+        <button type="button" role="tab" data-sec="side">Sidebar</button>
         <button type="button" role="tab" data-sec="plan">Plan day</button>
         <button type="button" role="tab" data-sec="kanban">Panes</button>
         <button type="button" role="tab" data-sec="remind">Reminders</button>
@@ -1225,6 +1252,12 @@
         <!--@addons:tab-->
         <button type="button" role="tab" data-sec="addons">Add-ons</button>
       </nav>
+      <div class="set-pane setpane" data-sec="side" hidden>
+        <div class="srcs"><div class="sh">Widgets<small>What the sidebar shows under the calendar. The arrows change the order.</small></div>
+        <div id="wgSet"></div></div>
+        <div class="setrow"><span>Layout<small>Stacked: all of them, one under the other. Tabs: one at a time.</small></span>
+        <div class="seg" id="wgLay" title="How the widgets are laid out"><button type="button" data-lay="stack">Stacked</button><button type="button" data-lay="tabs">Tabs</button></div></div>
+      </div>
       <div class="set-pane setpane" data-sec="board">
         <div class="srcs"><div class="sh">Board<small>How the week is laid out.</small></div></div>
         <div class="setrow"><span>Days shown<small>3 is today and the next two days.</small></span>
@@ -1605,7 +1638,7 @@ function wfPrefill(el) { el.value = WF_LINK; for (const ev of ["focus", "click"]
 // ---- Shared settings: with "Share these settings between browsers" on, this browser's preference keys are kept on the server (/d/settings) and read back by the others.
 // dsync is "1" or "0" in this browser. A missing value means the browser's saved data was cleared. The server's `follow` flag then loads the shared choices and turns the switch back on.
 const dsync = (() => {
-  const KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend"]);
+  const KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend", "widgets", "wgLayout", "wgPins"]);
   const ls ={ get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { Storage.prototype.setItem.call(localStorage, k, v); } catch (e) {} }, del: (k) => { try { Storage.prototype.removeItem.call(localStorage, k); } catch (e) {} } };
   let timer = null, applying = false;
   const on = () => ls.get("dsync") === "1";
@@ -2871,6 +2904,8 @@ function openTbTpl(startWd) {
 let blkBusy = false;
 // Right-click a timed task: make it tick itself after its time (adds the hidden !blk tag), or stop that
 function blkMenuItem(add, n, parent) {
+  if (!n.pending && window.wbPins) { const id = mirrorBase(n); add(wbPins.has(id) ? "Unpin from the sidebar" : "Pin to the sidebar", () => wbPins.toggle(id, n.name)); }
+  if (window.wbFiles && !n.pending) add("Attach a file…", () => window.wbFiles.pick(n.id));      // the standalone app only
   if (!wf.tb || n.completedAt || n.pending || !timeBlockOf(n)) return;
   const on = BLK_RE.test(plain(n.name));
   add(on ? "Don't tick it by itself" : "Tick it by itself after its time", () => act(async () => {
@@ -3831,6 +3866,7 @@ function render() {
   }
   extras.querySelectorAll(".col").forEach((c) => { const t = c.querySelector(".tasks"); if (t && scrolls[c.className]) t.scrollTop = scrolls[c.className]; });
   renderCounters();
+  wgBoardDrawn();
   renderDayPop(false);
   renderPlan();                                      // (does nothing unless Plan day is open)
   scheduleKids();                                    // sub-item counts load in the background
@@ -4125,7 +4161,7 @@ function groupCard(e, showDate) {
   arrow.addEventListener("click", () => { if (closed) groupsClosed.delete(b.id); else groupsClosed.add(b.id); saveGroupsClosed(); render(); });
   const title = document.createElement("span");
   title.className = "gt"; title.textContent = shownVisible(b.name) || "(empty)";
-  { const mt = mirrorTagEl(b); if (mt) title.appendChild(mt); }
+  { const mt = mirrorTagEl(b); if (mt) title.appendChild(mt); const fc = fileClip(b); if (fc) title.prepend(fc); }
   if (showDate) {
     const badge = document.createElement("span");
     badge.className = "badge";
@@ -4380,6 +4416,7 @@ function card(n, k, showDate, opts) {
   else setLinked(txt, dropMeta(tag ? dropLeads(shownName(n.name)) : tm ? dropTime(shownName(n.name)) : dropLeads(shownName(n.name))));
   if (!liveOk && cmode !== "locked") metaBadges(txt, pr, est, n.completedAt);
   { const ln = lineLink(n); if (ln) txt.appendChild(lineLinkEl(ln)); }
+  const clipEl = fileClip(n);
   const mirEl = n.pending ? null : mirrorTagEl(n);         // ◆ / ◇ right after the text, before the card's buttons
   const earlyL = parseLeads(plain(n.name));
   if ((tm || earlyL.length) && !n.completedAt) {
@@ -4413,6 +4450,7 @@ function card(n, k, showDate, opts) {
     note.className = "note"; note.textContent = plain(n.note);
     txt.appendChild(note);
   }
+  { const fr = fileRow(n); if (fr) txt.appendChild(fr); }
   const subs = document.createElement("div");
   subs.className = "subwrap"; subs.dataset.id = n.id;
   if (nested) subs.hidden = true;                          // (sub-item counts are only fetched for top-level tasks)
@@ -4431,12 +4469,12 @@ function card(n, k, showDate, opts) {
 
   const del = document.createElement("button");
   del.className = "del"; del.innerHTML = X_ICON; del.title = "Delete"; del.setAttribute("aria-label", del.title);
-  del.addEventListener("click", () => {
+  del.addEventListener("click", async () => {
     if (n.pending) { el.remove(); return; }
     const sc = prefs.showSubs && kids[n.id] ? kids[n.id].count : 0;
     if (isMirror(n)) { if (confirm("Remove this mirror? The original stays where it is.")) act(() => removeMirrors([{ id: n.id, parent: nested ? opts.bullet.id : k, node: n }])); return; }
     if (mirrorCount(n)) { showToast(`This line is mirrored in ${mirrorCount(n)} other place${mirrorCount(n) === 1 ? "" : "s"}: remove the mirror${mirrorCount(n) === 1 ? "" : "s"} first`, false); return; }
-    if (!confirm(sc ? `Delete this task and its ${sc} sub-item${sc === 1 ? "" : "s"} (and anything under them) permanently?` : "Delete this task permanently?")) return;
+    if (!(await confirmDel([n], sc ? `Delete this task and its ${sc} sub-item${sc === 1 ? "" : "s"} (and anything under them) permanently?` : "Delete this task permanently?"))) return;
     act(async () => {
       if (nested) { const info = nest[opts.bullet.id]; if (info) info.todos = info.todos.filter((x) => x !== n); }
       await deleteMany([{ id: n.id, parent: nested ? opts.bullet.id : k, node: n }]);
@@ -4460,7 +4498,7 @@ function card(n, k, showDate, opts) {
   else if (pinned) el.dataset.lock = el.dataset.lock || "prio";
   // Grip handle for same-column reorder. A time block, a nested task, a pending card, or a priority pin has none.
   const grip = (!nested && !n.pending && !el.dataset.lock) ? (() => { const g = document.createElement("button"); g.className = "grip"; g.textContent = "⠿"; g.title = "Drag to reorder"; g.setAttribute("aria-label", "Drag to reorder"); g.addEventListener("mousedown", () => { el.draggable = true; el.dataset.reorder = "1"; }); g.addEventListener("touchstart", () => { el.draggable = true; el.dataset.reorder = "1"; }, { passive: true }); return g; })() : null;
-  if (!n.pending) { const parts = [selMark(), cb, txt, ...(mirEl ? [mirEl] : []), selPick(n, k, nested ? opts.bullet : null, false), mv, del]; if (grip) parts.push(grip); el.append(...parts); }
+  if (!n.pending) { const parts = [selMark(), cb, ...(clipEl ? [clipEl] : []), txt, ...(mirEl ? [mirEl] : []), selPick(n, k, nested ? opts.bullet : null, false), mv, del]; if (grip) parts.push(grip); el.append(...parts); }
   else el.append(cb, txt, mv, del);           // reminder and repeat live in the right-click menu (live cards) or this card's own menu below
   if (!liveOk) el.addEventListener("contextmenu", (ev) => {            // plain cards have no text box, so they get a short menu of their own
     if (selMode || ev.target.closest("button, a, input, textarea, .pl-edit")) return;
@@ -4791,7 +4829,7 @@ function adLine(k, n) {                                       // n: a note node,
     b.onclick = async () => {
       kbMenu.hidden = true;
       const below = (n.children || []).length;
-      if (!confirm(`Delete this note permanently?\n\n"${(shownVisible(n.name) || "(empty)").slice(0, 80)}"` + (below ? `\n\nThe lines under it will be deleted too.` : ""))) return;
+      if (!(await confirmDel([n], `Delete this note permanently?\n\n"${(shownVisible(n.name) || "(empty)").slice(0, 80)}"` + (below ? `\n\nThe lines under it will be deleted too.` : "")))) return;
       try { ta.blur(); const sibs = (dayNotes[k] || []).map((x) => x.id), pid = n._legacy ? (noteBullet[k] && noteBullet[k].id) : k; await deleteWithUndo(n, pid, sibs, async () => { dayNotes[k] = (dayNotes[k] || []).filter((x) => x.id !== n.id); await loadDay(k); await loadNotes([k]); render(); }); } catch (e) { showError(e.message); }
     };
     kbMenu.appendChild(b);
@@ -5695,7 +5733,7 @@ function pageLine(n, level, prev, removable, fold, out, draggable) {
     minus.addEventListener("click", async () => {
       const below = countBelow(n);
       const label = shownName(n.name) || "(empty)";
-      if (!confirm(`Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) return;
+      if (!(await confirmDel([n], `Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) return;
       minus.disabled = true;
       try {
         const top = viewItem ? itemNodes : pageNodes, pi = kbParentInfo(top, viewItem ? null : pageKey(), n.id);
@@ -5788,7 +5826,7 @@ document.getElementById("refresh").onclick = () => {
   for (const id in kids) delete kids[id]; for (const id in nest) delete nest[id];
   const round = ++kidsRound; kidsQueued.clear(); kidsLive = true;
   loadWeek(true).finally(() => { if (round === kidsRound) kidsLive = false; });
-  loadPage();
+  loadPage(); wgLoad(true);
 };
 // How far back Past due looks (set in Settings): All, or 1-4 weeks.
 const rangeSel = document.getElementById("optRange");
@@ -5982,6 +6020,7 @@ function resultEl(hit, terms, i) {
   if (hit.todo) title.append(hit.done ? "☑ " : "☐ ");
   title.append(...highlight(maskTokens(hit.name) || "(empty)", terms));
   if (hit.mirror || hit.mirrors) { const mt = mirrorTagEl({ data: { mirror: hit.mirror ? { origin_id: "x" } : { mirror_ids: Array(hit.mirrors).fill("x") } } }); if (mt) title.appendChild(mt); }
+  { const fc = fileClip(hit); if (fc) title.prepend(fc); }
   const path = document.createElement("div");
   path.className = "sp"; path.textContent = hit.path.map(maskTokens).join(" › ") || "Top level";
   row.append(title, path);
@@ -6226,6 +6265,35 @@ function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && t
 function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
 const isMirror = (n) => !!mirrorOrigin(n);
 const inMirrorPair = (n) => isMirror(n) || mirrorCount(n) > 0;
+/* Lines that hold a file. WorkFlowy's API doesn't say so, so a line counts when its whole text is a file name
+   ("Budget.xlsx"): it gets a 📎 that opens the line in WorkFlowy, where the file is, and a warning before it is deleted,
+   because Undo brings back the text but not the file. The standalone app keeps files itself (window.wbFiles, its add-on). */
+const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
+const isFileLine = (n) => document.documentElement.dataset.storage !== "local" && !!n && !n.pending && FILE_LINE.test(plain(n.name || "").replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim());
+const fileRow = (n) => (window.wbFiles && n && !n.pending ? window.wbFiles.row(n) : null);
+function fileClip(n) {
+  if (!n || !n.id || !isFileLine(n)) return null;
+  const a = document.createElement("a");
+  a.className = "fclip"; a.href = "https://workflowy.com/#/" + String(n.id).slice(-12); a.target = "_blank"; a.rel = "noopener"; a.draggable = false;
+  a.textContent = "📎"; a.title = "This looks like a file: open the line in WorkFlowy"; a.setAttribute("aria-label", "Open this file's line in WorkFlowy");
+  for (const ev of ["click", "mousedown", "dblclick"]) a.addEventListener(ev, (e) => e.stopPropagation());
+  return a;
+}
+// Files among these lines and everything inside them (the server's copy knows the lines that aren't loaded here)
+async function fileWarning(nodes) {
+  if (document.documentElement.dataset.storage === "local") return "";
+  const names = [], walk = (n) => { if (mirrorOrigin(n)) return; if (isFileLine(n)) names.push(plain(n.name).trim()); (n.children || []).forEach(walk); };
+  nodes.forEach(walk);
+  let count = names.length, list = names;
+  try {
+    const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: nodes.map((n) => n.id) }), signal: AbortSignal.timeout(3000) });
+    if (r.ok) { const j = await r.json(); if (j.count > count) { count = j.count; list = j.names; } }
+  } catch (e) { /* the lines on this page are all we know */ }
+  if (!count) return "";
+  const shown = list.slice(0, 3).map((x) => `“${x.slice(0, 60)}”`).join(", ") + (count > 3 ? ` and ${count - 3} more` : "");
+  return count === 1 ? `${shown} looks like an attached file. Undo brings back the line's text, but not the file.` : `These look like attached files: ${shown}. Undo brings back the lines' text, but not the files.`;
+}
+const confirmDel = async (nodes, msg) => { const w = await fileWarning(nodes); return confirm(msg + (w ? "\n\n📎 " + w : "")); };
 function mirrorTagEl(n) {
   const mine = isMirror(n), cnt = mirrorCount(n);
   if (!mine && !cnt) return null;
@@ -6800,7 +6868,7 @@ async function moveMany(items, dest) {
 async function snapshotTree(n) {
   const budget = { left: 300, cut: false };
   const walk = async (node, depth) => {
-    const snap = { name: node.name, note: node.note || "", layoutMode: (node.data && node.data.layoutMode) || "bullets", completedAt: node.completedAt || null, children: [] };
+    const snap = { name: node.name, note: node.note || "", layoutMode: (node.data && node.data.layoutMode) || "bullets", completedAt: node.completedAt || null, files: (node.data && node.data.files) || null, children: [] };
     if (depth >= 12) { snap.cut = true; return snap; }
     const data = await call("GET", `/nodes?parent_id=${node.id}`);
     const kidsList = ((data && data.nodes) || []).slice().sort((a, b) => a.priority - b.priority);
@@ -6820,6 +6888,7 @@ async function restoreTree(parent, s, run) {
   run = run || patient;
   const body = { parent_id: parent, name: s.name, layoutMode: s.layoutMode, position: "bottom" };
   if (s.note) body.note = s.note;
+  if (s.files) body.files = s.files;                       // standalone: its files come back with it
   if (!s.madeId) { const res = await run(() => call("POST", "/nodes", body)); s.madeId = res && res.item_id; }
   const id = s.madeId;
   if (id && s.completedAt && !s.madeDone) { await run(() => call("POST", `/nodes/${id}/complete`)); s.madeDone = true; }
@@ -7017,10 +7086,10 @@ document.getElementById("selDone").onclick = () => {
     if (r.failed) throw partly("Completed", r, list.length);
   });
 };
-document.getElementById("selDel").onclick = () => {
+document.getElementById("selDel").onclick = async () => {
   const list = [...sel.values()];
   if (!list.length) return;
-  if (!confirm(`Delete ${list.length} ${list.some((s) => s.group) ? "item" : "task"}${list.length === 1 ? "" : "s"} and everything under ${list.length === 1 ? "it" : "them"}? (You can undo this right afterwards.)`)) return;
+  if (!(await confirmDel(list.filter((s) => !isMirror(s.n)).map((s) => s.n), `Delete ${list.length} ${list.some((s) => s.group) ? "item" : "task"}${list.length === 1 ? "" : "s"} and everything under ${list.length === 1 ? "it" : "them"}? (You can undo this right afterwards.)`))) return;
   setSelMode(false);
   const it = (s) => ({ id: s.n.id, parent: s.bullet ? s.bullet.id : s.k, node: s.n });
   const mirrors = list.filter((s) => isMirror(s.n)), rest = list.filter((s) => !isMirror(s.n));
@@ -7067,7 +7136,7 @@ function openRoll({ title, items, dest, mode }) {
     t.className = "rt"; t.textContent = dropMeta(shownName(it.n.name)) || "(empty)"; metaBadges(t, prioOf(it.n), estOf(it.n), it.n.completedAt);
     const d = document.createElement("span");
     d.className = "rd"; d.textContent = it.label || (ISO_DAY.test(it.k) ? dayLabel(it.k) : "");
-    { const mt = mirrorTagEl(it.n); if (mt) t.appendChild(mt); }
+    { const mt = mirrorTagEl(it.n); if (mt) t.appendChild(mt); const fc = fileClip(it.n); if (fc) t.prepend(fc); }
     row.append(cb, t, d);
     rollList.appendChild(row);
   });
@@ -7195,7 +7264,7 @@ function setReportsOpen(on) {
   // Fixed position next to the button, kept inside the window: left-aligned when the button is near the left edge, opening upward near the bottom.
   reportsOpenedAt = Date.now();
   const r = reportsBtn.getBoundingClientRect(), w = reportsPop.offsetWidth, h = reportsPop.offsetHeight;
-  const box = document.getElementById("outliner").getBoundingClientRect();           // stay inside the sidebar panel the button lives in
+  const box = document.getElementById("sideFoot").getBoundingClientRect();           // stay inside the sidebar panel the button lives in
   const lo = Math.max(8, box.left), hi = Math.min(innerWidth - 8, box.right);
   const left = Math.min(r.left, hi - w);
   reportsPop.style.left = Math.max(lo, Math.min(left, innerWidth - w - 8)) + "px";
@@ -8191,7 +8260,7 @@ function kbLaneCardsEl(list, cards, parent, level, ctx, col) {
     const minus = document.createElement("button"); minus.type = "button"; minus.textContent = "−"; minus.title = "Delete this card";
     minus.onclick = async (ev) => {
       ev.stopPropagation(); const below = countBelow(card);
-      if (!confirm(`Delete this card permanently?\n\n"${shownName(card.name) || "(empty)"}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} inside will be deleted too.` : ""))) return;
+      if (!(await confirmDel([card], `Delete this card permanently?\n\n"${shownName(card.name) || "(empty)"}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} inside will be deleted too.` : "")))) return;
       minus.disabled = true; try { const pi = kbParentInfo(ctx.top || [], ctx.rootId, card.id); await deleteWithUndo(card, pi ? pi.parentId : ctx.rootId, pi ? pi.list.map((y) => y.id) : [], () => ctx.reload()); } catch (e) { showError(e.message); minus.disabled = false; }
     };
     act.append(plus, minus); el.insertBefore(act, el.querySelector(".kopen"));
@@ -8240,7 +8309,8 @@ function kbCardEl(n, col, ctx) {
   if (pr) el.classList.add("prio" + pr);
   const t = document.createElement("span"); t.className = "kct"; t.textContent = dropMeta(shownVisible(n.name)) || "(empty)"; if (kbReadEdit) t.title = "Click to edit here";
   metaBadges(t, pr, estOf(n), n.completedAt);
-  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); }
+  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); const fc = fileClip(n); if (fc) t.prepend(fc); }
+  { const fr = fileRow(n); if (fr) t.appendChild(fr); }
   el.appendChild(t);
   if (n.note && plain(n.note).trim()) { const i = document.createElement("span"); i.className = "kic"; i.textContent = "≡"; i.title = "Has a note"; el.appendChild(i); }
   if (kbColors[n.id]) el.dataset.color = kbColors[n.id];
@@ -8328,7 +8398,7 @@ function kbCalBar(n, ctx) {
   dl.addEventListener("click", async (e) => {
     e.stopPropagation();
     const below = countBelow(n);
-    if (!confirm(`Delete this task permanently?` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) return;
+    if (!(await confirmDel([n], `Delete this task permanently?` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) return;
     try { await kbDeleteNodes(ctx, [kbFindNode(ctx.top, n.id) || n]); kbDirty = true; await ctx.reload(); } catch (x) { /* already shown */ }
   });
   const rp = mk("rm rp", REPEAT_ICON, "Repeat…");
@@ -8731,7 +8801,7 @@ async function kbSelDelete(ctx, ta) {
   const keep = nodes.filter((x) => !nodes.some((y) => y !== x && kbFindNode(y.children, x.id)));
   if (!keep.length) { kbSelClear(); return; }
   const count = keep.reduce((t, x) => t + 1 + countBelow(x), 0), names = keep.slice(0, 5).map((x) => "• " + (shownName(x.name) || "(empty)").slice(0, 60)).join("\n");
-  if (!confirm(`Delete ${count} line${count === 1 ? "" : "s"} permanently?\n\n${names}${keep.length > 5 ? `\n…and ${keep.length - 5} more` : ""}${count > keep.length ? "\n\nLines inside the selected ones are deleted too." : ""}`)) { ta.focus(); return; }
+  if (!(await confirmDel(keep, `Delete ${count} line${count === 1 ? "" : "s"} permanently?\n\n${names}${keep.length > 5 ? `\n…and ${keep.length - 5} more` : ""}${count > keep.length ? "\n\nLines inside the selected ones are deleted too." : ""}`))) { ta.focus(); return; }
   const colEl = ta.closest(".kcol"), rows = kbSelRows(colEl).map((r) => r.dataset.id), first = rows.indexOf(ids[0]), last = rows.indexOf(ids[ids.length - 1]);
   const near = rows.slice(0, first).reverse().find((x) => !ids.includes(x)) || rows.slice(last + 1).find((x) => !ids.includes(x));
   if (near) kbPendingFocus = { id: near, caret: -1 };
@@ -8895,7 +8965,7 @@ async function kbDeleteLine(n, ta, sib, ctx) {
   if (kbIsRootLine(n) || kbIsNotesLine(n)) { kbStat("That line can't be deleted here.", "err", 4000); return; }
   if (n.pending) { kbBackspace(n, ta, sib, ctx); return; }
   const below = countBelow(n), label = shownName(n.name) || "(empty)";
-  if (!confirm(`Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) { ta.focus(); return; }
+  if (!(await confirmDel([n], `Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) { ta.focus(); return; }
   const l = [...ta.closest(".kcol").querySelectorAll("textarea.pe-live")], p = l[l.indexOf(ta) - 1] || l[l.indexOf(ta) + 1];
   if (p) kbPendingFocus = { id: p.dataset.id, caret: -1 };
   ta.blur();
@@ -9214,6 +9284,7 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
     });
   }
   if (mode === "table" && kbTableOutline.has(n.id) && (n.children || []).length) { const g = document.createElement("button"); g.type = "button"; g.className = "ktgrid"; g.textContent = "Show as grid"; g.title = "Show this table as a grid again"; g.addEventListener("click", () => kbTableShow(n.id, true)); t.appendChild(g); }
+  { const fc = fileClip(n); if (fc) row.appendChild(fc); }
   row.appendChild(t);
   { const mt = n.pending ? null : mirrorTagEl(n); if (mt) row.appendChild(mt); }        // after the text; the hover bar (🔔 📅 ✕) stops before it
   if (ctx.col.kind === "calendar" && mode === "todo" && !kbIsNotesLine(n)) row.appendChild(kbCalBar(n, ctx));        // 🔔 📅 ✕ on hover, hidden while you type in the line (a new line works once it is saved)
@@ -9238,7 +9309,7 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
   const minus = document.createElement("button"); minus.className = "delc"; minus.textContent = "−"; minus.title = "Delete this line"; minus.setAttribute("aria-label", minus.title);
   minus.addEventListener("click", async () => {
     const below = countBelow(n), label = shownName(n.name) || "(empty)";
-    if (!confirm(`Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) return;
+    if (!(await confirmDel([n], `Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) return;
     minus.disabled = true;
     try { const pi = kbParentInfo(ctx.top || [], ctx.rootId, n.id); await deleteWithUndo(n, pi ? pi.parentId : ctx.rootId, pi ? pi.list.map((y) => y.id) : [], () => ctx.reload()); } catch (e) { showError(e.message); minus.disabled = false; }
   });
@@ -9621,6 +9692,7 @@ function planRow(n, k, label) {
   b.className = "bring"; b.textContent = "+ " + label; b.title = `Move to ${dayLabel(planDay)}`;
   b.addEventListener("click", () => act(() => moveMany([{ id: n.id, from: k, name: shortName(n) }], planDay)));
   const tag = mirrorTagEl(n); if (tag) t.appendChild(tag);
+  { const fc = fileClip(n); if (fc) t.prepend(fc); }
   row.append(t, d, b);
   if (canMirror() && !n.pending && k !== planDay) {          // keep it where it is and show it on this day too
     const m = document.createElement("button");
@@ -10781,6 +10853,7 @@ const outliner = document.getElementById("outliner");
 document.getElementById("pageEdit").onclick = () => pageSetLive(!pageLiveOn()); paintPageEdit();
 updateComposerLabel();
 
+const mirrorBase = (n) => (n.data && n.data.mirror && n.data.mirror.origin_id) || n.id;
 // The "⋯" menu in the header (rename the notes bullet, move notes in).
 const pageMore = document.getElementById("pageMore");
 const pageMenu = document.getElementById("pageMenu");
@@ -10799,6 +10872,157 @@ window.addEventListener("scroll", () => { if (!pageMenu.hidden) setPageMenu(fals
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pageMenu.hidden) { setPageMenu(false); pageMore.focus(); e.stopPropagation(); } }, true);
 
 applyNotesLabels();
+
+/* ---------- Sidebar widgets (Settings > Sidebar) ----------
+   Under the calendar: Today (what is left of today, whatever week is shown), Waiting on (open lines tagged #waiting, the
+   longest untouched first), Pinned lines and the Daily notes. Each can be switched off and moved; "stack" shows all of
+   them, "tabs" one at a time. Choices: localStorage widgets ({ order, off }), wgLayout and wgPins ([{ id, name }]), shared
+   between browsers with the other settings; wgTab and wgShut (folded) are this browser's own. POST /widgets reads the
+   server's copy of the outline; nothing here downloads it more often than the board already does. */
+const WG = { today: ["Today", "What is left today: events, timed tasks, then the rest. Shown whatever week you look at."], waiting: ["Waiting on", "Open lines tagged #waiting, the longest untouched first."],
+  pins: ["Pinned lines", "Lines you open often. Right-click a card, or a line in Document view, to pin it."], notes: ["Daily notes", "The day's notes, with a box to add lines."] };
+const wgEl = { today: document.getElementById("wgToday"), waiting: document.getElementById("wgWaiting"), pins: document.getElementById("wgPinned"), notes: outliner };
+const wgGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const wgSetLs = (k, v) => { try { localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {} };
+const wgCfg = (() => {
+  const c = wgGet("widgets", {}) || {}, order = (Array.isArray(c.order) ? c.order : []).filter((x, i, a) => WG[x] && a.indexOf(x) === i);
+  for (const x of Object.keys(WG)) if (!order.includes(x)) order.push(x);
+  return { order, off: new Set(Array.isArray(c.off) ? c.off.filter((x) => WG[x]) : ["notes"]) };
+})();
+let wgLay = "stack"; try { if (localStorage.getItem("wgLayout") === "tabs") wgLay = "tabs"; } catch (e) {}
+let wgTab = "today"; try { wgTab = localStorage.getItem("wgTab") || "today"; } catch (e) {}
+const wgShut = new Set([].concat(wgGet("wgShut", [])));
+let wgPinList = [].concat(wgGet("wgPins", [])).filter((p) => p && typeof p.id === "string").slice(0, 50);
+let wgData = null, wgAt = 0, wgErr = "", wgBusy = null, wgAll = false, wgTodayAsk = "";
+const wgShown = () => wgCfg.order.filter((x) => !wgCfg.off.has(x));
+const wgName = (raw) => digText(withMarker(raw || "", /(^|\s)#waiting(?=$|[\s.,;!?)<])/i, ""));
+
+function wgLayout() {
+  const shown = wgShown(), side = document.getElementById("side"), tabs = document.getElementById("wgTabs"), tabbed = wgLay === "tabs" && shown.length > 1;
+  if (!shown.includes(wgTab)) wgTab = shown[0] || "";
+  const notes = shown.includes("notes") && (!tabbed || wgTab === "notes");
+  side.classList.toggle("tabbed", tabbed); side.classList.toggle("nonotes", !notes);
+  wgCfg.order.forEach((x, i) => { wgEl[x].style.order = 10 + i; wgEl[x].hidden = !shown.includes(x) || (tabbed && wgTab !== x); });
+  tabs.hidden = !tabbed; tabs.style.order = 9;
+  tabs.replaceChildren(...(tabbed ? shown.map((x) => { const b = digEl("button", null, WG[x][0].replace(" lines", "")); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(x === wgTab)); b.onclick = () => { wgTab = x; wgSetLs("wgTab", x); wgLayout(); }; return b; }) : []));
+  wgPaint();
+}
+function wgBox(x, info, rows, empty) {
+  const box = wgEl[x], shut = wgShut.has(x) && wgLay !== "tabs", top = (box.querySelector(".wgl") || {}).scrollTop || 0;
+  box.classList.toggle("shut", shut);
+  const h = digEl("h3"), b = digEl("button", "wgh"); b.type = "button"; b.setAttribute("aria-expanded", String(!shut)); b.append(digEl("i", null, shut ? "▸" : "▾"), WG[x][0]);
+  b.onclick = () => { if (wgLay === "tabs") return; if (shut) wgShut.delete(x); else wgShut.add(x); wgSetLs("wgShut", [...wgShut]); wgPaint(); };
+  h.append(b, digEl("span", null, info || "")); box.replaceChildren(h);
+  if (shut) return;
+  const l = digEl("div", "wgl"); if (rows.length) l.append(...rows); else l.append(digEl("div", "wge", empty)); box.append(l); l.scrollTop = top;
+}
+function wgRow(o) {                                          // { text, sub, when, late, open, tick, x, dot, title, done }
+  const r = digEl("div", "wgr" + (o.done ? " done" : ""));
+  if (o.tick) { const c = digEl("input"); c.type = "checkbox"; c.setAttribute("aria-label", "Mark “" + o.text + "” done"); c.onchange = () => { c.disabled = true; o.tick(); }; r.append(c); }
+  if (o.dot) { const d = digEl("i", "wgdot"); d.style.background = o.dot; r.append(d); }
+  const t = digEl(o.open ? "button" : "span", "wgt", o.text); if (o.open) { t.type = "button"; t.onclick = o.open; } if (o.title) t.title = o.title; if (o.sub) t.append(digEl("small", null, o.sub)); r.append(t);
+  if (o.when) r.append(digEl("span", "wgw" + (o.late ? " late" : ""), o.when));
+  if (o.x) { const x = digEl("button", "wgx", "✕"); x.type = "button"; x.title = o.xt; x.setAttribute("aria-label", o.xt); x.onclick = o.x; r.append(x); }
+  return r;
+}
+const wgOpen = (id) => openItem(id, true);
+function wgOpenDoc(id) {                                     // a pinned line opens as a document, or in the item window without Document view
+  const dv = window.wbOutline && window.wbOutline.autoColumns, sw = document.querySelector(".olswitch");
+  if (dv && !(sw && sw.hidden)) { dv.open(); dv.choose(id); } else wgOpen(id);
+}
+function wgToday() {
+  const k = key(todayDate());
+  if (!(k in cache)) {
+    wgBox("today", "", [], "Loading…");
+    if (wgTodayAsk !== k) { wgTodayAsk = k; digRead([k]).then(() => calEnsure([k]).catch(() => {})).then(() => wgPaint(), () => {}).finally(() => { if (!(k in cache)) wgTodayAsk = ""; }); }
+    return;
+  }
+  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes(), timed = [], loose = [], ev = (CAL.on && CAL.days[k]) || { timed: [] };
+  for (const e of ev.timed) if (e.e > nowM) timed.push({ at: e.s, o: { text: e.title || "(busy)", when: digClock(e.s), dot: e.color || "var(--accent)", title: digClock(e.s) + "–" + digClock(e.e) + (e.cal ? " · " + e.cal : "") } });
+  const add = (n, b) => {
+    if (n.completedAt || n.pending) return;
+    const tb = timeBlockOf(n), rm = tb ? null : parseTime(plain(n.name)), at = tb ? tb.mins : rm ? rm.h * 60 + rm.mi : null, est = estOf(n);
+    const o = { text: digText(n.name), sub: b ? "in " + digText(b.name) : "", open: () => wgOpen(n.id), tick: () => wgTick(n, k, b), when: at != null ? digClock(at) : est ? "~" + fmtMins(est) : "" };
+    if (at != null) { o.late = at + (est || 30) < nowM; timed.push({ at, o }); } else loose.push(o);
+  };
+  for (const n of cache[k] || []) add(n);
+  if (prefs.nested !== "off") for (const b of dayBullets[k] || []) for (const t of (nest[b.id] && nest[b.id].todos) || []) add(t, b);
+  timed.sort((a, b) => a.at - b.at);
+  const all = timed.map((x) => x.o).concat(loose), tasks = all.filter((o) => o.tick).length, free = calFreeOn() ? calDayFree(k) : null;
+  const rows = all.slice(0, wgAll ? all.length : 8).map(wgRow);
+  if (all.length > 8) { const m = digEl("button", "wgmore", wgAll ? "Show fewer" : `+ ${all.length - 8} more`); m.type = "button"; m.onclick = () => { wgAll = !wgAll; wgPaint(); }; rows.push(m); }
+  wgBox("today", `${tasks} open` + (free && !free.over && !free.allBusy ? ` · ${fmtMins(free.free)} free` : ""), rows, (cache[k] || []).some((n) => n.completedAt) ? "All done for today." : "Nothing planned today.");
+}
+function wgTick(n, k, b) {
+  const parent = b ? b.id : k;
+  act(async () => {
+    await call("POST", `/nodes/${n.id}/complete`); n.completedAt = Math.floor(Date.now() / 1000); mirrorSync(n);
+    if (!b) await loadDay(k);
+    pushUndo(`Completed “${shortName(n)}”`, async () => { await call("POST", `/nodes/${n.id}/uncomplete`); n.completedAt = null; await reloadParents([parent]); });
+  });
+}
+function wgAge(at) {
+  if (!at) return null;
+  const d0 = todayDate(), d = new Date(at); d.setHours(0, 0, 0, 0); return Math.max(0, Math.round((d0 - d) / 864e5));
+}
+function wgWaiting() {
+  const list = (wgData && wgData.waiting) || [];
+  wgBox("waiting", wgData ? String(list.length) : "", list.map((x) => {
+    const d = wgAge(x.modified);
+    return wgRow({ text: wgName(x.name), sub: x.path.join(" › "), when: d == null ? "" : d === 0 ? "today" : d + (d === 1 ? " day" : " days"), late: d >= 7, open: () => wgOpen(x.id), title: d == null ? "" : "Last changed " + new Date(x.modified).toLocaleDateString() });
+  }), wgErr || (wgData ? "Nothing. Add #waiting to a line to see it here until it's done." : "Loading…"));
+}
+function wgPins() {
+  const got = new Map(((wgData && wgData.pins) || []).map((x) => [x.id, x]));
+  wgBox("pins", wgPinList.length ? String(wgPinList.length) : "", wgPinList.map((p) => {
+    const x = got.get(p.id), gone = x && x.gone;
+    return wgRow({ text: digText(x && x.name != null ? x.name : p.name), sub: gone ? "Not in the outline any more" : x ? x.path.join(" › ") : "", done: x && x.done, open: gone ? null : () => wgOpenDoc(p.id), x: () => wbPins.toggle(p.id, p.name), xt: "Unpin" });
+  }), "Right-click a card, or a line in Document view, and choose “Pin to the sidebar”.");
+}
+function wgPaint() {
+  if (wgEl.today.contains(document.activeElement) && document.activeElement.type === "checkbox") document.activeElement.blur();
+  if (!wgEl.today.hidden) wgToday(); if (!wgEl.waiting.hidden) wgWaiting(); if (!wgEl.pins.hidden) wgPins();
+}
+function wgLoad(fresh) {                                     // the waiting and pinned lines, from the server's copy
+  const need = wgShown().some((x) => x === "waiting" || x === "pins"); if (!need) return Promise.resolve();
+  if (wgBusy) return wgBusy;
+  wgAt = Date.now();
+  return (wgBusy = (async () => {
+    try {
+      const r = await fetch("/widgets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pins: wgPinList.map((p) => p.id), refresh: !!fresh }) }), j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+      wgData = j; wgErr = "";
+    } catch (e) { wgErr = "Couldn't read these lines: " + e.message; }
+    wgBusy = null; wgPaint();
+  })());
+}
+let wgTimer = 0;
+function wgBoardDrawn() {                                    // the board was drawn again: something may have changed
+  wgPaint(); clearTimeout(wgTimer); wgTimer = setTimeout(() => { if (Date.now() - wgAt > 3000) wgLoad(); }, 1200);
+}
+window.wbPins = {
+  has: (id) => wgPinList.some((p) => p.id === id),
+  toggle(id, name) {
+    const had = wbPins.has(id);
+    if (!had && wgPinList.length >= 50) { showToast("50 lines are pinned already. Unpin one first.", false); return; }
+    wgPinList = had ? wgPinList.filter((p) => p.id !== id) : wgPinList.concat({ id, name: String(name || "").slice(0, 300) });
+    wgSetLs("wgPins", wgPinList); wgPaint(); if (!had) { wgBusy = null; wgLoad(); }
+    showToast((had ? "Unpinned “" : "Pinned “") + digText(name).slice(0, 40) + "”" + (!had && wgCfg.off.has("pins") ? " (switch on Pinned lines in Settings > Sidebar to see it)" : ""), false);
+  },
+};
+function wgSettings() {
+  document.getElementById("wgSet").replaceChildren(...wgCfg.order.map((x, i) => {
+    const r = digEl("div", "wgset"), l = digEl("label"), c = digEl("input"), s = digEl("span", null, WG[x][0]); c.type = "checkbox"; c.id = "wgOn-" + x; c.checked = !wgCfg.off.has(x); s.append(digEl("small", null, WG[x][1])); l.append(c, s);
+    c.onchange = () => { if (c.checked) wgCfg.off.delete(x); else wgCfg.off.add(x); wgSave(); };
+    const mv = (d, t, label) => { const b = digEl("button", null, t); b.type = "button"; b.title = label; b.setAttribute("aria-label", label + ": " + WG[x][0]); b.disabled = i + d < 0 || i + d >= wgCfg.order.length; b.onclick = () => { wgCfg.order.splice(i, 1); wgCfg.order.splice(i + d, 0, x); wgSave(); }; return b; };
+    r.append(l, mv(-1, "↑", "Move up"), mv(1, "↓", "Move down")); return r;
+  }));
+  document.querySelectorAll("#wgLay button").forEach((b) => { b.classList.toggle("on", b.dataset.lay === wgLay); b.setAttribute("aria-pressed", String(b.dataset.lay === wgLay)); });
+}
+function wgSave() { wgSetLs("widgets", { order: wgCfg.order, off: [...wgCfg.off] }); wgSettings(); wgLayout(); if (!wgData) wgLoad(); }
+document.querySelectorAll("#wgLay button").forEach((b) => { b.onclick = () => { wgLay = b.dataset.lay; wgSetLs("wgLayout", wgLay); wgSettings(); wgLayout(); }; });
+setInterval(() => { if (!document.hidden && !wgEl.today.hidden && !wgEl.today.contains(document.activeElement)) wgToday(); }, 60000);     // the free time, and what is late
+wgSettings(); wgLayout(); wgLoad();
 
 wfLoad();
 loadWeek();
