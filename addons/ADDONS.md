@@ -131,14 +131,14 @@ The phone page (`mobile.html`, served at `/m`) now takes add-ons too. Three mani
 
 | Key | What it is | Where it goes |
 |-----|------------|---------------|
-| `shared` | A script both pages run. Put code that the desktop and the phone have in common here (settings, a renderer, helpers). | Inlined into the desktop page and the phone page, just before the add-on's own script on each |
+| `shared` | A script both pages run. Put code that the desktop and the phone have in common here (settings, a renderer, helpers). | The desktop page and the phone page, just before the add-on's own script on each |
 | `script` | The desktop script, as before | The desktop page only |
 | `mobileScript` | The phone's script | The phone page only, after `shared` |
 | `mobileCss` | Styles for the phone page | The phone page's stylesheet |
 
 Notes:
 
-- The pages have a Content-Security-Policy, so add-on code is inlined by the server (no external files or CDN scripts). `shared` is therefore sent twice, once in each page.
+- The pages have a Content-Security-Policy, so add-on code always comes from the board's own server (no CDN scripts). The desktop page loads each script as a file under `/addon-js/`, which the browser keeps until the script changes (board 1.6.13; restart the server after editing one). The phone page has its scripts inside the page, so it works offline.
 - The phone page has no settings tab for add-ons and no `page.html` parts. Keep an add-on's settings on the server (a route in `backend.js`) so both pages read the same ones; the Markdown add-on does this with `/markdown/settings`.
 - Both scripts run after the page's own script and can use its top-level functions and variables (the phone's include `toast()`, `draw()` and `view`).
 - **Phone menu items (board 1.5.5):** push a function onto `window.wbMenu` and it is called with the ⋯ menu's sheet each time the menu opens, so it can add a button with `sbtn(sheet, label, fn)` (call `closeSheet()` before opening your own screen). A failing item is logged and skipped. The Assistant uses this for **✨ Assistant…**. An old `mobile.html` without the add-on placeholders is served unchanged, so the phone just has no add-ons.

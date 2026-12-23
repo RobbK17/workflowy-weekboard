@@ -13,5 +13,5 @@ Supported: headings, bold, italic, inline code, code blocks, links (http, https,
 lists (checkboxes are read-only), horizontal rules. Images are not shown. Text inside Encrypt's ⟦ ⟧ is never parsed, and the
 preview is cleared when the note locks or the window closes.
 
-Files: `shared.js` (settings, renderer, format bar; inlined into both pages), `desktop.js` / `mobile.js` (glue),
+Files: `shared.js` (settings, renderer, format bar; run by both pages), `desktop.js` / `mobile.js` (glue),
 `mobile.css`, `page.html` (desktop CSS and the Settings tab), `server.js` (the `/markdown/settings` route).

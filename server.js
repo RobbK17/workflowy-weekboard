@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.12";
+const VERSION = "1.6.13";
 
 const http = require("http");
 const https = require("https");
@@ -1219,7 +1219,7 @@ const addons = [];                    // { id, name, version, description, statu
 const addonRoutes = new Map();        // "METHOD /path" -> handler
 const addonPaths = new Set();         // paths the login guard should treat as data
 const addonParts = { css: [], button: [], panel: [], tab: [], pane: [] };
-const addonScripts = [];              // desktop page scripts, in order (an add-on's shared code comes just before its own script)
+const addonScripts = [];              // desktop page scripts, in order (an add-on's shared code comes just before its own script): { name, url, text }
 const addonMobile = { css: [], scripts: [] };   // the same for the phone page (mobile.html)
 const versionAtLeast = (have, need) => {
   const a = String(have).split(".").map(Number), b = String(need).split(".").map(Number);
@@ -1262,8 +1262,9 @@ function loadAddons() {
           if (mm) staged.parts[name] = mm[1];
         }
       }
-      // "shared" is one file both pages run first (the desktop and the phone get their own copy of it, inline, so the
-      // page's CSP still holds); then "script" is the desktop glue and "mobileScript" / "mobileCss" the phone's.
+      // "shared" is one file both pages run first; then "script" is the desktop glue and "mobileScript" / "mobileCss" the
+      // phone's. The desktop page loads its scripts as files the browser keeps (serveAddonScript); the phone page has its
+      // copies inline, so the page it saves for offline use is complete.
       const shared = m.shared ? fs.readFileSync(file("shared"), "utf8") : null;
       if (shared) { staged.scripts.push(shared); staged.mobileScripts.push(shared); }
       if (m.script) staged.scripts.push(fs.readFileSync(file("script"), "utf8"));
@@ -1273,12 +1274,15 @@ function loadAddons() {
         const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
         for (const r of (mod && mod.routes) || []) {
           if (!r || !["GET", "POST"].includes(r.method) || typeof r.handler !== "function" || !/^\/[a-z0-9/_-]{1,60}$/.test(r.path || "")) throw new Error("it declared a route the board can't accept");
-          if (CORE_PATHS.has(r.path) || r.path.startsWith("/api/") || addonRoutes.has(`${r.method} ${r.path}`)) throw new Error(`route ${r.path} is already in use`);
+          if (CORE_PATHS.has(r.path) || r.path.startsWith("/api/") || r.path.startsWith("/addon-js/") || addonRoutes.has(`${r.method} ${r.path}`)) throw new Error(`route ${r.path} is already in use`);
           staged.routes.push(r);
         }
       }
       for (const [name, text] of Object.entries(staged.parts)) addonParts[name].push(text);
-      addonScripts.push(...staged.scripts);
+      staged.scripts.forEach((text, i) => {
+        const name = `${dir}-${i}`;
+        addonScripts.push({ name, text, url: `/addon-js/${name}.${crypto.createHash("sha256").update(text).digest("hex").slice(0, 16)}.js` });
+      });
       addonMobile.scripts.push(...staged.mobileScripts);
       if (staged.mobileCss) addonMobile.css.push(staged.mobileCss);
       for (const r of staged.routes) { addonRoutes.set(`${r.method} ${r.path}`, r.handler); addonPaths.add(r.path); }
@@ -1298,7 +1302,14 @@ function withAddons(page) {
     const tag = name === "css" ? "/*@addons:css*/" : `<!--@addons:${name}-->`;
     page = page.split(tag).join(addonParts[name].join("\n"));
   }
-  return page.split("<!--@addons:script-->").join(addonScripts.map((t) => `<script>\n${t}\n</script>`).join("\n"));
+  return page.split("<!--@addons:script-->").join(addonScripts.map((s) => `<script nonce="${NONCE_SLOT}" src="${s.url}"></script>`).join("\n"));
+}
+// GET /addon-js/<add-on>-<n>.<fingerprint>.js. The address changes whenever the script does, so the browser can keep it for
+// good. A page from before an update asks for the old address: it gets the script there is now, which isn't kept.
+function serveAddonScript(url, res) {
+  const m = /^\/addon-js\/([a-z0-9-]+)\.[0-9a-f]{16}\.js$/.exec(url.pathname), s = m && addonScripts.find((x) => x.name === m[1]);
+  if (!s) return sendJson(res, 404, { error: "no such add-on script" });
+  sendText(res, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": s.url === url.pathname ? "private, max-age=31536000, immutable" : "no-store" }, s.text);
 }
 // The phone page has two placeholders: the CSS comment /*@addons:css*/ and <!--@addons:script-->. An older mobile.html
 // without them is served unchanged, so the phone just has no add-ons.
@@ -2422,6 +2433,7 @@ async function handleRequest(req, res) {
   if (url.pathname === "/d/settings" && (req.method === "GET" || req.method === "POST")) return serveDesktopSettings(req, res);
   if (url.pathname === "/colors" && (req.method === "GET" || req.method === "POST")) return serveColors(req, res);
   if (url.pathname === "/sort-order") return serveSortOrder(req, res, url);
+  if (req.method === "GET" && url.pathname.startsWith("/addon-js/")) return serveAddonScript(url, res);
   if (req.method === "GET" && url.pathname === "/addons") return sendJson(res, 200, { board: VERSION, addons });
   const addonHandler = addonRoutes.get(`${req.method} ${url.pathname}`);
   if (addonHandler) return addonHandler(req, res, url);
