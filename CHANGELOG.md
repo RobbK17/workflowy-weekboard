@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.12 (2026-12-22)
+
+- **Smaller downloads:** the server gzips the board, the phone page and its larger JSON answers when the browser accepts it (the desktop page goes from about 1.3 MB to 0.35 MB). Behind Caddy, which already compressed them, nothing changes.
+
 ## 1.6.11 (2026-12-22)
 
 - **Fewer WorkFlowy requests:** the sub-item counts on the cards come from the server's outline copy in one request (`POST /subcounts`) instead of one WorkFlowy request per task. A task the copy doesn't have yet is still counted live, and ↻ counts everything live.

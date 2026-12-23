@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.11";
+const VERSION = "1.6.12";
 
 const http = require("http");
 const https = require("https");
@@ -335,9 +335,20 @@ function itemTree(n, depth, inside = new Set(), left = { n: 50000 }) {
   return { id: n.id, name: n.name, note: n.note, data: nodeData(n), completedAt: n.completedAt, children };
 }
 
+// Sends a whole text answer, gzipped when the browser takes it and it is big enough to be worth it. The packing runs off the
+// main thread, so the answer leaves a moment after this returns: res.answered says one is on its way.
+const GZIP_MIN = 1400;
+const takesGzip = (req) => String(req.headers["accept-encoding"] || "").split(",").some((x) => { const [enc, ...p] = x.toLowerCase().split(";").map((s) => s.trim()); return enc === "gzip" && !p.some((q) => /^q=0(\.0*)?$/.test(q)); });
+function sendText(res, status, headers, text) {
+  if (res.answered || res.headersSent) return;
+  res.answered = true;
+  const plain = Buffer.from(text);
+  const send = (body, extra) => { if (res.destroyed) return; res.writeHead(status, { ...headers, Vary: "Accept-Encoding", ...extra, "Content-Length": body.length }); res.end(body); };
+  if (!res.gzip || plain.length < GZIP_MIN) return send(plain);
+  zlib.gzip(plain, { level: 5 }, (err, packed) => (err ? send(plain) : send(packed, { "Content-Encoding": "gzip" })));
+}
 function sendJson(res, status, obj) {
-  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(obj));
+  sendText(res, status, { "Content-Type": "application/json", "Cache-Control": "no-store" }, JSON.stringify(obj));
 }
 
 // Where a mirrored line lives: its original and every mirror, each with its path and, when it sits on a calendar day,
@@ -2445,8 +2456,7 @@ async function handleRequest(req, res) {
         catch (e) { /* the copy just stays as it was until the next refresh */ }
       }
       // Always JSON: an HTML error page from upstream must never be served as a page from the board's own address.
-      res.writeHead(upstream.status, { "Content-Type": "application/json; charset=utf-8" });
-      return res.end(text);
+      return sendText(res, upstream.status, { "Content-Type": "application/json; charset=utf-8" }, text);
     } catch (e) {
       // Node's fetch hides the real reason in e.cause (DNS, TLS, proxy, timeout...)
       const cause = e.cause ? (e.cause.code || e.cause.message || String(e.cause)) : "";
@@ -2467,15 +2477,13 @@ async function handleRequest(req, res) {
   if (url.pathname === "/m" || url.pathname === "/m/" || url.pathname === "/mobile.html") {
     let page;
     try { page = cachedPage("mobile.html", "mobile"); } catch (e) { res.writeHead(404); return res.end("The phone page (mobile.html) is not installed."); }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    return res.end(page.split(NONCE_SLOT).join(res.nonce));
+    return sendText(res, 200, { "Content-Type": "text/html; charset=utf-8" }, page.split(NONCE_SLOT).join(res.nonce));
   }
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
     let page;
     try { page = cachedPage("index.html", true); } catch (e) { res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("The board page (index.html) can't be read. If it is being updated, reload in a moment."); }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    return res.end(page.split(NONCE_SLOT).join(res.nonce));
+    return sendText(res, 200, { "Content-Type": "text/html; charset=utf-8" }, page.split(NONCE_SLOT).join(res.nonce));
   }
 
   res.writeHead(404);
@@ -2483,8 +2491,10 @@ async function handleRequest(req, res) {
 }
 // One request that goes wrong is answered with an error; it must never stop the server for everyone.
 const server = http.createServer((req, res) => {
+  res.gzip = takesGzip(req);
   handleRequest(req, res).catch((e) => {
     console.error(`${req.method} ${String(req.url).split("?")[0]} failed:`, e);
+    if (res.answered) return;                                  // its answer is already on the way
     if (!res.headersSent) sendJson(res, 500, { error: "The board's server hit an error: " + e.message });
     else res.end();
   });
