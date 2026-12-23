@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.13) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.14) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -300,6 +300,8 @@ Mark a line with **Track** (in the Details pane's **Versions** section) and the 
 - **Where.** Files next to the board: `snapshots/<line id>/<time>.json`, plus `snapshots/marked.json` (the tracked lines). They are in **the same format as `workflowy_version.py`** (`workflowy-node-snapshot`, version 1): the script can `diff` (or `restore`) the board's versions, and snapshots the script saves in that folder show up here.
 - **Nothing is written to WorkFlowy.** Versions are read-only copies; there is no restore in Document view. WorkFlowy stays the source of truth: when a computer starts, it saves a new version of whatever WorkFlowy has now.
 - **Kept.** Every version from the last 2 days (**Keep every version for** in Settings: 2, 3, 5, 7 or 10), then the newest of each day for 30 days, then the newest of each week. Only version files are removed (names like `20261216T151500Z.json`); other files in the folder are left alone.
+- **Private.** Versions are readable copies of your lines, so only the account that runs the board can read the files.
+- **Encrypting a tracked line.** Versions saved before you encrypted it still hold the readable text. The Versions section then says so and offers **Remove the old text…**, which asks first and replaces that text with a lock in *every* saved version. It can't be undone, and nothing is removed until you choose it. A line's earlier wording goes too when it has words that aren't readable in the line now. It covers this board's own version files only: not other computers' copies, backups, or WorkFlowy's own history. Restoring such a version with `workflowy_version.py` would put the lock text in place of the line.
 - **In the Details pane.** **Track** / **Tracking ✓** switches tracking (turning it off keeps the saved versions). Below, the versions, newest first: when, how many lines, and how many changes since the one before (**Show all** when there are more than 8).
 - **Lines inside a tracked line.** A line under a tracked line is already in its versions, so it has no **Track** button. Its Versions section says *Included in the versions of “Projects”* with a **Show** link (it selects that line; for the open document itself it lists its versions in a box). Below, only the versions that changed something in this line's branch are listed, with the number of changes *here* (“2 changes here”, or “first version with this line”), and clicking one shows only those changes.
 - **What changed.** Click a version for a list of changes, **since the version before** or **from then to now** (now = the board's copy of your outline; ↻ for the very latest): *Changed* (old → new text), *Note*, *Done* / *Not done*, *Type*, *Moved*, *Reordered*, *Added* (with how many lines inside), *Deleted*. Click a change to go to that line. **Esc** closes the list.
@@ -493,7 +495,7 @@ Editor: `GET /docview/cm` sends `vendor/codemirror.js` (the editor popup loads i
 
 Settings: `GET /docview/settings` → `{ enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, notePopup, choices }`; `POST /docview/settings` with any of them (keepAllDays must be 2, 3, 5, 7 or 10; inboxView outline, columns, manual, writer or last). Saved in `docview-settings.json` next to the board (`DOCVIEW_SETTINGS_FILE` to put it elsewhere).
 
-Versions: `GET /docview/versions?id=` (tracked?, `coveredBy` the nearest tracked line above, the versions newest first with lines and changes; for a covered line, the changes in its branch), `POST /docview/versions/track` `{ id, on }`, `GET /docview/versions/diff?id=&a=<file>&b=<file|now>&in=<line id>` (the changes as data; `in` keeps only the changes in that line's branch), `POST /docview/versions/check` (run the check now). Version file names are checked, so nothing outside the snapshots folder can be read.
+Versions: `GET /docview/versions?id=` (tracked?, `coveredBy` the nearest tracked line above, the versions newest first with lines and changes; for a covered line, the changes in its branch), `POST /docview/versions/track` `{ id, on }`, `POST /docview/versions/scrub` `{ count: true }` or `{ confirm: true }` (count, or permanently replace, text encrypted after it was saved), `GET /docview/versions/diff?id=&a=<file>&b=<file|now>&in=<line id>` (the changes as data; `in` keeps only the changes in that line's branch), `POST /docview/versions/check` (run the check now). Version file names are checked, so nothing outside the snapshots folder can be read.
 
 Children come in WorkFlowy's order (by `priority`). A list with more than 2000 children returns the first 2000 and sets `truncated` to the full count. An id the copy doesn't know is **404** with a reason. The route only reads from the copy; it never calls WorkFlowy except through the board's `ensureIndex()` (the export).
 
@@ -542,6 +544,11 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.14:
+
+- **Versions are private files.** Saved versions are now readable only by the account that runs the board; ones saved earlier are closed when the board starts.
+- **Text you encrypted later can be removed from older versions.** When older versions still hold it, the Versions section says so, with **Remove the old text…**.
 
 1.7.13:
 

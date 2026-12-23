@@ -1,5 +1,10 @@
 # Changelog
 
+## Document view 1.7.14 (2026-12-22)
+
+- **Versions:** the saved files are readable only by the account that runs the board (existing ones are closed at start-up). When older versions still hold text you encrypted later, the Versions section says so and offers **Remove the old text…**, which asks first.
+- **`.gitignore` covers every private file:** all settings files, the calendar addresses (`weekboard-calendar.json`), saved versions (`snapshots/`), environment files and start-up scripts. Before, only `sort-order.json` and `card-colors.json` were covered.
+
 ## Document view 1.7.13 (2026-12-22)
 
 - Desktop app: the editor popup no longer flickers when you click between parts or move through the children; it asks for a fresh paint only when it opens and when the children arrive.

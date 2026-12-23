@@ -1,4 +1,26 @@
+# This repository is public. Everything below is private to one board: never commit it.
 
-# custom line orders (saved by the server; holds your WorkFlowy line ids)
+# Settings and data the server writes next to server.js
 sort-order.json
 card-colors.json
+desktop-settings.json
+mobile-settings.json
+markdown-settings.json
+docview-settings.json
+weekboard-*.json
+
+# Document view's saved versions (readable copies of your lines)
+snapshots/
+
+# Keys and passwords: environment files and start-up scripts
+.env
+.env.*
+*.env
+*.cmd
+*.bat
+*.ps1
+*.pem
+*.key
+
+# Half-written files
+*.tmp

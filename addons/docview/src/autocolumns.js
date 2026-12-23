@@ -472,6 +472,11 @@
       btn.title = d.tracked ? "Stop saving versions of this line (the saved ones stay)" : "Save a version of this line, and everything under it, whenever it changes";
       btn.onclick = () => setTracked(id, !d.tracked, c);
       btn.hidden = false;
+      if (d.exposed) {                                                // older versions from before a line was encrypted
+        const p = el("p", "olvercov"), b = el("button", "olverlink", "Remove the old text…"); b.type = "button"; b.onclick = removeExposed;
+        p.append("🔓 " + d.exposed + (d.exposed === 1 ? " older version still has" : " older versions still have") + " readable text that you encrypted later. ", b);
+        body.append(p);
+      }
       if (!d.tracked && d.coveredBy) {                                // inside a tracked branch: its versions, counting only changes here
         btn.hidden = true;
         const cov = el("p", "olvercov");
@@ -522,6 +527,26 @@
         (e) => { if (sec.isConnected) body.replaceChildren(el("p", "olmsg", "Versions aren't available: " + e.message)); });
     }
     return sec;
+  }
+  // Text encrypted after a version was saved: count it everywhere, ask, then replace it in the version files.
+  async function removeExposed() {
+    const send = async (b) => {
+      const res = await fetch("/docview/versions/scrub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "failed (" + res.status + ")");
+      return d;
+    };
+    const many = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+    try {
+      const n = await send({ count: true });
+      if (n.versions) {
+        if (!await confirmDelete("Remove the old readable text from " + many(n.versions, "saved version") + "?",
+          "This covers every tracked line, not only this one: " + many(n.lines, "line") + " you encrypted later. Their earlier text in those versions is replaced with a lock and can't be brought back. WorkFlowy isn't changed.", { yes: "Remove" })) return;
+        const r = await send({ confirm: true });
+        showMsg(r.failed ? "Removed from " + many(r.versions, "version") + ", but " + many(r.failed, "file") + " couldn't be written." : "Old readable text removed from " + many(r.versions, "version") + ".");
+      } else showMsg("There's no old readable text left in the saved versions.");
+      verCache.clear(); drawDetail();
+    } catch (e) { showMsg("Couldn't remove the old text: " + e.message); }
   }
   async function setTracked(id, on, c) {
     try {
