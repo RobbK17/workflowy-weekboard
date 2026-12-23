@@ -1500,14 +1500,15 @@
     function keys(e, it, inp) {
       if (opts.onKey && opts.onKey(e, inp)) return;
       const k = e.key, ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey;
-      if (k === "Escape") { e.preventDefault(); e.stopPropagation(); select(it); return; }   // stop typing; Esc again closes the popup
+      const blankNew = !it.id && !it.md.trim() && !it.note.trim();
+      if (k === "Escape") { e.preventDefault(); e.stopPropagation(); if (blankNew) closeBlank(it); else select(it); return; }   // stop typing; Esc again closes the popup
       if (ctrl && shift && !alt && k === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); if (opts.onBack) opts.onBack(); return; }
       e.stopPropagation();
       if (k === "Enter" && shift && !ctrl && !alt) { e.preventDefault(); openNote(it); return; }
       if (k === "Enter" && ctrl && !shift && !alt) { e.preventDefault(); toggleDone(it); return; }
       if (k === "Enter" && !ctrl && !shift && !alt) {
         e.preventDefault();
-        if (!it.id && !it.md.trim()) return;                                       // an empty new child doesn't add another
+        if (blankNew) { closeBlank(it); return; }                                  // Enter on an empty new child closes it, as elsewhere
         const nu = mk(null); nu.noteOpen = false;
         kids.splice(kids.indexOf(it) + 1, 0, nu);
         focusItem(nu, 0); return;                                                  // nothing to save until it has text
@@ -1525,7 +1526,8 @@
         if (to) focusItem(to, inp.selectionStart);
         return;
       }
-      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
+      // Shift+Delete (on a Mac: fn+Shift+Delete or Cmd+Shift+Delete), or Shift+delete on a Mac's delete key when the line is empty
+      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt) || (k === "Backspace" && shift && !ctrl && !alt && !inp.value)) { e.preventDefault(); removeItem(it); return; }
       if (k === "Backspace" && !ctrl && !alt && !inp.value && inp.selectionStart === 0 && !it.locked) {
         if (it.id) { opts.message && opts.message("To delete this child, press Shift+Delete or click ✕."); return; }
         e.preventDefault();
@@ -1574,9 +1576,16 @@
     }
     /* Esc in a child stops typing and selects the child (as Esc does in Writer). Then: ↑/↓ choose another child, Enter or
        F2 (or just typing) edits it again, the other keys act on it as while typing, and Esc again closes the popup. */
+    // an empty new child that you leave (Enter or Esc) goes away, and the child before it is selected
+    function closeBlank(it) {
+      const i = kids.indexOf(it); if (i < 0) return;
+      kids.splice(i, 1);
+      const to = kids[i - 1] || kids[i];
+      if (to) select(to); else { focusKey = null; selKey = null; draw(); addBtn.focus(); }
+    }
     function select(it) {
       focusKey = null; selKey = it.key; draw();
-      opts.message && opts.message("Child selected · Enter or F2 to edit · ↑/↓ another child · Shift+Delete deletes · Esc again closes");
+      opts.message && opts.message("Child selected · Enter or F2 to edit · ↑/↓ another child · Shift+Delete (Mac: Shift+delete) deletes · Esc again closes");
     }
     function rowKeys(e, it) {
       const k = e.key, ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey;
@@ -1593,7 +1602,8 @@
       }
       if (k === "Enter" && shift && !ctrl && !alt) { e.preventDefault(); selKey = null; openNote(it); return; }
       if (k === "Enter" && ctrl && !shift && !alt) { e.preventDefault(); toggleDone(it).then(() => { selKey = it.key; focusKey = null; draw(); }); return; }
-      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
+      // a selected child: Shift+Delete, or on a Mac Shift+delete (the Backspace key) too
+      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
       if (k === "Tab" && !ctrl && !alt) { e.preventDefault(); if (shift) outdent(it); else indent(it); return; }
       if (k.length === 1 && !ctrl && !alt && !it.locked) {                       // typing a letter edits it, at the end
         e.preventDefault(); it.md += k; focusItem(it); changed(); return;
