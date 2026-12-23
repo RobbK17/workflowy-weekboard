@@ -402,7 +402,8 @@
 #olPanel .olpopsec .olfmt, #olPanel .ollnhead .olfmt { margin-left: 2px; padding: 1px 3px; gap: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--card); box-shadow: 0 3px 10px rgba(0,0,0,.07); cursor: default; }
 #olPanel .olpopsec .olfmtb, #olPanel .ollnhead .olfmtb { min-width: 24px; height: 22px; padding: 0 5px; font-size: 12.5px; }
 #olPanel .olpopsec { flex: none; padding: 6px 10px 0; cursor: text; user-select: none; }
-#olPanel .olpopsec + .olpopednote, #olPanel .olpopsec + .olpopedname { margin-top: -2px; }
+#olPanel .olpopsec { padding-bottom: 5px; }   /* room under the heading, so the formatting buttons don't touch the box below */
+#olPanel .olpopedname .cm-editor.cm-focused, #olPanel .olpopednote .cm-editor.cm-focused { outline-offset: -2px; }
 #olPanel .olpopsec:not(:first-child) { border-top: 1px solid var(--border); margin-top: 2px; padding-top: 7px; }
 #olPanel .ollnlist { display: flex; flex-direction: column; margin-left: 20px; }   /* children sit one level in, under the line they belong to */
 #olPanel .ollnrow { border-radius: 7px; }

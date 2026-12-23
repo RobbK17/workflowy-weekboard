@@ -1,5 +1,9 @@
 # Changelog
 
+## Document view 1.7.11 (2026-12-22)
+
+- Editor popup: room under the Name, Note and Children headings, so the formatting buttons don't overlap the box below.
+
 ## Document view 1.7.10 (2026-12-22)
 
 - **Editor popup:** one bar on top (breadcrumb, preview switch, Done), Name and Note headings like Children with the formatting buttons beside the heading you're typing under, and the children indented one level. Keys in the children follow Document view's (Enter adds a child without splitting text, Shift+Enter note, Ctrl+Enter complete, Ctrl+Shift+↑/↓ move, Tab / Shift+Tab, Shift+Delete). Deleting a child no longer moves the children after it (one write instead of one per child), each save is one Ctrl+Z, deleting asks when the inside count isn't known, and the desktop app repaints the list after drawing.
