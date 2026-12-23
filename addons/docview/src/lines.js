@@ -49,6 +49,7 @@
         const e = await store.load(rootId);
         kids = (e.children || []).map(mk);
         baseline(); loadedOnce = true; draw();
+        repaint();                                          // once, when the children arrive (not on every redraw: that flickered)
       })();
       try { await loading; }
       catch (err) { console.error("Children:", err); fail(err); }
@@ -71,7 +72,6 @@
       requestAnimationFrame(() => { paintAsked = false; try { if (window.wbDesktop && window.wbDesktop.repaint) window.wbDesktop.repaint(); } catch (e) { /* not the desktop app */ } });
     }
     function draw() {
-      repaint();
       list.replaceChildren();
       empty.hidden = true;
       if (!loadedOnce) { list.append(el("div", "ollnmsg", "Reading the children…")); addBtn.hidden = true; return; }

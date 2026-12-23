@@ -1001,7 +1001,6 @@
       if (m === "note" && noNote) m = "name";
       if (m === "lines" && noLines) m = noNote ? "name" : "note";
       lastEd = m;
-      try { if (window.wbDesktop && window.wbDesktop.repaint) requestAnimationFrame(() => window.wbDesktop.repaint()); } catch (e) { /* not the desktop app */ }
       if (m === "lines") { if (p.lines) p.lines.focus(); return; }
       const e = m === "name" ? p.nameEd : p.noteEd;
       if (e.view) e.view.requestMeasure();
@@ -1067,6 +1066,8 @@
     }
     placeFmt(noNote ? "name" : "note");
     focusPart(noNote ? "name" : "note");
+    // the desktop app repaints once as the popup opens (some graphics drivers left it blank); not on every click, which flickered
+    try { if (window.wbDesktop && window.wbDesktop.repaint) requestAnimationFrame(() => window.wbDesktop.repaint()); } catch (e) { /* not the desktop app */ }
     popPreview();
     // the change check: WorkFlowy (or another computer) may have a newer name or note than this copy
     p.checking = true;
