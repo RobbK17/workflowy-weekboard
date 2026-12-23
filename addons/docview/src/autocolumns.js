@@ -838,9 +838,16 @@
     if (pop) return;
     if (editing) finish();
     if (noteEditing) finishNote();
-    const c = await popNode(wantId); if (!c) return;
+    let c = await popNode(wantId), rowId = null; if (!c) return;
+    // a table's row has no text of its own: open its table, with the row marked and its first cell ready to type in
+    if (c.label && !render.plain(c.name).trim()) {
+      let e = null; try { e = await store.load(c.id); } catch (x) { /* below: its name only */ }
+      const t = e && e.tableRow && await popNode(e.tableRow.tableId);
+      if (t) { rowId = c.id; c = t; }
+    }
+    if (pop) return;                                                   // opened twice while it was being read
     if (edit.locked(c.name) || edit.locked(c.note)) { showMsg("This line has encrypted text; edit it in the board's item editor."); return; }
-    const noNote = !!(c.label && !render.plain(c.name).trim());          // a table row: its name only
+    const noNote = !!(c.label && !render.plain(c.name).trim());          // a table row whose table can't be read: its name only
     const root = el("div", "olpop"), box = el("div", "olpopbox"); root.append(box);
     const bar = el("div", "olpopbar");
     const body = el("div", "olpopbody"), edHost = el("div", "olpoped"), prev = el("div", "olpopprev");
@@ -910,13 +917,13 @@
     /* Together: name, note and direct children in one box. The name is written as Markdown
        (**bold**, *italics*, ~~struck~~, `code`, [link](address)) and saved as WorkFlowy's own formatting. */
     const head = el("div", "olpophead");
-    const noLines = noNote || (c.layoutMode === "table") || !ol.lines;
+    const isTable = c.layoutMode === "table", noLines = noNote || !ol.lines;
     if (noNote) noteHost.hidden = noteHead.hidden = true;
     if (noLines) linesHost.hidden = true;
     const crumb = el("div", "olpopcrumb");
     const parentId = store.parentOf(c.id);
     if (parentId && parentId !== TOP_ID) {
-      const up = el("button", "olpopup", render.plain((store.node(parentId) || {}).name || "Parent")); up.type = "button";
+      const up = el("button", "olpopup", (() => { const n = store.node(parentId) || {}; return render.plain(n.name || "").trim() || n.label || "Parent"; })()); up.type = "button";
       up.title = "Open the parent line";
       up.onclick = () => openPopOn(parentId);
       crumb.append(up, el("span", "olpopcrumbsep", " › "), el("b", null, render.plain(c.name || "").trim() || "this line"));
@@ -1026,7 +1033,7 @@
     const done = el("button", "olpopdone", "Done"); done.type = "button";
     void head; void modeHint;
     const popTell = (msg) => { foot.textContent = msg; foot.classList.add("olpoptell"); clearTimeout(p.tellTimer); p.tellTimer = setTimeout(() => { foot.textContent = FOOT; foot.classList.remove("olpoptell"); }, 4000); };
-    const FOOT = "Esc, Shift+Enter or Done to close · Ctrl+Shift+↑ / ↓ / → name / note / children · Ctrl+B / I / U, Ctrl+K link, Ctrl+Shift+H last color · saves as you type · Ctrl+F finds · Ctrl+Z undoes";
+    const FOOT = "Esc, Shift+Enter or Done to close · Ctrl+Shift+↑ / ↓ / → name / note / " + (isTable ? "table" : "children") + " · Ctrl+B / I / U, Ctrl+K link, Ctrl+Shift+H last color · saves as you type · Ctrl+F finds · Ctrl+Z undoes";
     const foot = el("div", "olhint", FOOT);
     // one bar on top: drag handle, where this line is (or "Edit line"), the preview switch and Done
     if (crumb.hidden) crumb.replaceChildren(el("span", "olpoptitle", "Edit line"));
@@ -1096,7 +1103,10 @@
     popStart(p);
     p.ready = true;
     if (!noLines) {
-      p.lines = ol.lines.create(linesHost, p.id, {
+      p.lines = (isTable ? ol.grid : ol.lines).create(linesHost, p.id, {
+        rowId,
+        onSave: () => { wrote = true; },
+        onRead: () => { if (pop === p) popPreview(); },
         onChange: () => { popLater(); clearTimeout(p.prevTimer); p.prevTimer = setTimeout(popPreview, 150); },
         onKey: (e) => linesKey(e),
         onOpen: (id) => openPopOn(id),
@@ -1105,10 +1115,10 @@
         confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
         message: (t) => popTell(t),
       });
-      p.lines.load().then(() => { if (pop !== p) return; popPreview(); }, (err) => popTell("Couldn't read the children: " + err.message));
+      p.lines.load().then(() => { if (pop !== p) return; popPreview(); }, (err) => popTell("Couldn't read the " + (isTable ? "table" : "children") + ": " + err.message));
     }
     placeFmt(noNote ? "name" : "note");
-    focusPart(noNote ? "name" : "note");
+    if (!rowId) focusPart(noNote ? "name" : "note");                   // a row: the grid puts the cursor in it once it's read
     // the desktop app repaints once as the popup opens (some graphics drivers left it blank); not on every click, which flickered
     try { if (window.wbDesktop && window.wbDesktop.repaint) requestAnimationFrame(() => window.wbDesktop.repaint()); } catch (e) { /* not the desktop app */ }
     popPreview();
@@ -1189,20 +1199,8 @@
     }
     const rows = e.table.rows;
     if (!rows.length) { box.textContent = "The table is empty."; box.classList.add("olmsg"); return; }
-    const width = Math.max(...rows.map((r) => r.cells.length));
-    const t = document.createElement("table"); t.className = "olgrid";
-    rows.forEach((r, k) => {
-      const tr = document.createElement("tr");
-      if (r.id === selId || r.cells.some((x) => x.id === selId)) tr.className = "olgsel";
-      for (let i = 0; i < width; i++) {
-        const cell = r.cells[i], td = document.createElement(k === 0 ? "th" : "td");
-        if (cell) { td.append(render.name(cell.name)); if (cell.id === selId) td.className = "olgcell"; }
-        tr.append(td);
-      }
-      t.append(tr);
-    });
-    sec.querySelector(".olsech").append(el("span", "olsecnote", (rows.length - 1) + (rows.length === 2 ? " row" : " rows")));
-    box.append(t);
+    sec.querySelector(".olsech").append(el("span", "olsecnote", ol.grid.size(rows)));
+    box.append(ol.grid.view(rows, { selId }));
   }
 
   function drawStatus() {
@@ -1508,6 +1506,7 @@
       { yes: "Use mine", no: "Keep theirs", danger: false });
     // anything typed since goes with "mine"; nothing was sent to WorkFlowy while the question was open
     if (pop && pop.id === ev.id) { clearTimeout(pop.timer); popSave(true); }
+    if (pop && pop.lines && pop.lines.answered) pop.lines.save();      // the popup's table
     if (f === "name" && editing && editing.id === ev.id) { clearTimeout(editing.timer); saveTyped(editing.id, editing.input.value, editing); }
     if (f === "note" && noteEditing && noteEditing.id === ev.id) { clearTimeout(noteEditing.timer); saveNote(); }
     store.settleConflict(ev);
@@ -1520,6 +1519,7 @@
       else { pop.noteEd.set(namemd.toMd(val, { note: true })); pop.noteMd0 = pop.noteEd.get(); pop.note.base = ev.theirs; pop.note.baseUsed = !!useMine; }
       popPreview();
     }
+    if (f === "name" && pop && pop.lines && pop.lines.answered) { pop.lines.answered(ev.id, val); popPreview(); }
     if (f === "note" && noteEditing && noteEditing.id === ev.id) { noteEditing.ta.value = edit.text(val); noteEditing.base = ev.theirs; noteEditing.baseUsed = !!useMine; }
     if (W() && W().adopted) W().adopted(ev.id);
     showMsg(useMine ? "Saved your edit over the other change." : "Kept the text from WorkFlowy.");
