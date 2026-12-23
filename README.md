@@ -4,7 +4,13 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.13**### What's new in 1.6.13
+**Version 1.6.14**
+
+### What's new in 1.6.14
+
+- **Files are recognized by name:** a line whose whole text is a file name (`Budget.xlsx`) gets a 📎 that opens it in WorkFlowy, and deleting it (or a line with one inside) warns that Undo can't bring back the file.
+
+### What's new in 1.6.13
 
 - **Lighter page loads.** The browser keeps the add-ons' scripts until an add-on changes, instead of downloading them with every load of the board.
 

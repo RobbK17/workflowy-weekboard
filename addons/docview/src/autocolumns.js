@@ -92,7 +92,8 @@
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; r.classList.add("oltrow"); if (c.label === "Header") r.classList.add("olthead"); }
     else t.append(render.name(c.name));
     if (c.cellLabel) { const l = document.createElement("span"); l.className = "olcl"; l.textContent = c.cellLabel + ":"; r.append(g, l, t); }
-    else r.append(g, t);
+    else r.append(g, render.clip(c), t);
+    { const f = render.files(c); if (f) r.append(f); }
     if (c.note) { const n = document.createElement("span"); n.className = "olnote"; n.title = "Has a note"; n.setAttribute("aria-label", "has a note"); n.textContent = "≡"; r.append(n); }
     if (hasKids(c)) {
       const k = document.createElement("span"); k.className = "olk";
@@ -396,7 +397,9 @@
     const h = el("h3", "lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.name(c.name));
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
+    { const k = render.clip(c); if (k) h.prepend(k, " "); }
     nameBox.append(h, chip);
+    { const f = render.files(c); if (f) nameBox.append(f); }
 
     // status
     const bits = [];
@@ -1363,13 +1366,16 @@
     const c = id && store.node(id); if (!c) return null;
     if (id === doc || id === root) { showMsg("That's the line you have open. Zoom out (Shift+U) to delete it."); return null; }
     const name = (render.plain(c.name).trim() || "this line").slice(0, 60);
+    const fw = await store.fileWarning(id);
+    if (!store.node(id)) return null;
+    if (fw && !hasKids(c)) { if (!await confirmDelete(`Delete “${name}”?`, fw)) { focusList(); return null; } }
     if (hasKids(c)) {
       showMsg("Counting the lines inside…");
       let n = c.childCount || 0;
       try { n = await store.countInside(id); }
       catch (x) { showMsg("Couldn't read the lines inside, so nothing was deleted: " + x.message); return null; }
       const ok = await confirmDelete(`Delete “${name}” and the ${n.toLocaleString()} line${n === 1 ? "" : "s"} inside it?`,
-        n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).");
+        (n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).") + (fw ? " " + fw : ""));
       drawStatus();
       if (!ok) { focusList(); return null; }
     }
@@ -1856,7 +1862,8 @@
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
-    if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, t);
+    if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, render.clip(c), t);
+    { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
     return row;
   }
@@ -1990,7 +1997,8 @@
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
-    if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, t);
+    if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, render.clip(c), t);
+    { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
     if (hasKids(c)) {
       const k = el("span", "mtw" + (r.open ? " open" : ""), r.open ? "⊖" : (c.childCount ? c.childCount + " ⊕" : "⊕"));

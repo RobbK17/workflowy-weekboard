@@ -65,7 +65,7 @@
   function remember(entry) {
     for (const c of entry.children) nodes.set(c.id, c);
     if (entry.id !== TOP) {
-      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.truncated || entry.children.length, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
+      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.truncated || entry.children.length, files: entry.files, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
       const had = nodes.get(entry.id);
       if (entry.label && !(had && had.label)) own.label = entry.label;   // keep the label its table gave it ("Header"), so every view reads the same
       if (had) Object.assign(had, own); else nodes.set(entry.id, own);
@@ -82,7 +82,7 @@
       id: data.id, name: data.name || "", note: data.note || "", layoutMode: data.layoutMode || "bullets",
       completedAt: data.completedAt || null, modifiedAt: data.modifiedAt || null, path: data.path || [], children: data.children,
       truncated: data.truncated || 0, at: Date.now(), source: "copy",
-      table: data.table || null, tableRow: data.tableRow || null, mirrorOf: data.mirrorOf, mirrors: data.mirrors,
+      table: data.table || null, tableRow: data.tableRow || null, files: data.files, mirrorOf: data.mirrorOf, mirrors: data.mirrors,
     };
     labelTable(entry);
     return entry;
@@ -316,7 +316,7 @@
   store.create = (parentId, index, name, layoutMode, opts = {}) => {
     parentId = real(parentId);
     const tmp = "tmp-" + (++tmpSeq);
-    const child = { id: tmp, name, note: "", layoutMode: layoutMode || "bullets", completedAt: null, childCount: 0 };
+    const child = { id: tmp, name, note: "", layoutMode: layoutMode || "bullets", completedAt: null, childCount: 0, ...(opts.files ? { files: opts.files } : {}) };
     insertChild(parentId, index, child);
     nodes.set(tmp, child);
     const pe = entries.get(parentId);
@@ -329,6 +329,7 @@
       run: async () => {
         const body = { parent_id: real(parentId), name, position: index };
         if (layoutMode && layoutMode !== "bullets") body.layoutMode = layoutMode;
+        if (opts.files) body.files = opts.files;                     // standalone: the files of a line that is built again
         const r = await post("/nodes", body);
         const realId = r && r.item_id;
         if (!realId) throw new Error("WorkFlowy didn't return the new line's id.");
@@ -365,7 +366,7 @@
   store.REBUILD_MAX = REBUILD_MAX;
   async function snapshot(id, budget) {
     const n = nodes.get(id);
-    const s = { name: n ? n.name : "", note: (n && n.note) || "", layoutMode: (n && n.layoutMode) || "bullets", done: !!(n && n.completedAt), children: [], count: 0 };
+    const s = { name: n ? n.name : "", note: (n && n.note) || "", layoutMode: (n && n.layoutMode) || "bullets", done: !!(n && n.completedAt), files: (n && n.files) || null, children: [], count: 0 };
     if (n && n.childCount !== 0) {                                   // null: read live, so not known yet; look
       if (budget.left <= 0) { budget.over = true; return s; }
       const e = await store.load(id);
@@ -380,8 +381,21 @@
   }
   // How many lines are under it (read from the server's copy); for "Delete X and the N lines inside it?"
   store.countInside = async (id) => { const b = { left: 20000 }; const s = await snapshot(id, b); return s.count; };
+  // What to say before deleting a line that is, or has inside it, what looks like an attached file ("" when there is none)
+  store.fileWarning = async (id) => {
+    const render = window.wbOutline.render, n = nodes.get(real(id));
+    if (!n || n.mirrorOf || document.documentElement.dataset.storage === "local") return "";
+    let count = render.isFile(n) ? 1 : 0, names = count ? [render.plain(n.name).trim()] : [];
+    try {
+      const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [real(id)] }), signal: AbortSignal.timeout(3000) });
+      if (r.ok) { const j = await r.json(); if (j.count > count) { count = j.count; names = j.names; } }
+    } catch (e) { /* an older board, or no answer: only this line is known */ }
+    if (!count) return "";
+    const list = names.slice(0, 3).map((x) => "“" + x.slice(0, 60) + "”").join(", ") + (count > 3 ? " and " + (count - 3) + " more" : "");
+    return "📎 " + (count === 1 ? list + " looks like an attached file. Ctrl+Z brings back the line's text, but not the file." : "These look like attached files: " + list + ". Ctrl+Z brings back the lines' text, but not the files.");
+  };
   function rebuild(s, parentId, index) {
-    const id = store.create(parentId, index, s.name, s.layoutMode, { noUndo: true });
+    const id = store.create(parentId, index, s.name, s.layoutMode, { noUndo: true, files: s.files });
     if (s.note) store.setNote(id, s.note, { noUndo: true, quiet: true });
     if (s.done) store.setDone(id, true, { noUndo: true });
     s.children.forEach((c, k) => rebuild(c, id, k));
@@ -524,6 +538,7 @@
     return out;
   }
 
+  const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
   const render = {
     name(html, opts = {}) {
       const s = String(html || "");
@@ -613,6 +628,20 @@
       const k = n && n.mirrors;
       return k ? `Mirrored in ${k} other place${k === 1 ? "" : "s"}` : "";
     },
+    /* A line whose whole text is a file name ("Budget.xlsx"). WorkFlowy's API doesn't say which lines hold a file, so the
+       name is all there is. Never in the standalone app, which keeps files itself (window.wbFiles, its add-on). */
+    isFile(n) { return document.documentElement.dataset.storage !== "local" && !!n && FILE_LINE.test(render.plain(n.name).replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim()); },
+    // what goes in front of a line's name: a 📎 that opens a file's line in WorkFlowy; nothing for other lines
+    clip(n) {
+      if (!render.isFile(n) || String(n.id).startsWith("tmp-")) return "";
+      const a = document.createElement("a");
+      a.className = "olclip"; a.href = render.link(n.id); a.target = "_blank"; a.rel = "noopener"; a.tabIndex = -1; a.draggable = false;
+      a.textContent = "📎"; a.title = "This looks like a file: open the line in WorkFlowy"; a.setAttribute("aria-label", "Open this file's line in WorkFlowy");
+      for (const ev of ["click", "mousedown", "dblclick"]) a.addEventListener(ev, (e) => e.stopPropagation());
+      return a;
+    },
+    // the standalone app's files on a line, or nothing
+    files(n) { return (window.wbFiles && n && window.wbFiles.row(n)) || ""; },
     link(id) { return id && id !== "None" ? "https://workflowy.com/#/" + String(id).replace(/-/g, "").slice(-12) : "https://workflowy.com/"; },
   };
   window.wbOutline = window.wbOutline || {};
@@ -1630,12 +1659,14 @@
     }
     async function removeItem(it) {
       if (it.locked) return;
-      if (it.id && (it.inside || it.unknown)) {
+      const fw = it.id ? await store.fileWarning(it.id) : "";
+      if (kids.indexOf(it) < 0) return;
+      if (it.id && (it.inside || it.unknown || fw)) {
         const max = store.REBUILD_MAX || 300;
-        const q = it.inside ? "Delete “" + shown(it) + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?" : "Delete “" + shown(it) + "” and any lines inside it?";
+        const q = it.inside ? "Delete “" + shown(it) + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?" : "Delete “" + shown(it) + (it.unknown ? "” and any lines inside it?" : "”?");
         const d = it.inside > max ? "WorkFlowy can't bring it back, and with more than " + max + " lines inside it can't be undone here either."
           : "WorkFlowy can't bring it back. Ctrl+Z in Document view builds it again as new lines (links to it and mirrors of it don't come back).";
-        const ok = await (opts.confirm ? opts.confirm(q, d, { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
+        const ok = await (opts.confirm ? opts.confirm(q, d + (fw ? " " + fw : ""), { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
         if (!ok) { focusItem(it); return; }
       }
       const wasSel = selKey === it.key;
@@ -1846,7 +1877,8 @@
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; r.classList.add("oltrow"); if (c.label === "Header") r.classList.add("olthead"); }
     else t.append(render.name(c.name));
     if (c.cellLabel) { const l = document.createElement("span"); l.className = "olcl"; l.textContent = c.cellLabel + ":"; r.append(g, l, t); }
-    else r.append(g, t);
+    else r.append(g, render.clip(c), t);
+    { const f = render.files(c); if (f) r.append(f); }
     if (c.note) { const n = document.createElement("span"); n.className = "olnote"; n.title = "Has a note"; n.setAttribute("aria-label", "has a note"); n.textContent = "≡"; r.append(n); }
     if (hasKids(c)) {
       const k = document.createElement("span"); k.className = "olk";
@@ -2150,7 +2182,9 @@
     const h = el("h3", "lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.name(c.name));
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
+    { const k = render.clip(c); if (k) h.prepend(k, " "); }
     nameBox.append(h, chip);
+    { const f = render.files(c); if (f) nameBox.append(f); }
 
     // status
     const bits = [];
@@ -3117,13 +3151,16 @@
     const c = id && store.node(id); if (!c) return null;
     if (id === doc || id === root) { showMsg("That's the line you have open. Zoom out (Shift+U) to delete it."); return null; }
     const name = (render.plain(c.name).trim() || "this line").slice(0, 60);
+    const fw = await store.fileWarning(id);
+    if (!store.node(id)) return null;
+    if (fw && !hasKids(c)) { if (!await confirmDelete(`Delete “${name}”?`, fw)) { focusList(); return null; } }
     if (hasKids(c)) {
       showMsg("Counting the lines inside…");
       let n = c.childCount || 0;
       try { n = await store.countInside(id); }
       catch (x) { showMsg("Couldn't read the lines inside, so nothing was deleted: " + x.message); return null; }
       const ok = await confirmDelete(`Delete “${name}” and the ${n.toLocaleString()} line${n === 1 ? "" : "s"} inside it?`,
-        n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).");
+        (n > store.REBUILD_MAX ? "This can't be undone: WorkFlowy has no trash for it, and it's too big to build again here." : "WorkFlowy can't bring it back. Ctrl+Z here builds it again as new lines (links to it and mirrors of it are lost).") + (fw ? " " + fw : ""));
       drawStatus();
       if (!ok) { focusList(); return null; }
     }
@@ -3610,7 +3647,8 @@
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
-    if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, t);
+    if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, render.clip(c), t);
+    { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
     return row;
   }
@@ -3744,7 +3782,8 @@
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
     else t.append(render.name(c.name));
-    if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, t);
+    if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, render.clip(c), t);
+    { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
     if (hasKids(c)) {
       const k = el("span", "mtw" + (r.open ? " open" : ""), r.open ? "⊖" : (c.childCount ? c.childCount + " ⊕" : "⊕"));
@@ -5090,6 +5129,7 @@
     }
     const id = wrap.dataset.id, n = store.node(id); if (!n) return;
     if (dv.hasKids(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” has lines inside it, so it can't be joined to the one above. Move those lines first, or outdent it."); return; }
+    if (window.wbOutline.render.isFile(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” looks like an attached file, so it isn't joined to the line above: that would delete it."); return; }
     saveBlock(tx);
     const mine = textOf(tx);
     const pid = prev && prev.dataset.id, pn = pid && store.node(pid), ptx = prev && editable(prev);

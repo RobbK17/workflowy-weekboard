@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.13";
+const VERSION = "1.6.14";
 
 const http = require("http");
 const https = require("https");
@@ -145,6 +145,7 @@ function makeNode(r) {
     layoutMode: (r.data && r.data.layoutMode) || "bullets",
     completedAt: r.completedAt || null, modifiedAt: r.modifiedAt || 0,
     // mirrors (WorkFlowy's data.mirror): a mirror shows another line (its origin); an origin lists its mirrors
+    files: (r.data && Array.isArray(r.data.files) && r.data.files.length && r.data.files) || null,      // the standalone app's attachments (WorkFlowy sends none)
     mirrorOrigin: mirrorField(r, "origin_id"), mirrorIds: mirrorField(r, "mirror_ids"),
   };
 }
@@ -158,6 +159,7 @@ function mirrorField(r, k) {
 // what WorkFlowy would send as data, for answers built from the copy
 function nodeData(n) {
   const d = { layoutMode: n.layoutMode };
+  if (n.files) d.files = n.files;
   if (n.mirrorOrigin) d.mirror = { origin_id: n.mirrorOrigin };
   else if (n.mirrorIds) d.mirror = { mirror_ids: n.mirrorIds };
   return d;
@@ -349,6 +351,28 @@ function sendText(res, status, headers, text) {
 }
 function sendJson(res, status, obj) {
   sendText(res, status, { "Content-Type": "application/json", "Cache-Control": "no-store" }, JSON.stringify(obj));
+}
+
+/* POST /filelines { ids } -> { count, names }: the lines that look like an attached file (the whole line is a file name),
+   among these lines and everything inside them. WorkFlowy's API says nothing about files, so the name is all there is.
+   For the warning before a delete: Undo brings the text back, not the file. Reads the copy as it is; never downloads. */
+const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
+const looksLikeFile = (name) => FILE_LINE.test(stripHtml(name || "").replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim());
+async function serveFileLines(req, res) {
+  let ids;
+  try { ids = JSON.parse((await readBody(req, 64 * 1024)).toString()).ids; } catch (e) { /* answered below */ }
+  if (!Array.isArray(ids) || ids.length > 1000 || ids.some((x) => typeof x !== "string")) return sendJson(res, 400, { error: "ids must be a list" });
+  const names = [], seen = new Set(), stack = idx ? ids.slice() : [];
+  let count = 0;
+  while (stack.length) {
+    const n = idx.byId.get(stack.pop());
+    if (!n || seen.has(n.id)) continue;
+    seen.add(n.id);
+    if (n.mirrorOrigin) continue;                                    // deleting a mirror leaves the original, and its lines
+    if (looksLikeFile(n.name)) { count++; if (names.length < 5) names.push(stripHtml(n.name).trim()); }
+    for (const c of idx.kids.get(n.id) || []) stack.push(c.id);
+  }
+  sendJson(res, 200, { count, names });
 }
 
 // Where a mirrored line lives: its original and every mirror, each with its path and, when it sits on a calendar day,
@@ -734,7 +758,7 @@ function patchIndex(method, pathname, reqBody, resBody) {
     const n = makeNode({
       id: newId, parent_id: reqBody.parent_id, name: todo ? todo[2] : reqBody.name, note: reqBody.note,
       priority: calcPriority(reqBody.parent_id, reqBody.position),
-      data: { layoutMode: reqBody.layoutMode || (todo ? "todo" : "bullets") },
+      data: { layoutMode: reqBody.layoutMode || (todo ? "todo" : "bullets"), files: reqBody.files },
       completedAt: todo && todo[1] !== " " ? Math.floor(Date.now() / 1000) : null,
       modifiedAt: Math.floor(Date.now() / 1000),
     });
@@ -1023,7 +1047,7 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/search", "/mirrors", "/calendar/counts", "/subcounts", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const DATA_PATHS = new Set(["/search", "/mirrors", "/calendar/counts", "/subcounts", "/filelines", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
 const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
@@ -2412,6 +2436,7 @@ async function handleRequest(req, res) {
   if ((req.method === "GET" || req.method === "POST") && url.pathname === "/digest-auto") return serveDigestAuto(req, res);
   if (req.method === "GET" && url.pathname === "/mirrors") return serveMirrors(url, res);
   if (req.method === "GET" && url.pathname === "/calendar/counts") return serveCalCounts(url, res);
+  if (req.method === "POST" && url.pathname === "/filelines") return serveFileLines(req, res);
   if (req.method === "POST" && url.pathname === "/subcounts") return serveSubCounts(req, res);
   if (req.method === "GET" && url.pathname === "/item") return serveItem(url, res);
   if (req.method === "GET" && url.pathname === "/resolve") return serveResolve(url, res);

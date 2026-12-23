@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.14 (2026-12-23)
+
+- **Files are recognized by name.** A line whose whole text is a file name (`Budget.xlsx`) gets a 📎 on the board, in Panes, in search, on the phone page and in Document view; click it to open the line in WorkFlowy, where the file is. WorkFlowy's API doesn't say which lines hold a file, so a typed file name gets one too, and a renamed attachment doesn't.
+- **A warning before a file is deleted.** Deleting such a line, or a line with one anywhere inside it, says that Undo brings back the text but not the file (`POST /filelines` looks through the server's outline copy; it never asks WorkFlowy).
+
+## Document view 1.7.16 (2026-12-23)
+
+- The 📎 in front of a file's line, and the same warning when deleting (Shift+Delete and the editor popup's children). Writer doesn't join a file's line to the one above, which would delete it.
+
 ## 1.6.13 (2026-12-22)
 
 - **Lighter page loads:** the desktop page loads the add-ons' scripts as separate files (`/addon-js/…`) that the browser keeps until an add-on changes. The phone page still has them inside the page, so it works offline as before.

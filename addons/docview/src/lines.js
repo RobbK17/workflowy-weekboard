@@ -272,12 +272,14 @@
     }
     async function removeItem(it) {
       if (it.locked) return;
-      if (it.id && (it.inside || it.unknown)) {
+      const fw = it.id ? await store.fileWarning(it.id) : "";
+      if (kids.indexOf(it) < 0) return;
+      if (it.id && (it.inside || it.unknown || fw)) {
         const max = store.REBUILD_MAX || 300;
-        const q = it.inside ? "Delete “" + shown(it) + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?" : "Delete “" + shown(it) + "” and any lines inside it?";
+        const q = it.inside ? "Delete “" + shown(it) + "” and the " + it.inside + " line" + (it.inside === 1 ? "" : "s") + " inside it?" : "Delete “" + shown(it) + (it.unknown ? "” and any lines inside it?" : "”?");
         const d = it.inside > max ? "WorkFlowy can't bring it back, and with more than " + max + " lines inside it can't be undone here either."
           : "WorkFlowy can't bring it back. Ctrl+Z in Document view builds it again as new lines (links to it and mirrors of it don't come back).";
-        const ok = await (opts.confirm ? opts.confirm(q, d, { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
+        const ok = await (opts.confirm ? opts.confirm(q, d + (fw ? " " + fw : ""), { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
         if (!ok) { focusItem(it); return; }
       }
       const wasSel = selKey === it.key;

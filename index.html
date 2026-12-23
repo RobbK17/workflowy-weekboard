@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.13">
+<meta name="version" content="1.6.14">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -298,6 +298,9 @@
   .mirtag { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 3px; vertical-align: -2px; color: var(--muted); border-radius: 4px; flex: none; cursor: help; }
   .mirtag svg { width: 10px; height: 10px; display: block; }
   .mirtag.live { cursor: pointer; } .mirtag.live:hover, .mirtag.live:focus-visible { color: var(--text, inherit); background: rgba(127,127,127,.16); outline: none; }
+  .fclip { display: inline-block; flex: none; margin-right: 4px; font-size: .95em; line-height: 1.3; text-decoration: none; border-radius: 4px; cursor: pointer; }
+  .fclip:hover, .fclip:focus-visible { background: rgba(127,127,127,.18); outline: none; }
+  .card > .fclip { align-self: flex-start; margin: 1px 0 0; } .pl > .fclip { align-self: center; margin: 0 2px 0 0; }
   .card > .mirtag { align-self: flex-start; margin: 2px 0 0 2px; }
   .movepop button { padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text); cursor: pointer; font: inherit; }
   .movepop .mq button { flex: 1; white-space: nowrap; padding: 5px 4px; }
@@ -4125,7 +4128,7 @@ function groupCard(e, showDate) {
   arrow.addEventListener("click", () => { if (closed) groupsClosed.delete(b.id); else groupsClosed.add(b.id); saveGroupsClosed(); render(); });
   const title = document.createElement("span");
   title.className = "gt"; title.textContent = shownVisible(b.name) || "(empty)";
-  { const mt = mirrorTagEl(b); if (mt) title.appendChild(mt); }
+  { const mt = mirrorTagEl(b); if (mt) title.appendChild(mt); const fc = fileClip(b); if (fc) title.prepend(fc); }
   if (showDate) {
     const badge = document.createElement("span");
     badge.className = "badge";
@@ -4380,6 +4383,7 @@ function card(n, k, showDate, opts) {
   else setLinked(txt, dropMeta(tag ? dropLeads(shownName(n.name)) : tm ? dropTime(shownName(n.name)) : dropLeads(shownName(n.name))));
   if (!liveOk && cmode !== "locked") metaBadges(txt, pr, est, n.completedAt);
   { const ln = lineLink(n); if (ln) txt.appendChild(lineLinkEl(ln)); }
+  const clipEl = fileClip(n);
   const mirEl = n.pending ? null : mirrorTagEl(n);         // ◆ / ◇ right after the text, before the card's buttons
   const earlyL = parseLeads(plain(n.name));
   if ((tm || earlyL.length) && !n.completedAt) {
@@ -4413,6 +4417,7 @@ function card(n, k, showDate, opts) {
     note.className = "note"; note.textContent = plain(n.note);
     txt.appendChild(note);
   }
+  { const fr = fileRow(n); if (fr) txt.appendChild(fr); }
   const subs = document.createElement("div");
   subs.className = "subwrap"; subs.dataset.id = n.id;
   if (nested) subs.hidden = true;                          // (sub-item counts are only fetched for top-level tasks)
@@ -4431,12 +4436,12 @@ function card(n, k, showDate, opts) {
 
   const del = document.createElement("button");
   del.className = "del"; del.innerHTML = X_ICON; del.title = "Delete"; del.setAttribute("aria-label", del.title);
-  del.addEventListener("click", () => {
+  del.addEventListener("click", async () => {
     if (n.pending) { el.remove(); return; }
     const sc = prefs.showSubs && kids[n.id] ? kids[n.id].count : 0;
     if (isMirror(n)) { if (confirm("Remove this mirror? The original stays where it is.")) act(() => removeMirrors([{ id: n.id, parent: nested ? opts.bullet.id : k, node: n }])); return; }
     if (mirrorCount(n)) { showToast(`This line is mirrored in ${mirrorCount(n)} other place${mirrorCount(n) === 1 ? "" : "s"}: remove the mirror${mirrorCount(n) === 1 ? "" : "s"} first`, false); return; }
-    if (!confirm(sc ? `Delete this task and its ${sc} sub-item${sc === 1 ? "" : "s"} (and anything under them) permanently?` : "Delete this task permanently?")) return;
+    if (!(await confirmDel([n], sc ? `Delete this task and its ${sc} sub-item${sc === 1 ? "" : "s"} (and anything under them) permanently?` : "Delete this task permanently?"))) return;
     act(async () => {
       if (nested) { const info = nest[opts.bullet.id]; if (info) info.todos = info.todos.filter((x) => x !== n); }
       await deleteMany([{ id: n.id, parent: nested ? opts.bullet.id : k, node: n }]);
@@ -4460,7 +4465,7 @@ function card(n, k, showDate, opts) {
   else if (pinned) el.dataset.lock = el.dataset.lock || "prio";
   // Grip handle for same-column reorder. A time block, a nested task, a pending card, or a priority pin has none.
   const grip = (!nested && !n.pending && !el.dataset.lock) ? (() => { const g = document.createElement("button"); g.className = "grip"; g.textContent = "⠿"; g.title = "Drag to reorder"; g.setAttribute("aria-label", "Drag to reorder"); g.addEventListener("mousedown", () => { el.draggable = true; el.dataset.reorder = "1"; }); g.addEventListener("touchstart", () => { el.draggable = true; el.dataset.reorder = "1"; }, { passive: true }); return g; })() : null;
-  if (!n.pending) { const parts = [selMark(), cb, txt, ...(mirEl ? [mirEl] : []), selPick(n, k, nested ? opts.bullet : null, false), mv, del]; if (grip) parts.push(grip); el.append(...parts); }
+  if (!n.pending) { const parts = [selMark(), cb, ...(clipEl ? [clipEl] : []), txt, ...(mirEl ? [mirEl] : []), selPick(n, k, nested ? opts.bullet : null, false), mv, del]; if (grip) parts.push(grip); el.append(...parts); }
   else el.append(cb, txt, mv, del);           // reminder and repeat live in the right-click menu (live cards) or this card's own menu below
   if (!liveOk) el.addEventListener("contextmenu", (ev) => {            // plain cards have no text box, so they get a short menu of their own
     if (selMode || ev.target.closest("button, a, input, textarea, .pl-edit")) return;
@@ -4791,7 +4796,7 @@ function adLine(k, n) {                                       // n: a note node,
     b.onclick = async () => {
       kbMenu.hidden = true;
       const below = (n.children || []).length;
-      if (!confirm(`Delete this note permanently?\n\n"${(shownVisible(n.name) || "(empty)").slice(0, 80)}"` + (below ? `\n\nThe lines under it will be deleted too.` : ""))) return;
+      if (!(await confirmDel([n], `Delete this note permanently?\n\n"${(shownVisible(n.name) || "(empty)").slice(0, 80)}"` + (below ? `\n\nThe lines under it will be deleted too.` : "")))) return;
       try { ta.blur(); const sibs = (dayNotes[k] || []).map((x) => x.id), pid = n._legacy ? (noteBullet[k] && noteBullet[k].id) : k; await deleteWithUndo(n, pid, sibs, async () => { dayNotes[k] = (dayNotes[k] || []).filter((x) => x.id !== n.id); await loadDay(k); await loadNotes([k]); render(); }); } catch (e) { showError(e.message); }
     };
     kbMenu.appendChild(b);
@@ -5695,7 +5700,7 @@ function pageLine(n, level, prev, removable, fold, out, draggable) {
     minus.addEventListener("click", async () => {
       const below = countBelow(n);
       const label = shownName(n.name) || "(empty)";
-      if (!confirm(`Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) return;
+      if (!(await confirmDel([n], `Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) return;
       minus.disabled = true;
       try {
         const top = viewItem ? itemNodes : pageNodes, pi = kbParentInfo(top, viewItem ? null : pageKey(), n.id);
@@ -5982,6 +5987,7 @@ function resultEl(hit, terms, i) {
   if (hit.todo) title.append(hit.done ? "☑ " : "☐ ");
   title.append(...highlight(maskTokens(hit.name) || "(empty)", terms));
   if (hit.mirror || hit.mirrors) { const mt = mirrorTagEl({ data: { mirror: hit.mirror ? { origin_id: "x" } : { mirror_ids: Array(hit.mirrors).fill("x") } } }); if (mt) title.appendChild(mt); }
+  { const fc = fileClip(hit); if (fc) title.prepend(fc); }
   const path = document.createElement("div");
   path.className = "sp"; path.textContent = hit.path.map(maskTokens).join(" › ") || "Top level";
   row.append(title, path);
@@ -6226,6 +6232,35 @@ function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && t
 function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
 const isMirror = (n) => !!mirrorOrigin(n);
 const inMirrorPair = (n) => isMirror(n) || mirrorCount(n) > 0;
+/* Lines that hold a file. WorkFlowy's API doesn't say so, so a line counts when its whole text is a file name
+   ("Budget.xlsx"): it gets a 📎 that opens the line in WorkFlowy, where the file is, and a warning before it is deleted,
+   because Undo brings back the text but not the file. The standalone app keeps files itself (window.wbFiles, its add-on). */
+const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
+const isFileLine = (n) => document.documentElement.dataset.storage !== "local" && !!n && !n.pending && FILE_LINE.test(plain(n.name || "").replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim());
+const fileRow = (n) => (window.wbFiles && n && !n.pending ? window.wbFiles.row(n) : null);
+function fileClip(n) {
+  if (!n || !n.id || !isFileLine(n)) return null;
+  const a = document.createElement("a");
+  a.className = "fclip"; a.href = "https://workflowy.com/#/" + String(n.id).slice(-12); a.target = "_blank"; a.rel = "noopener"; a.draggable = false;
+  a.textContent = "📎"; a.title = "This looks like a file: open the line in WorkFlowy"; a.setAttribute("aria-label", "Open this file's line in WorkFlowy");
+  for (const ev of ["click", "mousedown", "dblclick"]) a.addEventListener(ev, (e) => e.stopPropagation());
+  return a;
+}
+// Files among these lines and everything inside them (the server's copy knows the lines that aren't loaded here)
+async function fileWarning(nodes) {
+  if (document.documentElement.dataset.storage === "local") return "";
+  const names = [], walk = (n) => { if (mirrorOrigin(n)) return; if (isFileLine(n)) names.push(plain(n.name).trim()); (n.children || []).forEach(walk); };
+  nodes.forEach(walk);
+  let count = names.length, list = names;
+  try {
+    const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: nodes.map((n) => n.id) }), signal: AbortSignal.timeout(3000) });
+    if (r.ok) { const j = await r.json(); if (j.count > count) { count = j.count; list = j.names; } }
+  } catch (e) { /* the lines on this page are all we know */ }
+  if (!count) return "";
+  const shown = list.slice(0, 3).map((x) => `“${x.slice(0, 60)}”`).join(", ") + (count > 3 ? ` and ${count - 3} more` : "");
+  return count === 1 ? `${shown} looks like an attached file. Undo brings back the line's text, but not the file.` : `These look like attached files: ${shown}. Undo brings back the lines' text, but not the files.`;
+}
+const confirmDel = async (nodes, msg) => { const w = await fileWarning(nodes); return confirm(msg + (w ? "\n\n📎 " + w : "")); };
 function mirrorTagEl(n) {
   const mine = isMirror(n), cnt = mirrorCount(n);
   if (!mine && !cnt) return null;
@@ -6800,7 +6835,7 @@ async function moveMany(items, dest) {
 async function snapshotTree(n) {
   const budget = { left: 300, cut: false };
   const walk = async (node, depth) => {
-    const snap = { name: node.name, note: node.note || "", layoutMode: (node.data && node.data.layoutMode) || "bullets", completedAt: node.completedAt || null, children: [] };
+    const snap = { name: node.name, note: node.note || "", layoutMode: (node.data && node.data.layoutMode) || "bullets", completedAt: node.completedAt || null, files: (node.data && node.data.files) || null, children: [] };
     if (depth >= 12) { snap.cut = true; return snap; }
     const data = await call("GET", `/nodes?parent_id=${node.id}`);
     const kidsList = ((data && data.nodes) || []).slice().sort((a, b) => a.priority - b.priority);
@@ -6820,6 +6855,7 @@ async function restoreTree(parent, s, run) {
   run = run || patient;
   const body = { parent_id: parent, name: s.name, layoutMode: s.layoutMode, position: "bottom" };
   if (s.note) body.note = s.note;
+  if (s.files) body.files = s.files;                       // standalone: its files come back with it
   if (!s.madeId) { const res = await run(() => call("POST", "/nodes", body)); s.madeId = res && res.item_id; }
   const id = s.madeId;
   if (id && s.completedAt && !s.madeDone) { await run(() => call("POST", `/nodes/${id}/complete`)); s.madeDone = true; }
@@ -7017,10 +7053,10 @@ document.getElementById("selDone").onclick = () => {
     if (r.failed) throw partly("Completed", r, list.length);
   });
 };
-document.getElementById("selDel").onclick = () => {
+document.getElementById("selDel").onclick = async () => {
   const list = [...sel.values()];
   if (!list.length) return;
-  if (!confirm(`Delete ${list.length} ${list.some((s) => s.group) ? "item" : "task"}${list.length === 1 ? "" : "s"} and everything under ${list.length === 1 ? "it" : "them"}? (You can undo this right afterwards.)`)) return;
+  if (!(await confirmDel(list.filter((s) => !isMirror(s.n)).map((s) => s.n), `Delete ${list.length} ${list.some((s) => s.group) ? "item" : "task"}${list.length === 1 ? "" : "s"} and everything under ${list.length === 1 ? "it" : "them"}? (You can undo this right afterwards.)`))) return;
   setSelMode(false);
   const it = (s) => ({ id: s.n.id, parent: s.bullet ? s.bullet.id : s.k, node: s.n });
   const mirrors = list.filter((s) => isMirror(s.n)), rest = list.filter((s) => !isMirror(s.n));
@@ -7067,7 +7103,7 @@ function openRoll({ title, items, dest, mode }) {
     t.className = "rt"; t.textContent = dropMeta(shownName(it.n.name)) || "(empty)"; metaBadges(t, prioOf(it.n), estOf(it.n), it.n.completedAt);
     const d = document.createElement("span");
     d.className = "rd"; d.textContent = it.label || (ISO_DAY.test(it.k) ? dayLabel(it.k) : "");
-    { const mt = mirrorTagEl(it.n); if (mt) t.appendChild(mt); }
+    { const mt = mirrorTagEl(it.n); if (mt) t.appendChild(mt); const fc = fileClip(it.n); if (fc) t.prepend(fc); }
     row.append(cb, t, d);
     rollList.appendChild(row);
   });
@@ -8191,7 +8227,7 @@ function kbLaneCardsEl(list, cards, parent, level, ctx, col) {
     const minus = document.createElement("button"); minus.type = "button"; minus.textContent = "−"; minus.title = "Delete this card";
     minus.onclick = async (ev) => {
       ev.stopPropagation(); const below = countBelow(card);
-      if (!confirm(`Delete this card permanently?\n\n"${shownName(card.name) || "(empty)"}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} inside will be deleted too.` : ""))) return;
+      if (!(await confirmDel([card], `Delete this card permanently?\n\n"${shownName(card.name) || "(empty)"}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} inside will be deleted too.` : "")))) return;
       minus.disabled = true; try { const pi = kbParentInfo(ctx.top || [], ctx.rootId, card.id); await deleteWithUndo(card, pi ? pi.parentId : ctx.rootId, pi ? pi.list.map((y) => y.id) : [], () => ctx.reload()); } catch (e) { showError(e.message); minus.disabled = false; }
     };
     act.append(plus, minus); el.insertBefore(act, el.querySelector(".kopen"));
@@ -8240,7 +8276,8 @@ function kbCardEl(n, col, ctx) {
   if (pr) el.classList.add("prio" + pr);
   const t = document.createElement("span"); t.className = "kct"; t.textContent = dropMeta(shownVisible(n.name)) || "(empty)"; if (kbReadEdit) t.title = "Click to edit here";
   metaBadges(t, pr, estOf(n), n.completedAt);
-  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); }
+  { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); const fc = fileClip(n); if (fc) t.prepend(fc); }
+  { const fr = fileRow(n); if (fr) t.appendChild(fr); }
   el.appendChild(t);
   if (n.note && plain(n.note).trim()) { const i = document.createElement("span"); i.className = "kic"; i.textContent = "≡"; i.title = "Has a note"; el.appendChild(i); }
   if (kbColors[n.id]) el.dataset.color = kbColors[n.id];
@@ -8328,7 +8365,7 @@ function kbCalBar(n, ctx) {
   dl.addEventListener("click", async (e) => {
     e.stopPropagation();
     const below = countBelow(n);
-    if (!confirm(`Delete this task permanently?` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) return;
+    if (!(await confirmDel([n], `Delete this task permanently?` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) return;
     try { await kbDeleteNodes(ctx, [kbFindNode(ctx.top, n.id) || n]); kbDirty = true; await ctx.reload(); } catch (x) { /* already shown */ }
   });
   const rp = mk("rm rp", REPEAT_ICON, "Repeat…");
@@ -8731,7 +8768,7 @@ async function kbSelDelete(ctx, ta) {
   const keep = nodes.filter((x) => !nodes.some((y) => y !== x && kbFindNode(y.children, x.id)));
   if (!keep.length) { kbSelClear(); return; }
   const count = keep.reduce((t, x) => t + 1 + countBelow(x), 0), names = keep.slice(0, 5).map((x) => "• " + (shownName(x.name) || "(empty)").slice(0, 60)).join("\n");
-  if (!confirm(`Delete ${count} line${count === 1 ? "" : "s"} permanently?\n\n${names}${keep.length > 5 ? `\n…and ${keep.length - 5} more` : ""}${count > keep.length ? "\n\nLines inside the selected ones are deleted too." : ""}`)) { ta.focus(); return; }
+  if (!(await confirmDel(keep, `Delete ${count} line${count === 1 ? "" : "s"} permanently?\n\n${names}${keep.length > 5 ? `\n…and ${keep.length - 5} more` : ""}${count > keep.length ? "\n\nLines inside the selected ones are deleted too." : ""}`))) { ta.focus(); return; }
   const colEl = ta.closest(".kcol"), rows = kbSelRows(colEl).map((r) => r.dataset.id), first = rows.indexOf(ids[0]), last = rows.indexOf(ids[ids.length - 1]);
   const near = rows.slice(0, first).reverse().find((x) => !ids.includes(x)) || rows.slice(last + 1).find((x) => !ids.includes(x));
   if (near) kbPendingFocus = { id: near, caret: -1 };
@@ -8895,7 +8932,7 @@ async function kbDeleteLine(n, ta, sib, ctx) {
   if (kbIsRootLine(n) || kbIsNotesLine(n)) { kbStat("That line can't be deleted here.", "err", 4000); return; }
   if (n.pending) { kbBackspace(n, ta, sib, ctx); return; }
   const below = countBelow(n), label = shownName(n.name) || "(empty)";
-  if (!confirm(`Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) { ta.focus(); return; }
+  if (!(await confirmDel([n], `Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) { ta.focus(); return; }
   const l = [...ta.closest(".kcol").querySelectorAll("textarea.pe-live")], p = l[l.indexOf(ta) - 1] || l[l.indexOf(ta) + 1];
   if (p) kbPendingFocus = { id: p.dataset.id, caret: -1 };
   ta.blur();
@@ -9214,6 +9251,7 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
     });
   }
   if (mode === "table" && kbTableOutline.has(n.id) && (n.children || []).length) { const g = document.createElement("button"); g.type = "button"; g.className = "ktgrid"; g.textContent = "Show as grid"; g.title = "Show this table as a grid again"; g.addEventListener("click", () => kbTableShow(n.id, true)); t.appendChild(g); }
+  { const fc = fileClip(n); if (fc) row.appendChild(fc); }
   row.appendChild(t);
   { const mt = n.pending ? null : mirrorTagEl(n); if (mt) row.appendChild(mt); }        // after the text; the hover bar (🔔 📅 ✕) stops before it
   if (ctx.col.kind === "calendar" && mode === "todo" && !kbIsNotesLine(n)) row.appendChild(kbCalBar(n, ctx));        // 🔔 📅 ✕ on hover, hidden while you type in the line (a new line works once it is saved)
@@ -9238,7 +9276,7 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
   const minus = document.createElement("button"); minus.className = "delc"; minus.textContent = "−"; minus.title = "Delete this line"; minus.setAttribute("aria-label", minus.title);
   minus.addEventListener("click", async () => {
     const below = countBelow(n), label = shownName(n.name) || "(empty)";
-    if (!confirm(`Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : ""))) return;
+    if (!(await confirmDel([n], `Delete this line permanently?\n\n"${label}"` + (below ? `\n\nIts ${below} line${below === 1 ? "" : "s"} underneath will be deleted too.` : "")))) return;
     minus.disabled = true;
     try { const pi = kbParentInfo(ctx.top || [], ctx.rootId, n.id); await deleteWithUndo(n, pi ? pi.parentId : ctx.rootId, pi ? pi.list.map((y) => y.id) : [], () => ctx.reload()); } catch (e) { showError(e.message); minus.disabled = false; }
   });
@@ -9621,6 +9659,7 @@ function planRow(n, k, label) {
   b.className = "bring"; b.textContent = "+ " + label; b.title = `Move to ${dayLabel(planDay)}`;
   b.addEventListener("click", () => act(() => moveMany([{ id: n.id, from: k, name: shortName(n) }], planDay)));
   const tag = mirrorTagEl(n); if (tag) t.appendChild(tag);
+  { const fc = fileClip(n); if (fc) t.prepend(fc); }
   row.append(t, d, b);
   if (canMirror() && !n.pending && k !== planDay) {          // keep it where it is and show it on this day too
     const m = document.createElement("button");

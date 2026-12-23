@@ -602,6 +602,7 @@
     }
     const id = wrap.dataset.id, n = store.node(id); if (!n) return;
     if (dv.hasKids(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” has lines inside it, so it can't be joined to the one above. Move those lines first, or outdent it."); return; }
+    if (window.wbOutline.render.isFile(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” looks like an attached file, so it isn't joined to the line above: that would delete it."); return; }
     saveBlock(tx);
     const mine = textOf(tx);
     const pid = prev && prev.dataset.id, pn = pid && store.node(pid), ptx = prev && editable(prev);

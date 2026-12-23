@@ -57,6 +57,7 @@
     return out;
   }
 
+  const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
   const render = {
     name(html, opts = {}) {
       const s = String(html || "");
@@ -146,6 +147,20 @@
       const k = n && n.mirrors;
       return k ? `Mirrored in ${k} other place${k === 1 ? "" : "s"}` : "";
     },
+    /* A line whose whole text is a file name ("Budget.xlsx"). WorkFlowy's API doesn't say which lines hold a file, so the
+       name is all there is. Never in the standalone app, which keeps files itself (window.wbFiles, its add-on). */
+    isFile(n) { return document.documentElement.dataset.storage !== "local" && !!n && FILE_LINE.test(render.plain(n.name).replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim()); },
+    // what goes in front of a line's name: a 📎 that opens a file's line in WorkFlowy; nothing for other lines
+    clip(n) {
+      if (!render.isFile(n) || String(n.id).startsWith("tmp-")) return "";
+      const a = document.createElement("a");
+      a.className = "olclip"; a.href = render.link(n.id); a.target = "_blank"; a.rel = "noopener"; a.tabIndex = -1; a.draggable = false;
+      a.textContent = "📎"; a.title = "This looks like a file: open the line in WorkFlowy"; a.setAttribute("aria-label", "Open this file's line in WorkFlowy");
+      for (const ev of ["click", "mousedown", "dblclick"]) a.addEventListener(ev, (e) => e.stopPropagation());
+      return a;
+    },
+    // the standalone app's files on a line, or nothing
+    files(n) { return (window.wbFiles && n && window.wbFiles.row(n)) || ""; },
     link(id) { return id && id !== "None" ? "https://workflowy.com/#/" + String(id).replace(/-/g, "").slice(-12) : "https://workflowy.com/"; },
   };
   window.wbOutline = window.wbOutline || {};

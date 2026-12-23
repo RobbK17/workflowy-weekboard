@@ -64,7 +64,7 @@
   function remember(entry) {
     for (const c of entry.children) nodes.set(c.id, c);
     if (entry.id !== TOP) {
-      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.truncated || entry.children.length, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
+      const own = { id: entry.id, name: entry.name, note: entry.note, layoutMode: entry.layoutMode, completedAt: entry.completedAt, modifiedAt: entry.modifiedAt, childCount: entry.truncated || entry.children.length, files: entry.files, mirrorOf: entry.mirrorOf, mirrors: entry.mirrors };
       const had = nodes.get(entry.id);
       if (entry.label && !(had && had.label)) own.label = entry.label;   // keep the label its table gave it ("Header"), so every view reads the same
       if (had) Object.assign(had, own); else nodes.set(entry.id, own);
@@ -81,7 +81,7 @@
       id: data.id, name: data.name || "", note: data.note || "", layoutMode: data.layoutMode || "bullets",
       completedAt: data.completedAt || null, modifiedAt: data.modifiedAt || null, path: data.path || [], children: data.children,
       truncated: data.truncated || 0, at: Date.now(), source: "copy",
-      table: data.table || null, tableRow: data.tableRow || null, mirrorOf: data.mirrorOf, mirrors: data.mirrors,
+      table: data.table || null, tableRow: data.tableRow || null, files: data.files, mirrorOf: data.mirrorOf, mirrors: data.mirrors,
     };
     labelTable(entry);
     return entry;
@@ -315,7 +315,7 @@
   store.create = (parentId, index, name, layoutMode, opts = {}) => {
     parentId = real(parentId);
     const tmp = "tmp-" + (++tmpSeq);
-    const child = { id: tmp, name, note: "", layoutMode: layoutMode || "bullets", completedAt: null, childCount: 0 };
+    const child = { id: tmp, name, note: "", layoutMode: layoutMode || "bullets", completedAt: null, childCount: 0, ...(opts.files ? { files: opts.files } : {}) };
     insertChild(parentId, index, child);
     nodes.set(tmp, child);
     const pe = entries.get(parentId);
@@ -328,6 +328,7 @@
       run: async () => {
         const body = { parent_id: real(parentId), name, position: index };
         if (layoutMode && layoutMode !== "bullets") body.layoutMode = layoutMode;
+        if (opts.files) body.files = opts.files;                     // standalone: the files of a line that is built again
         const r = await post("/nodes", body);
         const realId = r && r.item_id;
         if (!realId) throw new Error("WorkFlowy didn't return the new line's id.");
@@ -364,7 +365,7 @@
   store.REBUILD_MAX = REBUILD_MAX;
   async function snapshot(id, budget) {
     const n = nodes.get(id);
-    const s = { name: n ? n.name : "", note: (n && n.note) || "", layoutMode: (n && n.layoutMode) || "bullets", done: !!(n && n.completedAt), children: [], count: 0 };
+    const s = { name: n ? n.name : "", note: (n && n.note) || "", layoutMode: (n && n.layoutMode) || "bullets", done: !!(n && n.completedAt), files: (n && n.files) || null, children: [], count: 0 };
     if (n && n.childCount !== 0) {                                   // null: read live, so not known yet; look
       if (budget.left <= 0) { budget.over = true; return s; }
       const e = await store.load(id);
@@ -379,8 +380,21 @@
   }
   // How many lines are under it (read from the server's copy); for "Delete X and the N lines inside it?"
   store.countInside = async (id) => { const b = { left: 20000 }; const s = await snapshot(id, b); return s.count; };
+  // What to say before deleting a line that is, or has inside it, what looks like an attached file ("" when there is none)
+  store.fileWarning = async (id) => {
+    const render = window.wbOutline.render, n = nodes.get(real(id));
+    if (!n || n.mirrorOf || document.documentElement.dataset.storage === "local") return "";
+    let count = render.isFile(n) ? 1 : 0, names = count ? [render.plain(n.name).trim()] : [];
+    try {
+      const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [real(id)] }), signal: AbortSignal.timeout(3000) });
+      if (r.ok) { const j = await r.json(); if (j.count > count) { count = j.count; names = j.names; } }
+    } catch (e) { /* an older board, or no answer: only this line is known */ }
+    if (!count) return "";
+    const list = names.slice(0, 3).map((x) => "“" + x.slice(0, 60) + "”").join(", ") + (count > 3 ? " and " + (count - 3) + " more" : "");
+    return "📎 " + (count === 1 ? list + " looks like an attached file. Ctrl+Z brings back the line's text, but not the file." : "These look like attached files: " + list + ". Ctrl+Z brings back the lines' text, but not the files.");
+  };
   function rebuild(s, parentId, index) {
-    const id = store.create(parentId, index, s.name, s.layoutMode, { noUndo: true });
+    const id = store.create(parentId, index, s.name, s.layoutMode, { noUndo: true, files: s.files });
     if (s.note) store.setNote(id, s.note, { noUndo: true, quiet: true });
     if (s.done) store.setDone(id, true, { noUndo: true });
     s.children.forEach((c, k) => rebuild(c, id, k));
