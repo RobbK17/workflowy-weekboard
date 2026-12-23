@@ -138,7 +138,7 @@
   }
 
   /* ---------- drawing ---------- */
-  function keyOf(it, c) { return [it.kind, it.level, c.name, c.note, c.completedAt ? 1 : 0, c.layoutMode, it.kind === "table" ? ((e) => (e && e.table ? "t" + (e.v || 0) + "." + e.at : "loading"))(store.peek(it.id)) : ""].join("\u0001"); }
+  function keyOf(it, c) { return [it.kind, it.level, c.name, c.note, c.completedAt ? 1 : 0, c.layoutMode, it.kind === "table" ? ((e) => (e && e.table ? "t" + (e.v || 0) + "." + e.at : "loading"))(store.peek(it.id)) : "", (c.files || []).map((f) => f.id + f.name).join()].join("\u0001"); }
   function noteEl(raw) {
     const n = el("div", "wnote"); n.contentEditable = "false";
     n.append(render.name(raw, { links: true }));           // WorkFlowy's formatting and colors; encrypted text shows as 🔒
@@ -147,6 +147,10 @@
   }
   // A line's text in its box. A line with no text stays empty (the page shows a placeholder): what is in the box gets saved.
   function fill(tx, raw) { const t = edit.flat(raw); if (t.trim()) tx.replaceChildren(render.name(raw)); else tx.textContent = t; }
+  function filesIn(wrap, c) {
+    const old = wrap.querySelector(":scope > .wbf"), f = render.files(c); if (old) old.remove();
+    if (f) { f.contentEditable = "false"; wrap.append(f); }
+  }
   function blockEl(it, c) {
     const wrap = el("div", "wblk " + (it.kind === "head" ? "wh wh" + it.level : it.kind === "table" ? "wtbl" : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     wrap.dataset.id = c.id;
@@ -179,6 +183,7 @@
     tx.setAttribute("aria-label", it.kind === "head" ? "Heading" : "Paragraph");
     wrap.append(tx);
     if (c.note) wrap.append(noteEl(c.note));
+    filesIn(wrap, c);
     return wrap;
   }
   function draw() {
@@ -207,6 +212,7 @@
         if (b && !rebuild && (b.key === k || (b.tx && b.tx === active))) {
           if (b.tx === active && b.key !== k) {                    // being typed in: keep the text, update the look
             b.wrap.className = "wblk " + (it.kind === "head" ? "wh wh" + it.level : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "");
+            filesIn(b.wrap, c);
           }
           want.push(b.wrap); continue;
         }

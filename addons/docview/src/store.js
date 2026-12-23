@@ -442,6 +442,7 @@
     const n = nodes.get(id), own = entries.get(id); if (!n && !own) return;
     for (const x of nodes.values()) if (x.id === id || x.mirrorOf === id) { x.files = files; changed([parentIdOf(x.id), x.id].filter(Boolean)); }
     if (own) own.files = files;
+    emit({ type: "files", id });
   };
   // Take WorkFlowy's text for a line (after the change check): no write, no undo; views redraw.
   store.adopt = (id, live) => {

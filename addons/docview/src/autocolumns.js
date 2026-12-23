@@ -399,7 +399,6 @@
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
     { const k = render.clip(c); if (k) h.prepend(k, " "); }
     nameBox.append(h, chip);
-    { const f = render.files(c); if (f) nameBox.append(f); }
 
     // status
     const bits = [];
@@ -440,10 +439,22 @@
     detailEl.append(nameBox, status);
     const mir = mirrorSection(c); if (mir) detailEl.append(mir);
     detailEl.append(noteSec);
+    const fil = filesSection(c); if (fil) detailEl.append(fil);
     const tableId = tableFor(c);
     if (tableId) drawGrid(tableId, c.id);
     const ver = versionsSection(c); if (ver) detailEl.append(ver);
     detailEl.append(acts);
+  }
+
+  // the files on the line, with a way to add one (the standalone app only: WorkFlowy's API can't)
+  function filesSection(c) {
+    const id = store.realId(c.id);
+    if (!window.wbFiles || !id || String(id).startsWith("tmp-") || id === TOP_ID) return null;
+    const btn = el("button", "olsecbtn", "Add"); btn.type = "button"; btn.title = "Attach a file to this line"; btn.onclick = () => window.wbFiles.pick(id);
+    const sec = section("Files", btn), f = render.files(c);
+    if (f) sec.append(f);
+    else { const add = el("button", "oladdnote", "+ Attach a file, or drop one on the line"); add.type = "button"; add.onclick = btn.onclick; sec.append(add); }
+    return sec;
   }
 
   /* ---------- versions (the Details pane's Versions section) ----------
@@ -1689,6 +1700,7 @@
     draw();
   }
   store.on((ev) => {
+    if (ev.type === "files") { draw(); return; }                     // a file was attached, renamed or removed
     if (ev.type === "rebuilt") {                                     // undo of a delete: select the line built again
       if (isTree()) osel = ev.id; else { const p = store.parentOf(ev.id); const i = sel.indexOf(p); if (p === parentOf(ac)) sel[ac] = ev.id; else if (i >= 0) { sel[i + 1] = ev.id; sel.length = i + 2; ac = i + 1; } }
       return;

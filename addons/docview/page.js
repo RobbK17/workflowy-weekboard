@@ -443,6 +443,7 @@
     const n = nodes.get(id), own = entries.get(id); if (!n && !own) return;
     for (const x of nodes.values()) if (x.id === id || x.mirrorOf === id) { x.files = files; changed([parentIdOf(x.id), x.id].filter(Boolean)); }
     if (own) own.files = files;
+    emit({ type: "files", id });
   };
   // Take WorkFlowy's text for a line (after the change check): no write, no undo; views redraw.
   store.adopt = (id, live) => {
@@ -2190,7 +2191,6 @@
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
     { const k = render.clip(c); if (k) h.prepend(k, " "); }
     nameBox.append(h, chip);
-    { const f = render.files(c); if (f) nameBox.append(f); }
 
     // status
     const bits = [];
@@ -2231,10 +2231,22 @@
     detailEl.append(nameBox, status);
     const mir = mirrorSection(c); if (mir) detailEl.append(mir);
     detailEl.append(noteSec);
+    const fil = filesSection(c); if (fil) detailEl.append(fil);
     const tableId = tableFor(c);
     if (tableId) drawGrid(tableId, c.id);
     const ver = versionsSection(c); if (ver) detailEl.append(ver);
     detailEl.append(acts);
+  }
+
+  // the files on the line, with a way to add one (the standalone app only: WorkFlowy's API can't)
+  function filesSection(c) {
+    const id = store.realId(c.id);
+    if (!window.wbFiles || !id || String(id).startsWith("tmp-") || id === TOP_ID) return null;
+    const btn = el("button", "olsecbtn", "Add"); btn.type = "button"; btn.title = "Attach a file to this line"; btn.onclick = () => window.wbFiles.pick(id);
+    const sec = section("Files", btn), f = render.files(c);
+    if (f) sec.append(f);
+    else { const add = el("button", "oladdnote", "+ Attach a file, or drop one on the line"); add.type = "button"; add.onclick = btn.onclick; sec.append(add); }
+    return sec;
   }
 
   /* ---------- versions (the Details pane's Versions section) ----------
@@ -3480,6 +3492,7 @@
     draw();
   }
   store.on((ev) => {
+    if (ev.type === "files") { draw(); return; }                     // a file was attached, renamed or removed
     if (ev.type === "rebuilt") {                                     // undo of a delete: select the line built again
       if (isTree()) osel = ev.id; else { const p = store.parentOf(ev.id); const i = sel.indexOf(p); if (p === parentOf(ac)) sel[ac] = ev.id; else if (i >= 0) { sel[i + 1] = ev.id; sel.length = i + 2; ac = i + 1; } }
       return;
@@ -4673,7 +4686,7 @@
   }
 
   /* ---------- drawing ---------- */
-  function keyOf(it, c) { return [it.kind, it.level, c.name, c.note, c.completedAt ? 1 : 0, c.layoutMode, it.kind === "table" ? ((e) => (e && e.table ? "t" + (e.v || 0) + "." + e.at : "loading"))(store.peek(it.id)) : ""].join("\u0001"); }
+  function keyOf(it, c) { return [it.kind, it.level, c.name, c.note, c.completedAt ? 1 : 0, c.layoutMode, it.kind === "table" ? ((e) => (e && e.table ? "t" + (e.v || 0) + "." + e.at : "loading"))(store.peek(it.id)) : "", (c.files || []).map((f) => f.id + f.name).join()].join("\u0001"); }
   function noteEl(raw) {
     const n = el("div", "wnote"); n.contentEditable = "false";
     n.append(render.name(raw, { links: true }));           // WorkFlowy's formatting and colors; encrypted text shows as 🔒
@@ -4682,6 +4695,10 @@
   }
   // A line's text in its box. A line with no text stays empty (the page shows a placeholder): what is in the box gets saved.
   function fill(tx, raw) { const t = edit.flat(raw); if (t.trim()) tx.replaceChildren(render.name(raw)); else tx.textContent = t; }
+  function filesIn(wrap, c) {
+    const old = wrap.querySelector(":scope > .wbf"), f = render.files(c); if (old) old.remove();
+    if (f) { f.contentEditable = "false"; wrap.append(f); }
+  }
   function blockEl(it, c) {
     const wrap = el("div", "wblk " + (it.kind === "head" ? "wh wh" + it.level : it.kind === "table" ? "wtbl" : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     wrap.dataset.id = c.id;
@@ -4714,6 +4731,7 @@
     tx.setAttribute("aria-label", it.kind === "head" ? "Heading" : "Paragraph");
     wrap.append(tx);
     if (c.note) wrap.append(noteEl(c.note));
+    filesIn(wrap, c);
     return wrap;
   }
   function draw() {
@@ -4742,6 +4760,7 @@
         if (b && !rebuild && (b.key === k || (b.tx && b.tx === active))) {
           if (b.tx === active && b.key !== k) {                    // being typed in: keep the text, update the look
             b.wrap.className = "wblk " + (it.kind === "head" ? "wh wh" + it.level : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "");
+            filesIn(b.wrap, c);
           }
           want.push(b.wrap); continue;
         }
