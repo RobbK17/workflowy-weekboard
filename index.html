@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.10">
+<meta name="version" content="1.6.11">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -3957,14 +3957,37 @@ function scheduleKids() {
   if (!prefs.showSubs) return;
   const { late, soon } = extraKeys(peek.showLate || peek.showSoon);
   const items = [...collect(weekDays().map(key), false), ...collect(late, true), ...collect(soon, false), ...collect(planExtraKeys(), false)];
+  const want = [];
   for (const { n } of items) {
     if (kids[n.id] || kidsQueued.has(n.id)) continue;
-    kidsQueued.add(n.id);
-    gate(() => call("GET", `/nodes?parent_id=${n.id}`))
-      .then((data) => { kids[n.id] = { count: data && data.nodes ? data.nodes.length : 0 }; })
-      .catch(() => { kids[n.id] = { count: 0, failed: true }; })
-      .finally(() => { kidsQueued.delete(n.id); refreshSubs(n.id); });
+    kidsQueued.add(n.id); want.push(n.id);
   }
+  if (kidsLive) want.forEach(countLive);
+  else for (let i = 0; i < want.length; i += 500) countFromCopy(want.slice(i, i + 500));
+}
+// The counts come from the server's outline copy, all in one request. A line the copy doesn't have, or a copy that can't be
+// read, is counted live. ↻ counts everything live (kidsLive), so it always shows what WorkFlowy has now.
+let kidsLive = false, kidsRound = 0;
+function countDone(round, id, info) {
+  if (round !== kidsRound) return;                         // ↻ was pressed meanwhile: that round counts it again
+  kidsQueued.delete(id);
+  if (!kids[id]) kids[id] = info;                          // opened meanwhile: its real lines are already there
+  refreshSubs(id);
+}
+function countLive(id) {
+  const round = kidsRound;
+  gate(() => call("GET", `/nodes?parent_id=${id}`))
+    .then((data) => countDone(round, id, { count: data && data.nodes ? data.nodes.length : 0 }), () => countDone(round, id, { count: 0, failed: true }));
+}
+async function countFromCopy(ids) {
+  const round = kidsRound;
+  let counts = {};
+  try {
+    const res = await fetch("/subcounts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
+    if (res.ok) counts = (await res.json()).counts || {};
+  } catch (e) { /* counted live below */ }
+  if (round !== kidsRound) return;
+  for (const id of ids) { if (Number.isInteger(counts[id])) countDone(round, id, { count: counts[id] }); else countLive(id); }
 }
 
 function refreshSubs(id) {
@@ -5761,7 +5784,12 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === "\\") { e.preventDefault(); sideBtn.click(); }
 });
 setSidebarHidden(getBool("sideHidden", false), false);
-document.getElementById("refresh").onclick = () => { for (const id in kids) delete kids[id]; for (const id in nest) delete nest[id]; loadWeek(true); loadPage(); };
+document.getElementById("refresh").onclick = () => {
+  for (const id in kids) delete kids[id]; for (const id in nest) delete nest[id];
+  const round = ++kidsRound; kidsQueued.clear(); kidsLive = true;
+  loadWeek(true).finally(() => { if (round === kidsRound) kidsLive = false; });
+  loadPage();
+};
 // How far back Past due looks (set in Settings): All, or 1-4 weeks.
 const rangeSel = document.getElementById("optRange");
 rangeSel.value = lateRange;

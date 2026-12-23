@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.11 (2026-12-22)
+
+- **Fewer WorkFlowy requests:** the sub-item counts on the cards come from the server's outline copy in one request (`POST /subcounts`) instead of one WorkFlowy request per task. A task the copy doesn't have yet is still counted live, and ↻ counts everything live.
+
 ## Document view 1.7.14 (2026-12-22)
 
 - **Versions:** the saved files are readable only by the account that runs the board (existing ones are closed at start-up). When older versions still hold text you encrypted later, the Versions section says so and offers **Remove the old text…**, which asks first.

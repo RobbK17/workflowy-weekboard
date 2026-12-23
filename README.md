@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.10**### What's new in 1.6.10
+**Version 1.6.11**### What's new in 1.6.11
+
+- **Fewer WorkFlowy requests.** The sub-item counts on the cards come from the server's outline copy in one request, instead of one WorkFlowy request per task. Press ↻ to count them live.
+
+### What's new in 1.6.10
 
 - **Day headers stay on one line:** in narrow columns the open count becomes a small badge next to the time (and "2h 30m" becomes "2h30" if needed); hover the count for the full words.
 - Clicking any dotted day in the month calendar opens its tasks again, also days the board hadn't loaded yet.
@@ -672,7 +676,7 @@ All settings are environment variables, set the same way as the key above.
 - **Plan day limit:** how many open tasks fill the meter in Plan day (default 8). `0` turns the meter off.
 - **Plan day hours:** the hours you have for tasks in a day (0 by default, which keeps the task-count meter above). When set, the meter adds up the day's time estimates instead, for example "5h 30m of 6h planned". It turns amber at 90% and red when over, and says how many open tasks have no estimate yet.
 - **Plan day sources:** other WorkFlowy nodes, such as an Inbox or quick-capture bullet, whose open todos appear in Plan day's **Bring in** side. Type a name (optional), paste the node's link (WorkFlowy's address-bar link, `https://workflowy.com/#/<12 characters>`, or just the id) and click **Add**. Up to 6, saved in this browser, so each person adds their own node. How it works: the link ends in only the last 12 characters of the node's id, but the API wants the full id, so the board's server looks the full id up in the same in-memory copy of your outline that Search uses. The first time that reads your whole outline, which can take a moment, and the node has to exist in it. If you leave the name blank, it uses the node's own name from WorkFlowy (otherwise "Inbox"). The name is saved when you add the node, so rename it here if you rename it in WorkFlowy. Only open **todos directly under** the node are listed (plain bullets and completed tasks are left out). ✕ removes a source.
-- **Sub-items:** shows the sub-item button on tasks (on by default). The counts are loaded in the background with one small request per visible task, remembered until you press ↻, and cards in Past due and Upcoming get them too. If you have a lot of open tasks and want fewer requests to WorkFlowy, turn this off. Which cards you've opened is remembered in your browser. With Hide completed on, completed sub-items are left out of the checklist (the count still includes them).
+- **Sub-items:** shows the sub-item button on tasks (on by default). The counts are loaded in the background from the server's copy of your outline (it can be a few minutes behind changes made in WorkFlowy itself), remembered until you press ↻, which counts them live with one small request per visible task, and cards in Past due and Upcoming get them too. If you have a lot of open tasks and want fewer requests to WorkFlowy, turn this off. Which cards you've opened is remembered in your browser. With Hide completed on, completed sub-items are left out of the checklist (the count still includes them).
 
 Both panels are relative to the view. If you're looking at last week, Past due shows what was open before that week, and Upcoming shows the 14 days after it, including this week.
 
