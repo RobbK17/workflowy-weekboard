@@ -217,6 +217,17 @@ module.exports = (ctx, opts = {}) => {
     const A = indexSnap(oldRoot), B = indexSnap(newRoot), out = [];
     const kids = (info) => { const m = new Map(); for (const [id, x] of info) m.set(id, (x.node.children || []).map((c) => c.id)); return m; };
     const ka = kids(A), kb = kids(B);
+    // Each line's place among the lines a parent has in both versions, worked out once per parent (a long list has many lines to look up).
+    const placed = new Map();
+    const places = (parent) => {
+      let p = placed.get(parent);
+      if (!p) {
+        const os = ka.get(parent) || [], ns = kb.get(parent) || [], oset = new Set(os), nset = new Set(ns);
+        const rank = (ids, inBoth) => new Map(ids.filter((c) => inBoth.has(c)).map((c, i) => [c, i]));
+        placed.set(parent, (p = { before: rank(os, nset), after: rank(ns, oset) }));
+      }
+      return p;
+    };
     const nm = (info, id) => (id && info.has(id) ? plain(info.get(id).node.name) : null);
     const walkNew = (n, parent) => {
       const o = A.get(n.id);
@@ -230,9 +241,8 @@ module.exports = (ctx, opts = {}) => {
         if (n.id !== newRoot.id) {
           if (o.parent !== parent) out.push({ kind: "moved", id: n.id, name: plain(n.name), fromParent: nm(A, o.parent), toParent: nm(B, parent) });
           else {
-            const os = ka.get(parent) || [], ns = kb.get(parent) || [], oset = new Set(os), nset = new Set(ns);
-            const oc = os.filter((c) => nset.has(c)), nc = ns.filter((c) => oset.has(c));
-            if (oc.indexOf(n.id) !== nc.indexOf(n.id)) out.push({ kind: "reordered", id: n.id, name: plain(n.name), parent: nm(B, parent) });
+            const p = places(parent);
+            if (p.before.get(n.id) !== p.after.get(n.id)) out.push({ kind: "reordered", id: n.id, name: plain(n.name), parent: nm(B, parent) });
           }
         }
       } else if (parent === null || A.has(parent)) {

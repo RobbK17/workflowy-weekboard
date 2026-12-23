@@ -1,5 +1,9 @@
 # Changelog
 
+## Document view 1.7.15 (2026-12-22)
+
+- **Versions open much faster for long lists:** when comparing versions, the order of a list is worked out once instead of once per line. The changes shown are the same.
+
 ## 1.6.12 (2026-12-22)
 
 - **Smaller downloads:** the server gzips the board, the phone page and its larger JSON answers when the browser accepts it (the desktop page goes from about 1.3 MB to 0.35 MB). Behind Caddy, which already compressed them, nothing changes.
