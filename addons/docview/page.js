@@ -1367,7 +1367,8 @@
    new child doesn't add another), Shift+Enter opens the child's note (Shift+Enter or Esc in the note goes back),
    Ctrl+Enter completes it, Ctrl+Shift+↑/↓ (or Alt+↑/↓) move it, Tab / Shift+Tab indent it under the child above / out
    beside this line (it leaves the list), Shift+Delete or Ctrl+Shift+Backspace delete it, ↑/↓ go from child to child,
-   Ctrl+Shift+← goes back to the note, Esc closes the popup. Backspace on an empty child only removes one that isn't
+   Ctrl+Shift+← goes back to the note, Esc stops typing and selects the child. A selected child works like a line in
+   the columns: F2 edits, Enter adds one below, ↑/↓ choose, → opens it, ← the parent, type to jump; Esc again closes. Backspace on an empty child only removes one that isn't
    saved yet. Each save is one Ctrl+Z in Document view.
 */
 (function () {
@@ -1455,7 +1456,7 @@
       inp.setAttribute("aria-label", "Child name");
       if (it.locked) { inp.readOnly = true; inp.title = "Encrypted text: edit it in the board's item editor"; }
       inp.addEventListener("input", () => { it.md = inp.value; changed(); });
-      inp.addEventListener("focus", () => { focusKey = it.key; });
+      inp.addEventListener("focus", () => { if (focusKey !== it.key || it.edit0 == null) it.edit0 = it.md; focusKey = it.key; });
       inp.addEventListener("keydown", (e) => keys(e, it, inp));
       const line = el("div", "ollnline"); line.append(bu, inp);
       if (it.inside) {
@@ -1500,14 +1501,16 @@
     function keys(e, it, inp) {
       if (opts.onKey && opts.onKey(e, inp)) return;
       const k = e.key, ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey;
-      if (k === "Escape") { e.preventDefault(); e.stopPropagation(); select(it); return; }   // stop typing; Esc again closes the popup
+      const blankNew = !it.id && !it.md.trim() && !it.note.trim();
+      if (k === "Escape") { e.preventDefault(); e.stopPropagation(); if (blankNew) closeBlank(it); else select(it); return; }   // stop typing; Esc again closes the popup
       if (ctrl && shift && !alt && k === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); if (opts.onBack) opts.onBack(); return; }
       e.stopPropagation();
       if (k === "Enter" && shift && !ctrl && !alt) { e.preventDefault(); openNote(it); return; }
       if (k === "Enter" && ctrl && !shift && !alt) { e.preventDefault(); toggleDone(it); return; }
       if (k === "Enter" && !ctrl && !shift && !alt) {
         e.preventDefault();
-        if (!it.id && !it.md.trim()) return;                                       // an empty new child doesn't add another
+        if (blankNew) { closeBlank(it); return; }                                  // Enter on an empty new child closes it, as elsewhere
+        if (it.id && it.edit0 != null && it.md !== it.edit0) { it.edit0 = null; select(it); return; }   // as in the columns: Enter after changing a child saves it and stops; Enter again adds one
         const nu = mk(null); nu.noteOpen = false;
         kids.splice(kids.indexOf(it) + 1, 0, nu);
         focusItem(nu, 0); return;                                                  // nothing to save until it has text
@@ -1525,7 +1528,8 @@
         if (to) focusItem(to, inp.selectionStart);
         return;
       }
-      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
+      // Shift+Delete (on a Mac: fn+Shift+Delete or Cmd+Shift+Delete), or Shift+delete on a Mac's delete key when the line is empty
+      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt) || (k === "Backspace" && shift && !ctrl && !alt && !inp.value)) { e.preventDefault(); removeItem(it); return; }
       if (k === "Backspace" && !ctrl && !alt && !inp.value && inp.selectionStart === 0 && !it.locked) {
         if (it.id) { opts.message && opts.message("To delete this child, press Shift+Delete or click ✕."); return; }
         e.preventDefault();
@@ -1574,9 +1578,17 @@
     }
     /* Esc in a child stops typing and selects the child (as Esc does in Writer). Then: ↑/↓ choose another child, Enter or
        F2 (or just typing) edits it again, the other keys act on it as while typing, and Esc again closes the popup. */
+    // an empty new child that you leave (Enter or Esc) goes away, and the child before it is selected
+    function closeBlank(it) {
+      const i = kids.indexOf(it); if (i < 0) return;
+      kids.splice(i, 1);
+      const to = kids[i - 1] || kids[i];
+      if (to) select(to); else { focusKey = null; selKey = null; draw(); addBtn.focus(); }
+    }
+    const jump = { text: "", at: 0 };
     function select(it) {
       focusKey = null; selKey = it.key; draw();
-      opts.message && opts.message("Child selected · Enter or F2 to edit · ↑/↓ another child · Shift+Delete deletes · Esc again closes");
+      opts.message && opts.message("Child selected · F2 edits · Enter adds one below · → opens it · type to jump · Shift+Delete (Mac: Shift+delete) deletes · Esc again closes");
     }
     function rowKeys(e, it) {
       const k = e.key, ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey;
@@ -1585,7 +1597,12 @@
       if (ctrl && shift && !alt && k === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); selKey = null; if (opts.onBack) opts.onBack(); return; }
       e.stopPropagation();
       const i = kids.indexOf(it);
-      if ((k === "Enter" && !ctrl && !shift && !alt) || k === "F2") { e.preventDefault(); focusItem(it); return; }
+      if (k === "F2") { e.preventDefault(); focusItem(it); return; }
+      if (k === "Enter" && !ctrl && !shift && !alt) {                             // as in the columns: Enter adds a child below
+        e.preventDefault(); const nu = mk(null); nu.noteOpen = false; kids.splice(i + 1, 0, nu); focusItem(nu, 0); return;
+      }
+      if (!ctrl && !shift && !alt && k === "ArrowRight") { e.preventDefault(); selKey = null; openChild(it); return; }   // → opens the child (its children, or a first one)
+      if (!ctrl && !shift && !alt && k === "ArrowLeft") { e.preventDefault(); if (opts.onUp) { selKey = null; opts.onUp(); } return; }   // ← the parent
       if (!alt && !ctrl && !shift && (k === "ArrowUp" || k === "ArrowDown")) { e.preventDefault(); const to = kids[i + (k === "ArrowUp" ? -1 : 1)]; if (to) { selKey = to.key; draw(); } return; }
       if ((alt && !ctrl && !shift || ctrl && shift && !alt) && (k === "ArrowUp" || k === "ArrowDown")) {
         e.preventDefault(); const j = i + (k === "ArrowUp" ? -1 : 1); if (j < 0 || j >= kids.length) return;
@@ -1593,10 +1610,16 @@
       }
       if (k === "Enter" && shift && !ctrl && !alt) { e.preventDefault(); selKey = null; openNote(it); return; }
       if (k === "Enter" && ctrl && !shift && !alt) { e.preventDefault(); toggleDone(it).then(() => { selKey = it.key; focusKey = null; draw(); }); return; }
-      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
+      // a selected child: Shift+Delete, or on a Mac Shift+delete (the Backspace key) too
+      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
       if (k === "Tab" && !ctrl && !alt) { e.preventDefault(); if (shift) outdent(it); else indent(it); return; }
-      if (k.length === 1 && !ctrl && !alt && !it.locked) {                       // typing a letter edits it, at the end
-        e.preventDefault(); it.md += k; focusItem(it); changed(); return;
+      if (k.length === 1 && k !== " " && !ctrl && !alt) {                        // type to jump, as in the columns
+        e.preventDefault();
+        jump.text = (Date.now() - jump.at < 900 ? jump.text : "") + k.toLowerCase(); jump.at = Date.now();
+        const order = kids.slice(i + (jump.text.length === 1 ? 1 : 0)).concat(kids.slice(0, i + (jump.text.length === 1 ? 1 : 0)));
+        const to = order.find((c) => render.plain(namemd.fromMd(c.md || "")).trim().toLowerCase().startsWith(jump.text));
+        if (to) { selKey = to.key; draw(); }
+        return;
       }
     }
     function openNote(it) {
@@ -2790,6 +2813,7 @@
         onKey: (e) => linesKey(e),
         onOpen: (id) => openPopOn(id),
         onBack: () => focusPart(noNote ? "name" : "note"),
+        onUp: () => { if (parentId && parentId !== TOP_ID) openPopOn(parentId); },
         confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
         message: (t) => popTell(t),
       });

@@ -1059,6 +1059,7 @@
         onKey: (e) => linesKey(e),
         onOpen: (id) => openPopOn(id),
         onBack: () => focusPart(noNote ? "name" : "note"),
+        onUp: () => { if (parentId && parentId !== TOP_ID) openPopOn(parentId); },
         confirm: (q, d, l) => confirmDelete(q, d, Object.assign({ danger: true }, l)),
         message: (t) => popTell(t),
       });

@@ -1,5 +1,9 @@
 # Changelog
 
+## Document view 1.7.12 (2026-12-22)
+
+- Editor popup, children: Enter or Esc on an empty new child closes it and selects the child before it. On a Mac, Shift+delete deletes an empty or selected child. The children work like the columns: Enter after changing a child stops, and a selected child takes F2, Enter (add below), → (open), ← (parent) and type to jump.
+
 ## Document view 1.7.11 (2026-12-22)
 
 - Editor popup: room under the Name, Note and Children headings, so the formatting buttons don't overlap the box below.
