@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.15 (2026-12-23)
+
+- **Sidebar widgets** (Settings > Sidebar): **Today**, **Waiting on** (`#waiting`), **Pinned lines** and **Daily notes**, each on or off, in any order, **Stacked** (each can be folded) or as **Tabs**. Daily notes is off until you switch it on. The choices and the pins are shared between browsers with the other settings.
+- `POST /widgets` answers from the server's outline copy, and refreshes it for the widgets at most every half hour (or with the refresh button).
+- The Inbox, Pages, Groups and Reports buttons have their own panel at the bottom of the sidebar, always in view.
+
+## Document view 1.7.18 (2026-12-23)
+
+- **Line types:** click a line's bullet or number, right-click the line, or press Alt+Shift+T: Bullet, Task, Numbered, Checklist (`!list`, and the lines right under it become tasks) and headings. Also for the children in the editor popup. One Ctrl+Z undoes a change.
+- Typing `1. `, `# ` to `### ` or `- ` at the start of a line sets its type, as `[ ] ` does. A click on a task's box ticks it; numbered lines show their number, and Enter goes on with the next one.
+
 ## 1.6.14 (2026-12-23)
 
 - **Files are recognized by name.** A line whose whole text is a file name (`Budget.xlsx`) gets a 📎 on the board, in Panes, in search, on the phone page and in Document view; click it to open the line in WorkFlowy, where the file is. WorkFlowy's API doesn't say which lines hold a file, so a typed file name gets one too, and a renamed attachment doesn't.

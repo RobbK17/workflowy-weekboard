@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.14";
+const VERSION = "1.6.15";
 
 const http = require("http");
 const https = require("https");
@@ -373,6 +373,26 @@ async function serveFileLines(req, res) {
     for (const c of idx.kids.get(n.id) || []) stack.push(c.id);
   }
   sendJson(res, 200, { count, names });
+}
+
+/* The sidebar's widgets: POST { pins: [id, …], refresh } -> { waiting: [{ id, name, path, modified }], pins: [{ id, name, path,
+   done } or { id, gone }] }. waiting: open lines with #waiting in the name or note, the longest untouched first (names keep
+   their markup, the page draws them). Uses the copy it has for half an hour, so an open board doesn't make downloads. */
+const WAIT_RE = /(^|\s)#waiting(?=$|[\s.,;!?)])/i, WIDGET_MAX_AGE = 30 * 60 * 1000;
+const inMs = (t) => (t ? (t > 1e11 ? t : t * 1000) : 0);              // WorkFlowy counts in seconds
+async function serveWidgets(req, res) {
+  let b; try { b = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}"); } catch (e) { b = null; }
+  if (!b || (b.pins && (!Array.isArray(b.pins) || b.pins.length > 200 || b.pins.some((x) => typeof x !== "string")))) return sendJson(res, 400, { error: "bad request" });
+  try {
+    if (b.refresh || !idx || Date.now() - idx.at > WIDGET_MAX_AGE) await ensureIndex(!!b.refresh); else lastUse = Date.now();
+    const path = (n) => pathNames(n).slice(-2).map(maskTokens), waiting = [];
+    for (const n of idx.byId.values()) if (!n.completedAt && !n.mirrorOrigin && (n.lname.includes("#waiting") || n.lnote.includes("#waiting")) && (WAIT_RE.test(n.lname) || WAIT_RE.test(n.lnote))) waiting.push(n);
+    waiting.sort((x, y) => x.modifiedAt - y.modifiedAt);
+    sendJson(res, 200, {
+      waiting: waiting.slice(0, 100).map((n) => ({ id: n.id, name: maskTokens(n.name), path: path(n), modified: inMs(n.modifiedAt) })),
+      pins: (b.pins || []).map((id) => { const n = idx.byId.get(id); return n ? { id, name: maskTokens(n.name), path: path(n), done: !!n.completedAt } : { id, gone: true }; }),
+    });
+  } catch (e) { sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message }); }
 }
 
 // Where a mirrored line lives: its original and every mirror, each with its path and, when it sits on a calendar day,
@@ -1123,7 +1143,7 @@ async function serveMobileSettings(req, res) {
    Only the board's preference keys are accepted (never window sizes or what is folded open). Uses the same MOBILE_SYNC switch.
    `follow` is whether a browser that lost its own copy of the switch should load these choices again. */
 const DESKTOP_SETTINGS_FILE = process.env.DESKTOP_SETTINGS_FILE || path.join(__dirname, "desktop-settings.json");
-const DESKTOP_KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend"]);
+const DESKTOP_KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend", "widgets", "wgLayout", "wgPins"]);
 function writeDesktopSettings(doc) {
   const tmp = DESKTOP_SETTINGS_FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
@@ -2436,6 +2456,7 @@ async function handleRequest(req, res) {
   if ((req.method === "GET" || req.method === "POST") && url.pathname === "/digest-auto") return serveDigestAuto(req, res);
   if (req.method === "GET" && url.pathname === "/mirrors") return serveMirrors(url, res);
   if (req.method === "GET" && url.pathname === "/calendar/counts") return serveCalCounts(url, res);
+  if (req.method === "POST" && url.pathname === "/widgets") return serveWidgets(req, res);
   if (req.method === "POST" && url.pathname === "/filelines") return serveFileLines(req, res);
   if (req.method === "POST" && url.pathname === "/subcounts") return serveSubCounts(req, res);
   if (req.method === "GET" && url.pathname === "/item") return serveItem(url, res);

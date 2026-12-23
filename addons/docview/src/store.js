@@ -312,6 +312,13 @@
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
+  // A numbered line's number: its place in the run of numbered lines it is in
+  store.numberOf = (id) => {
+    const e = entries.get(parentIdOf(id)); if (!e) return 1;
+    let k = 1; for (let i = e.children.findIndex((c) => c.id === id) - 1; i >= 0 && e.children[i].layoutMode === "numbered"; i--) k++;
+    return k;
+  };
+
   store.create = (parentId, index, name, layoutMode, opts = {}) => {
     parentId = real(parentId);
     const tmp = "tmp-" + (++tmpSeq);

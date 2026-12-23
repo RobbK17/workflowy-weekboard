@@ -4,7 +4,12 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.14**
+**Version 1.6.15**
+
+### What's new in 1.6.15
+
+- **Sidebar widgets:** the space under the calendar shows **Today** (what is left of today, whatever week is on screen), **Waiting on** (open lines tagged `#waiting`, the longest untouched first) and **Pinned lines** (right-click a card, or a line in Document view > **Pin to the sidebar**). Choose them, their order, and **Stacked** or **Tabs** in **Settings > Sidebar**. **Daily notes** is now one of them, and is off until you tick it there.
+- **Line types in Document view:** click a line's bullet for Bullet, Task, Numbered, Checklist or a heading, or type `1. `, `# ` or `- ` at its start.
 
 ### What's new in 1.6.14
 

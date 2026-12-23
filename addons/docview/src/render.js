@@ -132,6 +132,7 @@
     glyph(n) {
       switch (n && n.layoutMode) {
         case "todo": return n.completedAt ? "☑" : "☐";
+        case "numbered": return window.wbOutline.store.numberOf(n.id) + ".";
         case "h1": return "H1";
         case "h2": return "H2";
         case "h3": return "H3";

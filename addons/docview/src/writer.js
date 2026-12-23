@@ -138,7 +138,7 @@
   }
 
   /* ---------- drawing ---------- */
-  function keyOf(it, c) { return [it.kind, it.level, c.name, c.note, c.completedAt ? 1 : 0, c.layoutMode, it.kind === "table" ? ((e) => (e && e.table ? "t" + (e.v || 0) + "." + e.at : "loading"))(store.peek(it.id)) : "", (c.files || []).map((f) => f.id + f.name).join()].join("\u0001"); }
+  function keyOf(it, c) { return [it.kind, it.level, c.layoutMode === "numbered" ? store.numberOf(c.id) : "", c.name, c.note, c.completedAt ? 1 : 0, c.layoutMode, it.kind === "table" ? ((e) => (e && e.table ? "t" + (e.v || 0) + "." + e.at : "loading"))(store.peek(it.id)) : "", (c.files || []).map((f) => f.id + f.name).join()].join("\u0001"); }
   function noteEl(raw) {
     const n = el("div", "wnote"); n.contentEditable = "false";
     n.append(render.name(raw, { links: true }));           // WorkFlowy's formatting and colors; encrypted text shows as 🔒
@@ -174,6 +174,7 @@
       ck.title = c.completedAt ? "Mark as not done (Ctrl+Enter)" : "Mark as done (Ctrl+Enter)";
       wrap.append(ck);
     }
+    if (c.layoutMode === "numbered") { const nb = el("span", "wnum", store.numberOf(c.id) + "."); nb.contentEditable = "false"; wrap.append(nb); }
     const tx = el("div", "wtx");
     fill(tx, c.name);
     const locked = edit.locked(c.name);
@@ -465,7 +466,7 @@
     if (pending && wrap === pending.wrap) { commitPending(); return; }
     const id = wrap.dataset.id, n = store.node(id); if (!n) return;
     // "[ ] " / "[x] " at the start makes it a to-do (as in WorkFlowy): take the brackets off and change its type
-    const t = edit.todo(textOf(tx));
+    const t = edit.mark(textOf(tx), edit.flat(n.name));
     let at = null;
     if (t) { const cr = document.activeElement === tx ? caret(tx) : null; at = cr ? Math.max(0, cr.at - t.cut) : null; tx.textContent = t.text; }
     const next = edit.retype(n.name, textOf(tx));
@@ -474,7 +475,7 @@
       store.rename(id, next, { quiet: true, base }); dv.wrote(); const b = blocks.get(id); if (b) b.key = null;
     }
     if (t) {
-      if ((n.layoutMode || "bullets") !== "todo") store.setLayout(id, "todo", { quiet: true });
+      if ((n.layoutMode || "bullets") !== t.layout) store.setLayout(id, t.layout, { quiet: true });
       if (t.done && !n.completedAt) store.setDone(id, true);
       dv.wrote(); blocks.delete(id); dv.draw();                       // draw it again, with its tick box
       if (at != null) focusId(id, at);
@@ -486,10 +487,10 @@
     const text = textOf(p.tx);
     if (!text.trim()) return null;
     pending = null;
-    const t = edit.todo(text);
-    const id = store.create(p.parentId, p.index, edit.newName(t ? t.text : text), t ? "todo" : p.layout);
+    const t = edit.mark(text);
+    const id = store.create(p.parentId, p.index, edit.newName(t ? t.text : text), t ? t.layout : p.layout);
     if (t && t.done) store.setDone(id, true);
-    if (t) { p.tx.textContent = t.text; if (!p.wrap.querySelector(".wck")) { const ck = el("button", "wck", t.done ? "☑" : "☐"); ck.type = "button"; ck.contentEditable = "false"; p.wrap.prepend(ck); } }
+    if (t) { p.tx.textContent = t.text; if (t.layout === "todo" && !p.wrap.querySelector(".wck")) { const ck = el("button", "wck", t.done ? "☑" : "☐"); ck.type = "button"; ck.contentEditable = "false"; p.wrap.prepend(ck); } }
     dv.wrote();
     p.wrap.dataset.id = id;
     blocks.set(id, { wrap: p.wrap, tx: p.tx, key: null });
@@ -534,12 +535,14 @@
     dv.showMsg(msg && !msg.startsWith("Undid") ? msg : "Undid it.");
     return true;
   }
+  const goesOn = (n) => (["todo", "numbered"].includes(n.layoutMode) ? n.layoutMode : "bullets");   // a new line after a task is a task
   function newPending(parentId, index, afterId, layout) {
     flush();
     const wrap = el("div", "wblk wp wnew lm-" + (layout || "bullets"));
     const tx = el("div", "wtx"); tx.contentEditable = PLAIN ? "plaintext-only" : "true"; tx.spellcheck = true;
     tx.setAttribute("role", "textbox"); tx.setAttribute("aria-label", "New paragraph");
     if (layout === "todo") { const ck = el("button", "wck", "☐"); ck.type = "button"; ck.contentEditable = "false"; wrap.append(ck); }
+    if (layout === "numbered") { const nb = el("span", "wnum", afterId && store.node(afterId) ? store.numberOf(afterId) + 1 + "." : "1."); nb.contentEditable = "false"; wrap.append(nb); }
     wrap.append(tx);
     pending = { wrap, tx, parentId, index, afterId, layout: layout || "bullets" };
     dv.draw();
@@ -556,7 +559,7 @@
     const c = store.node(id); if (!c) return;
     if (dv.hasKids(c)) { newPending(id, 0, id); return; }
     const p = store.parentOf(id); if (!p) return;
-    newPending(p, dv.fullIndex(p, id) + 1, id, c.layoutMode === "todo" ? "todo" : "bullets");
+    newPending(p, dv.fullIndex(p, id) + 1, id, goesOn(c));
   }
   function split(tx) {
     const wrap = tx.closest(".wblk"), cr = caret(tx); if (!cr) return;
@@ -579,7 +582,7 @@
       const p = store.parentOf(id); if (!p) return;
       const all = allBlocks(), prev = all[all.indexOf(wrap) - 1];
       saveBlock(tx);
-      newPending(p, dv.fullIndex(p, id), prev && prev.dataset.id ? prev.dataset.id : null, n.layoutMode === "todo" ? "todo" : "bullets");
+      newPending(p, dv.fullIndex(p, id), prev && prev.dataset.id ? prev.dataset.id : null, goesOn(n));
       return;
     }
     if (!after.trim()) { saveBlock(tx); newAfter(id); return; }
@@ -588,7 +591,7 @@
       if (keep !== n.name) store.rename(id, keep, { quiet: true });
       const p = intoHeading ? id : store.parentOf(id);
       const at = intoHeading ? 0 : dv.fullIndex(p, id) + 1;
-      const nid = store.create(p, at, edit.newName(after.replace(/^\s+/, "")), !intoHeading && n.layoutMode === "todo" ? "todo" : "bullets");
+      const nid = store.create(p, at, edit.newName(after.replace(/^\s+/, "")), intoHeading ? "bullets" : goesOn(n));
       store.touch([p, id]);
       dv.wrote(); dv.osel = nid;
       blocks.delete(id);                                               // its text changed: draw it again

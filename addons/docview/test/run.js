@@ -175,6 +175,12 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
     }
     check("gzip refused (q=0) and small answers are sent as they are", (await raw("/", "gzip;q=0")).enc === "" && (await raw("/docview/settings", "gzip")).enc === "");
 
+    await post("/nodes/" + ID(10), { name: "Quote #waiting" });
+    const wg = async (b) => { const r = await fetch(B + "/widgets", { method: "POST", headers: { "Content-Type": "application/json", Origin: B }, body: JSON.stringify(b) }); return { status: r.status, json: await r.json().catch(() => null) }; };
+    const w1 = await wg({ pins: [ID(1), "nope"] });
+    check("the sidebar's widgets: waiting lines and pins from the outline copy", w1.status === 200 && w1.json.waiting.length === 1 && w1.json.waiting[0].id === ID(10) && w1.json.pins[0].id === ID(1) && w1.json.pins[1].gone === true, JSON.stringify(w1));
+    check("odd widget requests are refused", (await wg({ pins: "x" })).status === 400);
+
     const page = await (await fetch(B + "/")).text();
     check("the board page has the Document view button and panel", page.includes('id="olBtn"') && page.includes('id="olPanel"'));
     // the scripts are separate files the browser may keep, run with the page's nonce, in the add-ons' order
