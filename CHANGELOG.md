@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.13 (2026-12-22)
+
+- **Lighter page loads:** the desktop page loads the add-ons' scripts as separate files (`/addon-js/…`) that the browser keeps until an add-on changes. The phone page still has them inside the page, so it works offline as before.
+
 ## Document view 1.7.15 (2026-12-22)
 
 - **Versions open much faster for long lists:** when comparing versions, the order of a list is worked out once instead of once per line. The changes shown are the same.

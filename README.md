@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.12**### What's new in 1.6.12
+**Version 1.6.13**### What's new in 1.6.13
+
+- **Lighter page loads.** The browser keeps the add-ons' scripts until an add-on changes, instead of downloading them with every load of the board.
+
+### What's new in 1.6.12
 
 - **Smaller downloads.** The server now compresses its pages and data, so the board and the phone page are about a quarter of the size to download. This helps most over Tailscale and on a phone.
 
