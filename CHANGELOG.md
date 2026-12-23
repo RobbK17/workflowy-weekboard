@@ -3,6 +3,7 @@
 ## Document view 1.7.11 (2026-12-22)
 
 - Editor popup: room under the Name, Note and Children headings, so the formatting buttons don't overlap the box below.
+- Esc in a child stops typing and selects it (↑/↓ another, Enter or F2 edits); Esc again closes the popup.
 
 ## Document view 1.7.10 (2026-12-22)
 

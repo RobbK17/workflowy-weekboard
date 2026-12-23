@@ -24,7 +24,7 @@
   function create(host, rootId, opts = {}) {
     let kids = [];
     let orig = new Map();
-    let loading = null, loadedOnce = false, saveTimer = null, focusKey = null, saving = Promise.resolve(true);
+    let loading = null, loadedOnce = false, saveTimer = null, focusKey = null, selKey = null, saving = Promise.resolve(true);
 
     const wrap = el("div", "ollines");
     const head = el("div", "ollnhead", "Children");
@@ -80,14 +80,18 @@
         empty.replaceChildren(el("b", null, "No children yet."), document.createElement("br"), document.createTextNode("Add a child, then type its name. Each child can have its own note."));
       }
       kids.forEach((it) => list.append(rowEl(it)));
-      if (focusKey) {
+      if (selKey && !focusKey) {
+        const r = list.querySelector(`.ollnrow[data-key="${selKey}"]`);
+        if (r && wrap.isConnected && !host.hidden) r.focus({ preventScroll: false });
+      } else if (focusKey) {
         const r = list.querySelector(`.ollnrow[data-key="${focusKey}"] .ollnin`);
         if (r && document.activeElement !== r && wrap.isConnected && !host.hidden) r.focus();
       }
     }
     const shown = (it) => (render.plain(namemd.fromMd(it.md || "")).trim() || "this child").slice(0, 60);
     function rowEl(it) {
-      const row = el("div", "ollnrow" + (it.done ? " done" : "")); row.dataset.key = it.key;
+      const row = el("div", "ollnrow" + (it.done ? " done" : "") + (selKey === it.key && !focusKey ? " sel" : "")); row.dataset.key = it.key; row.tabIndex = -1;
+      row.addEventListener("keydown", (e) => { if (e.target === row) rowKeys(e, it); });
       const bu = el("span", "ollnbu", it.todo ? (it.done ? "☑" : "☐") : "•");
       const inp = el("input", "ollnin"); inp.type = "text"; inp.value = it.md; inp.placeholder = it.id ? "" : "Child name";
       inp.setAttribute("aria-label", "Child name");
@@ -131,14 +135,14 @@
       saveTimer = setTimeout(() => { save(); }, 800);
     }
     function focusItem(it, at) {
-      focusKey = it.key; draw();
+      focusKey = it.key; selKey = null; draw();
       const r = list.querySelector(`.ollnrow[data-key="${it.key}"] .ollnin`);
       if (r) { r.focus(); const p = at == null ? r.value.length : Math.min(at, r.value.length); r.setSelectionRange(p, p); }
     }
     function keys(e, it, inp) {
       if (opts.onKey && opts.onKey(e, inp)) return;
       const k = e.key, ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey;
-      if (k === "Escape") return;                                                  // the popup closes
+      if (k === "Escape") { e.preventDefault(); e.stopPropagation(); select(it); return; }   // stop typing; Esc again closes the popup
       if (ctrl && shift && !alt && k === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); if (opts.onBack) opts.onBack(); return; }
       e.stopPropagation();
       if (k === "Enter" && shift && !ctrl && !alt) { e.preventDefault(); openNote(it); return; }
@@ -210,6 +214,33 @@
       opts.message && opts.message("Moved out, right after this line.");
       if (opts.onChange) opts.onChange();
     }
+    /* Esc in a child stops typing and selects the child (as Esc does in Writer). Then: ↑/↓ choose another child, Enter or
+       F2 (or just typing) edits it again, the other keys act on it as while typing, and Esc again closes the popup. */
+    function select(it) {
+      focusKey = null; selKey = it.key; draw();
+      opts.message && opts.message("Child selected · Enter or F2 to edit · ↑/↓ another child · Shift+Delete deletes · Esc again closes");
+    }
+    function rowKeys(e, it) {
+      const k = e.key, ctrl = e.ctrlKey || e.metaKey, shift = e.shiftKey, alt = e.altKey;
+      if (k === "Escape") { selKey = null; return; }                              // the popup closes
+      if (opts.onKey && opts.onKey(e, null)) return;
+      if (ctrl && shift && !alt && k === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); selKey = null; if (opts.onBack) opts.onBack(); return; }
+      e.stopPropagation();
+      const i = kids.indexOf(it);
+      if ((k === "Enter" && !ctrl && !shift && !alt) || k === "F2") { e.preventDefault(); focusItem(it); return; }
+      if (!alt && !ctrl && !shift && (k === "ArrowUp" || k === "ArrowDown")) { e.preventDefault(); const to = kids[i + (k === "ArrowUp" ? -1 : 1)]; if (to) { selKey = to.key; draw(); } return; }
+      if ((alt && !ctrl && !shift || ctrl && shift && !alt) && (k === "ArrowUp" || k === "ArrowDown")) {
+        e.preventDefault(); const j = i + (k === "ArrowUp" ? -1 : 1); if (j < 0 || j >= kids.length) return;
+        kids.splice(i, 1); kids.splice(j, 0, it); draw(); changed(); return;
+      }
+      if (k === "Enter" && shift && !ctrl && !alt) { e.preventDefault(); selKey = null; openNote(it); return; }
+      if (k === "Enter" && ctrl && !shift && !alt) { e.preventDefault(); toggleDone(it).then(() => { selKey = it.key; focusKey = null; draw(); }); return; }
+      if ((k === "Delete" && shift && !ctrl && !alt) || (k === "Backspace" && ctrl && shift && !alt)) { e.preventDefault(); removeItem(it); return; }
+      if (k === "Tab" && !ctrl && !alt) { e.preventDefault(); if (shift) outdent(it); else indent(it); return; }
+      if (k.length === 1 && !ctrl && !alt && !it.locked) {                       // typing a letter edits it, at the end
+        e.preventDefault(); it.md += k; focusItem(it); changed(); return;
+      }
+    }
     function openNote(it) {
       if (it.locked) return;
       it.noteOpen = true; focusKey = it.key; draw();
@@ -226,10 +257,12 @@
         const ok = await (opts.confirm ? opts.confirm(q, d, { yes: "Delete", no: "Cancel" }) : Promise.resolve(true));
         if (!ok) { focusItem(it); return; }
       }
+      const wasSel = selKey === it.key;
       const i = kids.indexOf(it); if (i < 0) return;
       kids.splice(i, 1);
       const next = kids[i] || kids[i - 1];
-      if (next) focusItem(next); else draw();
+      if (next && wasSel) { selKey = next.key; focusKey = null; draw(); }
+      else if (next) focusItem(next); else { selKey = null; draw(); }
       if (it.id) changed();
     }
     async function openChild(it) {

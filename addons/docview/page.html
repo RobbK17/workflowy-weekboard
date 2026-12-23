@@ -406,7 +406,8 @@
 #olPanel .olpopedname .cm-editor.cm-focused, #olPanel .olpopednote .cm-editor.cm-focused { outline-offset: -2px; }
 #olPanel .olpopsec:not(:first-child) { border-top: 1px solid var(--border); margin-top: 2px; padding-top: 7px; }
 #olPanel .ollnlist { display: flex; flex-direction: column; margin-left: 20px; }   /* children sit one level in, under the line they belong to */
-#olPanel .ollnrow { border-radius: 7px; }
+#olPanel .ollnrow { border-radius: 7px; outline: none; }
+#olPanel .ollnrow.sel, #olPanel .ollnrow:focus { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
 #olPanel .ollnrow:focus-within { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 #olPanel .ollnline { display: flex; align-items: center; gap: 4px; min-height: 30px; }
 #olPanel .ollnbu { flex: none; width: 14px; text-align: center; color: var(--muted); }
