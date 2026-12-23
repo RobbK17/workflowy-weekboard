@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.18) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.19) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -72,6 +72,7 @@ WorkFlowy keeps a table as a line whose rows are lines with no text, each holdin
 - Rows are named from their first cell, with the header's first cell in front when it is short: **Week 1**, **Week 2**… The header row shows as *Header*; a row with an empty first cell is **Row 3**, and so on. Breadcrumbs and column titles use the same names.
 - Open a row (→) and each cell is labelled with its header: `Weekly Focus: Section 3 lectures 15–45`. Edit cells as usual (F2); a row itself has no text to edit.
 - With the table line, a row or a cell selected, **Details** shows the whole table as a grid, with the selected row shaded and the selected cell outlined. It updates after you edit a cell.
+- The [editor popup](#the-editor-popup) (**Shift+Enter**) shows the whole table too, and you can type straight into its cells. On a row, it opens the table with that row shaded.
 
 ### Breadcrumbs
 
@@ -264,7 +265,7 @@ Good to know:
 
 **Shift+Enter**, **Edit** / **+ Add a note** in Details, or a click on a note in Writer opens the selected line in a box over Document view, in every view. (Turn off **Edit notes in the editor popup** in Settings > Document view to edit notes in the Details pane instead.)
 
-- The popup shows the **name**, the **note**, and the **direct children** together. **Ctrl+Shift+↑** focuses the name, **Ctrl+Shift+↓** the note, **Ctrl+Shift+→** the children. It opens with the note focused. The preview shows the name, the note, and the children indented under them. Table rows open with their name only. Tables have no children list here.
+- The popup shows the **name**, the **note**, and the **direct children** together. **Ctrl+Shift+↑** focuses the name, **Ctrl+Shift+↓** the note, **Ctrl+Shift+→** the children. It opens with the note focused. The preview shows the name, the note, and the children indented under them. A table shows its grid in the place of the children.
 - **The name** is edited as Markdown and saved as WorkFlowy's own formatting: `**bold**`, `*italics*`, `~~struck~~`, `` `code` `` and `[text](address)`, so you can add or remove formatting by typing it. Underline, colors and highlights, and dates have no Markdown, so they show as their WorkFlowy tags (`<u>…</u>`, `<span class="colored bc-yellow">…</span>`, `<time …>…</time>`) and come back exactly as they were. A name stays one line, as in WorkFlowy: **Enter** goes to the note, and pasted line breaks become spaces. `[ ] ` at its start makes the line a to-do. A name you don't change is never saved again.
 - **Formatting bar** (for the name or the note, whichever is open): **B**, *I*, U, ~~S~~, `</>` code and 🔗 link, plus **A▾** text color and **🖍▾** highlight. Select words and click; click again (or on already-marked words) to take it off. A color on words that already have one replaces it, a text color and a highlight can be combined, and **None** takes a color off (with nothing selected, a click inside colored words changes that colored stretch; anywhere else, the color goes on the whole line the cursor is on). Keys: **Ctrl+B / I / U**, **Ctrl+E** code, **Ctrl+Shift+X** strikethrough, **Ctrl+K** link, **Ctrl+Shift+H** the last color again (as in WorkFlowy). Colors offered: red, orange, yellow, green, teal, sky, blue, purple, pink, gray.
 - **Colors show in the editor:** words inside a color tag take that color or highlight, underlined words are underlined, and the tags themselves are dimmed; a selection shows on highlighted words too (drawn over them, see-through).
@@ -276,9 +277,10 @@ Good to know:
   - **Keys in a child, as in Document view:** **Enter** adds a new child below (it never splits the text); **Enter** or **Esc** on an empty new child closes it again and selects the child before it; **Shift+Enter** opens the child's note (Shift+Enter or Esc in the note goes back); **Ctrl+Enter** completes it; **Ctrl+Shift+↑/↓** (or **Alt+↑/↓**) move it; **Tab** puts it under the child above, **Shift+Tab** moves it out, right after this line (either way it leaves the list); **Shift+Delete** or **Ctrl+Shift+Backspace** deletes it (on a Mac: **fn+Shift+Delete** or **Cmd+Shift+Delete**, or **Shift+Delete** on an empty child or a selected one); **↑/↓** go from child to child; **Ctrl+Shift+←** goes back to the note; **Enter** after changing a child saves it and stops (as in the columns), and Enter again adds one; **Esc** stops typing and selects the child, and **Esc** again closes the popup.
   - **A selected child works like a line in the columns:** **F2** edits it, **Enter** adds one below, **↑/↓** choose another, **→** opens it (its children, or a first one), **←** goes to the parent, typing jumps to the child starting with those letters, and Shift+Delete, Shift+Enter, Ctrl+Enter, Ctrl+Shift+↑/↓ and Tab act on it.
   - **Deleting asks first** when the child has lines inside, or when it isn't known yet whether it has (✕ does the same). **Backspace** on an empty child only removes one that isn't saved yet; a saved child is deleted only with Shift+Delete or ✕.
+- **Tables.** On a table line, a **Table** section takes the place of Children: click a cell and type. **Tab** or **Enter** goes to the next cell, **Shift+Tab** back, **↑/↓** to the cell above or below, **Ctrl+Shift+→** from the note into the table and **Ctrl+Shift+←** back. The formatting buttons and keys work in cells as in the name, and the preview shows the grid as it will look. Only the cells you change are saved, as you pause, with the same change check as the name. Add or remove rows and columns in WorkFlowy. Cells with encrypted text show 🔒 and can't be edited here. A **row** opens its table with that row shaded and its first cell ready to type in. In the list of children, a table is marked **▦** with an **Open table · n rows** link, and its grid shows in the preview (the first 20 rows; 50 when the table itself is open).
 - **Saving** is as you pause and when you close it (**Esc**, **Shift+Enter**, **Done**, or a click outside the box). It uses the same change check as editing in place: if WorkFlowy or another computer changed the name or note since the popup opened, you're asked which to keep. Afterwards **Ctrl+Z** in Document view undoes the changes, one save at a time.
 - **Moving and resizing.** Drag the top bar (**⠿ Edit line**) to move the box, and drag its left, right or bottom edge or a bottom corner to resize it. It stays inside Document view. The place and size are remembered in this browser (as a share of the window, so they fit a different window too); **double-click the top bar** to put it back in the middle.
-- **Encrypted lines** don't open (edit them in the board's item editor). **Table rows** open with their name only.
+- **Encrypted lines** don't open (edit them in the board's item editor).
 - The editor is loaded from the board the first time the popup opens (`/docview/cm`, about 350 KB, kept by the browser for a week). If it can't load, the note is a plain text box instead.
 
 ## Deleting
@@ -406,6 +408,7 @@ The keys start with `ol.` from the add-on's first name; they were kept through t
 | `src/store.js` | `wbOutline.store` — the shared cache every view reads through. |
 | `src/render.js` | `wbOutline.render` — safe name rendering and small display helpers. |
 | `src/namemd.js` | `wbOutline.namemd` — a WorkFlowy name as Markdown and back, for the editor popup's Name mode (`toMd`, `fromMd`). Only WorkFlowy's tags come back; dates are kept exactly as WorkFlowy wrote them. |
+| `src/grid.js` | `wbOutline.grid` — a table as a grid: to read (Details, the popup's preview) and to type in (the popup's Table section). |
 | `src/types.js` | `wbOutline.types` — the menu of line types, and changing one (with checklists) as a single undo. |
 | `src/edit.js` | `wbOutline.edit` — editing helpers: the words to edit, the words to read (encrypted text as 🔒), formatting-safe saving, encrypted-line check, and spotting `[ ] ` / `[x] ` to make a to-do. |
 | `src/autocolumns.js` | The views: Auto columns, Manual columns and Outline, the document picker, breadcrumbs, Details pane, editing, deleting, the Board \| Document switch and keys. (The name dates from when it held only Auto Columns.) It shares its internals with the Writer view as `wbOutline._dv`. |
@@ -547,6 +550,13 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.19:
+
+- **Tables in the editor popup:** Shift+Enter on a table shows it as a grid you can type in, under the note. Tab or Enter goes to the next cell; it saves as you pause, and only the cells you changed.
+- A table's row opens its table with that row shaded, instead of an empty Name box.
+- In the popup's children, a table has an **Open table · n rows** link, and the preview shows its grid.
+- **Fixed:** the popup showed a "Note" heading with nothing under it for a line that can't have a note. The link to the parent reads "Week 2" for a table's row, not "Parent".
 
 1.7.18:
 

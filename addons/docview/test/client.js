@@ -118,4 +118,15 @@ module.exports = async (check) => {
   eq("a failed save lists all the text that is lost, the newest per line", ev.lost.map((x) => x.field + ":" + x.value).join("|"), "name:New line, longer|name:A second|note:A note");
   eq("and counts the lost changes that have no text", ev.others, 1);
   eq("nothing after the failed save is sent", e.log.length, 1);
+
+  // a table's cell, known only from the table's own answer (the editor popup's grid)
+  {
+    const env = storeOf(tree()), st = env.store;
+    st.know("a1", "A1"); st.rename("a1", "A1 new", { quiet: true, base: "A1" }); await settle();
+    check("a cell whose row was never opened can be saved", env.tree.a1.name === "A1 new" && env.log.length === 1, JSON.stringify(env.log));
+    await st.load("a"); st.know("a2", "old"); check("a line that is loaded keeps its own record", st.node("a2").name === "A2" && st.node("a2").note === "", JSON.stringify(st.node("a2")));
+    let asked = null; st.on((ev) => { if (ev.type === "conflict") asked = ev; });
+    env.tree.a2.name = "changed in WorkFlowy"; st.rename("a2", "mine", { quiet: true, base: "A2" }); await settle();
+    check("a cell changed elsewhere isn't overwritten", asked && asked.theirs === "changed in WorkFlowy" && env.tree.a2.name === "changed in WorkFlowy", JSON.stringify(asked));
+  }
 };

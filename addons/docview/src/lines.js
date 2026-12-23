@@ -90,6 +90,15 @@
       }
     }
     const shown = (it) => (render.plain(namemd.fromMd(it.md || "")).trim() || "this child").slice(0, 60);
+    const rowsIn = (it) => { const n = Math.max(0, it.inside - 1); return n + (n === 1 ? " row" : " rows"); };   // the header row isn't counted
+    // a child that is a table: its grid for the preview; read once, then onChange draws the preview again
+    const asked = new Set();
+    function gridOf(it) {
+      const id = store.realId(it.id), e = store.peek(id);
+      if (e && e.table) { const b = el("div", "olgridbox"); b.append(ol.grid.view(e.table.rows, { max: 20 })); return b; }
+      if (!asked.has(id)) { asked.add(id); store.load(id).then(() => { if (wrap.isConnected && opts.onRead) opts.onRead(); }, () => {}); }
+      return "";
+    }
     function glyph(it) {
       if (it.type !== "numbered") return render.glyph({ layoutMode: it.type, completedAt: it.done });
       let k = 1; for (let i = kids.indexOf(it) - 1; i >= 0 && kids[i].type === "numbered"; i--) k++; return k + ".";
@@ -126,8 +135,8 @@
       inp.addEventListener("keydown", (e) => keys(e, it, inp));
       const line = el("div", "ollnline"); line.append(bu, inp);
       if (it.inside) {
-        const open = el("button", "ollnopen", it.inside + " inside"); open.type = "button";
-        open.title = "Open this child";
+        const table = it.type === "table", open = el("button", "ollnopen", table ? "Open table · " + rowsIn(it) : it.inside + " inside"); open.type = "button";
+        open.title = table ? "Open this table and type in its cells" : "Open this child";
         open.onclick = () => openChild(it);
         line.append(open);
       }
@@ -410,8 +419,9 @@
           if (!it.md.trim() && !it.note.trim() && !it.inside) return;
           const li = el("li", it.done ? "done" : "");
           li.append(render.name(namemd.fromMd(it.md || "")));
-          if (it.inside) li.append(el("span", "ollnprevcnt", " · " + it.inside + " inside"));
+          if (it.inside) li.append(el("span", "ollnprevcnt", " · " + (it.type === "table" ? rowsIn(it) : it.inside + " inside")));
           if (it.note.trim()) li.append(el("div", "ollnprevnote", it.note));
+          if (it.id && it.inside && it.type === "table") li.append(gridOf(it));
           ul.append(li);
         });
         box.append(ul.children.length ? ul : el("p", "olmsg", "Children you add show here."));

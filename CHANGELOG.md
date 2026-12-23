@@ -1,5 +1,11 @@
 # Changelog
 
+## Document view 1.7.19 (2026-12-23)
+
+- **Tables in the editor popup:** Shift+Enter on a table shows it as a grid you can type in, under the note. Tab or Enter goes to the next cell; it saves as you pause, and only the cells you changed, with the same check for changes made elsewhere.
+- A table's row opens its table with that row shaded, instead of an empty Name box. In a line's children, a table has an **Open table · n rows** link, and the preview shows its grid.
+- Fixed: a "Note" heading with nothing under it in the popup.
+
 ## 1.6.15 (2026-12-23)
 
 - **Sidebar widgets** (Settings > Sidebar): **Today**, **Waiting on** (`#waiting`), **Pinned lines** and **Daily notes**, each on or off, in any order, **Stacked** (each can be folded) or as **Tabs**. Daily notes is off until you switch it on. The choices and the pins are shared between browsers with the other settings.

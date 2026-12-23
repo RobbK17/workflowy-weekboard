@@ -467,6 +467,8 @@
     u.undo();
     return "Undid " + u.what + ".";
   };
+  // A line seen only inside another answer (a table's cell): enough of a record to rename it. A real one is never replaced.
+  store.know = (id, name) => { if (!nodes.has(real(id))) nodes.set(real(id), { id: real(id), name }); };
   store.touch = (ids) => changed(ids.filter(Boolean));          // "these changed": views redraw them
   store.parentOf = parentIdOf;
   // Everything pushed since `mark` becomes one undo (the editor popup's Lines tab saves many changes at once).
