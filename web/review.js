@@ -1,5 +1,5 @@
 /* ---------- Review week: what got done, what slipped, and where the open tasks go ----------
-   Choices are only kept in the window until Finish review, which saves them together with one Undo. */
+   Choices are only kept in the window until Save changes, which saves them together with one Undo. */
 const rvModal = document.getElementById("rvModal"), rv$ = (id) => document.getElementById(id);
 let rvWeek = "", rvItems = [], rvDone = [], rvMoves = {}, rvTok = 0, rvBusy = false, rvState = "";
 const rvDec = new Map();                                     // task id -> a day key, "inbox", "drop" or "done"
@@ -59,18 +59,24 @@ function rvDraw() {
   const w = rvDays().map((k) => ({ k, ...rvLoadOf(k) })), cap = planHours * 60, m = cap || Math.max(1, ...w.map((x) => x.n)), sum = w.reduce((s, x) => s + x.mins, 0);
   rv$("rvNextSum").textContent = sum ? `${fmtMins(sum)} planned` : ""; rv$("rvPlan").textContent = "";
   w.forEach((x, i) => { if (i < 5 || x.n) rv$("rvPlan").appendChild(rvBar(DAY_NAMES[keyToDate(x.k).getDay()], cap ? x.mins : x.n, m, cap ? (x.mins > cap ? " over" : x.mins >= cap * 0.9 ? " warn" : "") : "", cap ? (x.mins ? fmtMins(x.mins) : "–") : x.n ? `${x.n} task${x.n === 1 ? "" : "s"}` : "–")); });
-  rv$("rvCount").textContent = rvItems.length ? `${rvDec.size} of ${rvItems.length} decided` : ""; rv$("rvGo").disabled = rvBusy; rv$("rvGo").textContent = rvBusy ? "Saving…" : "Finish review";
-  rv$("rvInfo").textContent = rvState || "Nothing changes until you press Finish review. Tasks without a choice stay where they are."; rv$("rvNote").disabled = rvBusy || wf.notes === false; if (wf.notes === false) rv$("rvNote").placeholder = "Notes are off in Settings › Features.";
+  rv$("rvCount").textContent = rvItems.length ? `${rvDec.size} of ${rvItems.length} decided` : ""; rvGoText();
+  rv$("rvInfo").textContent = rvState || "Nothing changes until you save. Tasks without a choice stay where they are."; rv$("rvNote").disabled = rvBusy || wf.notes === false; if (wf.notes === false) rv$("rvNote").placeholder = "Notes are off in Settings › Features.";
   box.scrollTop = top; if (held) { const el = [...box.querySelectorAll("[data-rv]")].find((e) => e.dataset.rv === held[0]), f = el && el.querySelector(`[data-a="${held[1]}"]`); if (f) f.focus(); }
 }
+function rvGoText() {                                        // the button says how much it will save
+  const n = rvDec.size + (rv$("rvNote").value.trim() ? 1 : 0), b = rv$("rvGo");
+  b.disabled = rvBusy || !n; b.textContent = rvBusy ? "Saving…" : n ? `Save ${n} change${n === 1 ? "" : "s"}` : "Save changes";
+}
+function rvShown(on) { rvModal.hidden = !on; rv$("rvBtn").classList.toggle("on", on); rv$("rvBtn").setAttribute("aria-pressed", String(on)); }
+rv$("rvNote").addEventListener("input", rvGoText);
 function rvOpenWin() {
   const t = rvToday(), d = todayDate().getDay(); rvWeek = d === 1 || d === 2 ? addDayKey(rvMon(t), -7) : rvMon(t);      // on Monday and Tuesday: the week that just ended
-  rvDec.clear(); rv$("rvNote").value = ""; rvModal.hidden = false; modalFocusIn(rvModal, rv$("rvGo")); rvLoad();
+  rvDec.clear(); rv$("rvNote").value = ""; rvShown(true); modalFocusIn(rvModal, rv$("rvClose")); rvLoad();
 }
 function rvCloseWin(done) {
   if (rvBusy) return;
   if (!done && (rvDec.size || rv$("rvNote").value.trim()) && !window.confirm("Close without saving your choices?")) return;
-  rvTok++; rvModal.hidden = true; modalFocusBack(rvModal); render();
+  rvTok++; rvShown(false); modalFocusBack(rvModal); render();
 }
 const rvGoTo = (n) => { if (rvDec.size && !window.confirm("Look at another week and lose the choices made here?")) return; rvDec.clear(); rvWeek = addDayKey(rvWeek, n); rvLoad(); };
 rv$("rvPrev").onclick = () => rvGoTo(-7); rv$("rvNext").onclick = () => rvGoTo(7);

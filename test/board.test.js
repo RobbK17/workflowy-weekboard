@@ -199,13 +199,14 @@ board("a filter it doesn't understand isn't saved", TAGS, async ({ p }) => {
 /* ---------- Review week ---------- */
 const SLIP = [{ in: "2027-02-02", name: "Passport" }, { in: MON, name: "Expenses ~1h" }, { in: MON, name: "Subscriptions" }, { in: TUE, name: "Old idea <b>big</b>" }, { in: TUE, name: "Really done" }, { in: TUE, name: "Undecided" }, { in: TUE, name: "Alpha", type: "bullets" }, { in: "Alpha", name: "Inside" }, { in: "2027-02-15", name: "Full day ~6h" }];
 const rvRow = (p, t) => p.locator("#rvSlip .rvli", { hasText: t });
-board("Review week: nothing is saved before Finish, then all of it, with one Undo", SLIP, async ({ p, w, stored, undo }) => {
+board("Review week: nothing is saved before Save, then all of it, with one Undo", SLIP, async ({ p, w, stored, undo }) => {
   await p.locator("#rvBtn").click(); await until("the list", async () => (await p.locator("#rvSlip [data-rv]").count()) === 7); assert.match(await rvRow(p, "Passport").innerText(), /8 days late/);
+  const go = p.locator("#rvGo"); assert.equal(await p.locator("#rvBtn").getAttribute("aria-pressed"), "true"); assert.ok(await go.isDisabled(), "nothing to save yet");
   await rvRow(p, "Expenses").getByText("Next week").click(); assert.equal(await rvRow(p, "Expenses").locator("select").inputValue(), "2027-02-16", "Monday is full");
   await rvRow(p, "Inside").getByText("Next week").click(); await rvRow(p, "Inside").locator("select").selectOption(THU);
   await rvRow(p, "Old idea").getByText("Drop").click(); await rvRow(p, "Really done").getByText("Done", { exact: true }).click(); await p.locator("#rvNote").fill("Too many <meetings>");
-  assert.match(await p.locator("#rvCount").innerText(), /4 of 7/); assert.deepEqual(await w.writes(), []);
-  await p.locator("#rvGo").click(); await until("it closes", async () => p.locator("#rvModal").isHidden());
+  assert.match(await p.locator("#rvCount").innerText(), /4 of 7/); assert.equal(await go.innerText(), "Save 5 changes"); assert.deepEqual(await w.writes(), []);
+  await p.locator("#rvGo").click(); await until("it closes", async () => p.locator("#rvModal").isHidden()); assert.equal(await p.locator("#rvBtn").getAttribute("aria-pressed"), "false");
   await stored("2027-02-16", ["Expenses ~1h"]); await stored(THU, ["Inside"]); await stored("Alpha", []); assert.deepEqual(await w.names(MON), ["Subscriptions"]);
   const dropped = await w.line("Old idea <b>big</b> #dropped"); assert.ok(dropped && dropped.completed); assert.ok((await w.line("Really done")).completed); assert.equal((await w.line("Undecided")).completed, false); assert.ok((await w.names(WED)).some((n) => /^Week review: Too many .*meetings.* !alld$/.test(n)));
   await undo(); await stored(MON, ["Expenses ~1h", "Subscriptions"]); await stored("Alpha", ["Inside"]); await until("undropped", async () => { const n = await w.line("Old idea <b>big</b>"); return n && !n.completed; }); await until("not done", async () => !(await w.line("Really done")).completed); await until("no note", async () => (await w.names(WED)).length === 0);

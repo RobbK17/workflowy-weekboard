@@ -771,7 +771,7 @@
   }
 
   /* Header buttons */
-  #planBtn.on, #selBtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #planBtn.on, #rvBtn.on, #selBtn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .setpane input[type=number] { width: 66px; }      /* the browser sizes number boxes from their range (99 vs 24.5); keep them all as wide as Plan day limit */
   .pop input[type=number] { flex: none; width: 58px; font: inherit; font-size: 13px; padding: 2px 4px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 
@@ -1251,7 +1251,7 @@
 <footer id="foot">
   <div class="tools">
     <button id="planBtn" aria-pressed="false" title="Focus on one day: see what's planned and what you could bring in">&#128197; Plan day</button>
-    <button id="rvBtn" title="What got done, what slipped, and where the open tasks go">&#9745; Review week</button>
+    <button id="rvBtn" aria-pressed="false" title="What got done, what slipped, and where the open tasks go">&#9745; Review week</button>
     <button id="kbBtn" aria-pressed="false" title="Your chosen nodes as side-by-side panes (B)" style="display:inline-flex;align-items:center;gap:6px"><svg class="pic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l4.5 2v12L3 18zM7.5 8l4.5-2v12l-4.5 2zM12 6l4.5 2v12L12 18zM16.5 8L21 6v12l-4.5 2z"/></svg> Panes</button>
   </div>
   <div class="footright">
@@ -1530,13 +1530,13 @@
 <div class="modal" id="rvModal" hidden>
   <div class="modal-box" role="dialog" aria-modal="true" aria-label="Review week">
     <div class="sm-head"><h3>Review week</h3><button id="rvPrev" class="mini" type="button" title="Earlier week" aria-label="Earlier week">&#8249;</button><span id="rvRange"></span><button id="rvNext" class="mini" type="button" title="Later week" aria-label="Later week">&#8250;</button>
-      <span class="rvsp"></span><span id="rvCount" role="status"></span><button id="rvGo" class="prim" type="button">Finish review</button><button id="rvClose" type="button" title="Close (Esc)" aria-label="Close (Esc)">&#10005;</button></div>
+      <span class="rvsp"></span><span id="rvCount" role="status"></span><button id="rvClose" type="button" title="Close without saving (Esc)" aria-label="Close without saving (Esc)">&#10005;</button></div>
     <div class="rvbody">
       <section><h4>Done <span id="rvDoneSum"></span></h4><div id="rvDays" class="rvbox"></div><div id="rvDone" class="rvbox"></div></section>
       <section><h4>Slipped <span id="rvSlipSum"></span></h4><div id="rvSlip" class="rvbox"></div></section>
       <section><h4>Next week <span id="rvNextSum"></span></h4><div id="rvPlan" class="rvbox"></div><label class="rvbox rvnote">Note for this week<textarea id="rvNote" rows="3" maxlength="500" placeholder="Optional. Kept as an all-day note."></textarea></label></section>
     </div>
-    <div class="sm-foot"><span id="rvInfo">Nothing changes until you press Finish review.</span></div>
+    <div class="sm-foot"><span id="rvInfo">Nothing changes until you save.</span><span class="rvsp"></span><button id="rvGo" class="prim" type="button" disabled>Save changes</button></div>
   </div>
 </div>
 
