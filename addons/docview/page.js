@@ -250,16 +250,16 @@
      Used for the first save of each edit, so an edit made elsewhere is never overwritten without asking. */
   const conflicts = new Map();        // "id|field" -> the conflict event waiting for an answer
   const fieldKey = (id, field) => real(id) + "|" + field;
-  function guarded(id, field, value, base, write) {
+  function guarded(id, field, value, base, write, u) {              // u: this edit's undo; an edit that wasn't written has nothing to undo
     return async () => {
       const held = conflicts.get(fieldKey(id, field));
-      if (held) { held.mine = value; return; }                     // still being asked about: nothing is written, the answer uses the newest text
+      if (held) { held.mine = value; if (u) u.dead = true; return; }                     // still being asked about: nothing is written, the answer uses the newest text
       if (base === undefined) return write();
       let live = null;
       try { const d = await call("GET", "/nodes/" + encodeURIComponent(real(id))); live = d && d.node ? (d.node[field] || "") : null; } catch (e) { live = null; }
       if (live !== null && live !== (base || "") && live !== (value || "")) {
         const ev = { type: "conflict", id, field, theirs: live, mine: value };
-        conflicts.set(fieldKey(id, field), ev); emit(ev); return;
+        conflicts.set(fieldKey(id, field), ev); if (u) u.dead = true; emit(ev); return;
       }
       return write();
     };
@@ -267,9 +267,10 @@
   // The question was answered: saves of that field still waiting are dropped (the newest is in ev.mine), and new ones go through.
   store.settleConflict = (ev) => {
     const k = fieldKey(ev.id, ev.field);
-    for (const op of ops) if (op.field && fieldKey(op.id, op.field) === k) { ev.mine = op.value; op.skip = true; }
+    for (const op of ops) if (op.field && fieldKey(op.id, op.field) === k) { ev.mine = op.value; op.skip = true; if (op.u) op.u.dead = true; }
     conflicts.delete(k);
   };
+  store.asking = (id) => conflicts.has(fieldKey(id, "name")) || conflicts.has(fieldKey(id, "note"));
 
   // Every write takes a temporary id too, also after WorkFlowy gave the line its real one (undo may still hold the old id).
   store.rename = (id, name, opts = {}) => {
@@ -278,8 +279,9 @@
     const old = n.name;
     n.name = name; n.modifiedAt = now();
     const own = entries.get(id); if (own) own.name = name;
-    if (!opts.noUndo) undoStack.push({ what: "the edit", undo: () => store.rename(id, old, { noUndo: true }) });
-    send({ what: "saving text", id, field: "name", value: name, run: guarded(id, "name", name, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { name })) });
+    const u = opts.noUndo ? null : { what: "the edit", undo: () => store.rename(id, old, { noUndo: true, base: name }) };      // only over the text this edit wrote; anything newer is asked about
+    if (u) undoStack.push(u);
+    send({ what: "saving text", id, field: "name", value: name, u, run: guarded(id, "name", name, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { name }), u) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -289,8 +291,9 @@
     const old = n.note || "";
     n.note = note; n.modifiedAt = now();
     const own = entries.get(id); if (own) { own.note = note; own.modifiedAt = n.modifiedAt; }
-    if (!opts.noUndo) undoStack.push({ what: "the note", undo: () => store.setNote(id, old, { noUndo: true }) });
-    send({ what: "saving a note", id, field: "note", value: note, run: guarded(id, "note", note, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { note })) });
+    const u = opts.noUndo ? null : { what: "the note", undo: () => store.setNote(id, old, { noUndo: true, base: note }) };
+    if (u) undoStack.push(u);
+    send({ what: "saving a note", id, field: "note", value: note, u, run: guarded(id, "note", note, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { note }), u) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -465,8 +468,9 @@
     changed([parentIdOf(id), id].filter(Boolean));
   };
 
-  store.undo = () => {
-    const u = undoStack.pop();
+  store.undo = (floor = 0) => {                                  // floor: don't go below this undoMark()
+    let u = null;
+    while (!u && undoStack.length > floor) { u = undoStack.pop(); if (u.dead) u = null; }
     if (!u) return "";
     if (!u.undo) return u.cant || "That can't be undone here.";
     u.undo();
@@ -483,7 +487,7 @@
     const parts = undoStack.splice(mark);
     if (parts.length < 2) { undoStack.push(...parts); return; }
     const cant = parts.find((u) => !u.undo);
-    undoStack.push({ what, undo: () => { for (const u of parts.reverse()) if (u.undo) u.undo(); }, cant: cant ? cant.cant : undefined });
+    undoStack.push({ what, undo: () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: cant ? cant.cant : undefined });
   };
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;
@@ -1446,13 +1450,13 @@
     n = store.node(id); if (!n) return false;
     const mark = store.undoMark(), name = n.name || "";
     if (type === "list") {
-      if (!was) store.rename(id, name + " !list");
+      if (!was) store.rename(id, name + " !list", { base: name });
       store.setLayout(id, "bullets");
       const e = store.peek(id);
       for (const c of (e ? e.children.slice() : [])) if (["bullets", "numbered"].includes(c.layoutMode || "bullets") && !isList(c.name)) store.setLayout(c.id, "todo", { quiet: true });
       store.touch([id]);
     } else {
-      if (was) store.rename(id, name.replace(LIST, "").trim());
+      if (was) store.rename(id, name.replace(LIST, "").trim(), { base: name });
       store.setLayout(id, type);
     }
     store.squash(mark, "the change of type");
@@ -3952,7 +3956,7 @@
       const blank = !render.plain(n.name || "").trim() && !n.note && n.childCount === 0 && !n.mirrorOf && !n.mirrors && !(n.files && n.files.length);
       const mark = store.undoMark();
       let t = id;
-      if (blank) { store.rename(id, "Table"); store.setLayout(id, "table"); }
+      if (blank) { store.rename(id, "Table", { base: n.name || "" }); store.setLayout(id, "table"); }
       else t = store.create(up, store.peek(up).children.findIndex((c) => c.id === id) + 1, "Table", "table");
       for (let r = 0; r < 3; r++) { const row = store.create(t, r, "", "bullets", { noUndo: !blank }); for (let k = 0; k < 2; k++) store.create(row, k, "", "bullets", { noUndo: true }); }
       store.squash(mark, "adding the table"); wrote = true;
@@ -5630,10 +5634,10 @@
     flush();
     if (g.mark !== store.undoMark()) return false;
     groups.pop();
-    const n = g.n;
+    const floor = g.mark - g.n;
     rebuild = true;                                                    // draw every block again, the one being typed in too
     let msg = "";
-    for (let i = 0; i < n; i++) msg = store.undo() || msg;
+    while (store.undoMark() > floor) msg = store.undo(floor) || msg;
     dv.wrote(); dv.draw();
     dv.showMsg(msg && !msg.startsWith("Undid") ? msg : "Undid it.");
     return true;
@@ -5691,7 +5695,7 @@
     if (!after.trim()) { saveBlock(tx); newAfter(id); return; }
     group(() => {
       const keep = edit.retype(n.name, before.replace(/\s+$/, ""));
-      if (keep !== n.name) store.rename(id, keep, { quiet: true });
+      if (keep !== n.name) { const base = bases.has(id) ? bases.get(id) : n.name; bases.delete(id); store.rename(id, keep, { quiet: true, base }); }      // changed elsewhere: asks; the new paragraph below keeps your words
       const p = intoHeading ? id : store.parentOf(id);
       const at = intoHeading ? 0 : dv.fullIndex(p, id) + 1;
       const nid = store.create(p, at, edit.newName(after.replace(/^\s+/, "")), intoHeading ? "bullets" : goesOn(n));
@@ -5704,7 +5708,9 @@
   }
   // Backspace at the start of `wrap`: join it to the paragraph above; the joined line is deleted (its text, and its
   // note, are in the paragraph above now). An empty paragraph is just deleted.
-  function joinUp(wrap) {
+  let joining = false;
+  async function joinUp(wrap) {
+    if (joining) return;
     clearTimeout(saveTimer);                                           // both paragraphs are saved below
     const prev = neighbour(wrap, -1);
     const tx = wrap.querySelector(".wtx");
@@ -5712,9 +5718,26 @@
       if (textOf(tx).trim()) commitPending();
       else { pending.wrap.remove(); pending = null; dv.draw(); if (prev) focusId(prev.dataset.id, "end"); return; }
     }
-    const id = wrap.dataset.id, n = store.node(id); if (!n) return;
+    let id = wrap.dataset.id, n = store.node(id); if (!n) return;
     if (dv.hasKids(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” has lines inside it, so it can't be joined to the one above. Move those lines first, or outdent it."); return; }
     if (window.wbOutline.render.isFile(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” looks like an attached file, so it isn't joined to the line above: that would delete it."); return; }
+    /* The joined line is deleted, so read both live first: words added elsewhere would go with it. */
+    joining = true;
+    try {
+      saveBlock(tx); if (prev && editable(prev)) saveBlock(editable(prev));
+      await store.saved();
+      const ids = [wrap, prev].filter((w) => w && w.dataset.id).map((w) => w.dataset.id);
+      const live = await Promise.all(ids.map((x) => store.checkLive(x)));
+      if (!wrap.isConnected || (prev && !prev.isConnected) || ids.some((x) => store.asking(x))) return;
+      const moved = ids.filter((x, i) => live[i] && (live[i].changed.name || live[i].changed.note));
+      if (moved.length) {
+        for (const x of moved) { const r = live[ids.indexOf(x)]; store.adopt(x, { name: r.name, note: r.note }); bases.set(x, r.name); blocks.delete(x); }
+        dv.draw(); focusId(wrap.dataset.id, 0);
+        dv.showMsg("Not joined: " + (moved.length > 1 ? "both paragraphs were" : "a paragraph was") + " changed elsewhere (in WorkFlowy or on another computer). You see the latest text now; press again to join.");
+        return;
+      }
+    } finally { joining = false; }
+    id = wrap.dataset.id; n = store.node(id); if (!n) return;
     saveBlock(tx);
     const mine = textOf(tx);
     const pid = prev && prev.dataset.id, pn = pid && store.node(pid), ptx = prev && editable(prev);
@@ -5733,9 +5756,9 @@
     group(async () => {
       if (mine.trim()) {
         const joined = edit.retype(pn.name, theirs + (theirs && !/\s$/.test(theirs) && !/^\s/.test(mine) ? " " : "") + mine);
-        if (joined !== pn.name) store.rename(pid, joined, { quiet: true });
+        if (joined !== pn.name) { bases.delete(pid); store.rename(pid, joined, { quiet: true, base: pn.name }); }
       }
-      if (n.note) store.setNote(pid, pn.note ? pn.note + "\n\n" + n.note : n.note, { quiet: true });
+      if (n.note) store.setNote(pid, pn.note ? pn.note + "\n\n" + n.note : n.note, { quiet: true, base: pn.note || "" });
       await store.remove(id);
       dv.wrote();
       store.touch([store.parentOf(pid), pid]);
@@ -5829,7 +5852,7 @@
         const words = k === parts.length - 2 ? line + after : line;
         last = store.create(p, at++, edit.newName(words), "bullets");
       });
-      if (after && last === id) { const n = store.node(id); store.rename(id, edit.retype(n.name, before + parts[0] + after), { quiet: true }); }
+      if (after && last === id) { const n = store.node(id); store.rename(id, edit.retype(n.name, before + parts[0] + after), { quiet: true, base: n.name }); }
       store.touch([p, id]); dv.wrote(); blocks.delete(id); dv.osel = last; dv.draw();
       focusId(last, Math.max(0, textOf(blocks.get(last) && blocks.get(last).tx).length - after.length));
     });

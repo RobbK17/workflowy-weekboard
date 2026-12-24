@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.16**
+**Version 1.6.17**
+
+### What's new in 1.6.17
+
+- **Edits made elsewhere are safer.** Pages, the item window, table cells and the phone's editing sheets ask before saving over text that was changed in WorkFlowy or on another device. Setting a priority, estimate, time, reminder or repeat changes only that tag and keeps the newer words, and so does its Undo.
 
 ### What's new in 1.6.16
 
