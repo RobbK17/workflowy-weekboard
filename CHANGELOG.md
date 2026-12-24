@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.22 (2026-12-23)
+
+Tests for the main board, and two fixes they led to.
+
+- **Add task no longer loses text.** What you typed while the task before it was still being saved disappeared when the board was drawn again. The text, its hint and the cursor now stay.
+- **Signed out (hosted modes):** `/widgets` and `/digest-auto` answer "login required" like the other data addresses, instead of sending the sign-in page. They were already closed to anyone not signed in.
+- **Tests:** `node test/run.js` runs all tests of the board and the add-ons, and GitHub runs them on every pull request. See `test/README.md`.
+
 ## License change (2026-12-23)
 
 - The project is now under the **PolyForm Noncommercial License 1.0.0**: free for personal and other noncommercial use, no commercial use. It replaces the MIT license that was in the repository for a short time on the same day. The code is the same as 1.6.21.

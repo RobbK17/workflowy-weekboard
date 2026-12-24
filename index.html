@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.21">
+<meta name="version" content="1.6.22">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -3744,6 +3744,7 @@ function fitDayHeads() {                                     // the same for eve
 try { new ResizeObserver(() => fitDayHeads()).observe(document.getElementById("board")); } catch (e) { /* no observer: fitted after each draw only */ }
 function render() {
   if (deferRedraw("render", render)) return;
+  { const a = document.activeElement; if (a && a.matches && a.matches("#board input.add[data-day]")) dayFocus = a.dataset.day; }      // typing in an Add task box: the new one takes the cursor
   const days = weekDays();
   calEnsure(calVisibleKeys(), calRedraw);                  // meetings for the days shown (the board draws what it has now and again when they arrive)
   const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -7150,12 +7151,14 @@ function makeAddBox(k) {
   const hint = document.createElement("div");
   hint.className = "addhint"; hint.hidden = true;
   addDrafted(add, "day:" + k);
-  add.addEventListener("input", () => {
+  const says = () => {
     const p = parseDateWords(add.value, todayDate(), k);
     hint.hidden = !p;
     if (p) hint.textContent = `→ ${dayLabel(p.k)}${qaSays(p)} · Shift+Enter adds it here as typed`;
-  });
-  if (dayFocus === k) requestAnimationFrame(() => { if (!add.isConnected) return; add.focus(); if (dayFocus === k) dayFocus = null; });      // drawn again before the next frame: the new box takes the cursor
+  };
+  add.addEventListener("input", says); says();                 // also for text kept through a redraw
+  add.dataset.day = k;
+  if (dayFocus === k) queueMicrotask(() => { if (!add.isConnected) return; add.focus(); if (dayFocus === k) dayFocus = null; });      // as soon as the board is drawn, so no key you press is missed
   add.addEventListener("keydown", async (e) => {
     if (e.key === "Escape") { addDraft.delete("day:" + k); dayOpen[k] = null; render(); return; }
     if (e.key !== "Enter" || !add.value.trim()) return;
@@ -8796,10 +8799,10 @@ function putUnsaved(ta, n, field) {
   const u = n && unsavedText.get(n.id + "|" + field); if (!u || ta._enc) return;
   ta.value = u.text; ta._hid = false; ta.classList.add("notsaved"); ta.title = "Not saved yet. Click in and out of the text to try again.";
 }
-const addDraft = new Map();                                     // text of an add box whose task couldn't be added, by box
+const addDraft = new Map();                                     // what is typed in an add box and not added yet, by box: it outlives a redraw, and gets a task back that couldn't be added
 function addDrafted(inp, key) {
   if (addDraft.has(key)) inp.value = addDraft.get(key);
-  inp.addEventListener("input", () => { if (addDraft.has(key)) addDraft.set(key, inp.value); });
+  inp.addEventListener("input", () => { if (inp.value) addDraft.set(key, inp.value); else addDraft.delete(key); });
 }
 async function addOrKeep(inp, key, typed, fn) {                 // on failure the box gets its text back, in front of anything typed since
   addDraft.delete(key);
