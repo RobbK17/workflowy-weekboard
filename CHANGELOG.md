@@ -8,7 +8,7 @@ Fixes found while writing tests for Panes, Daily notes, time blocking and the ph
 
 - **Text typed after Enter goes to the new line.** On a slow connection, "Car, Enter, Bike, Enter" typed quickly became one line, "CarBike", because the new line only opens once the one above is saved. What you type meanwhile is now kept for the new line. This was so in Panes, Daily notes, cards you edit in place and all-day notes; the add box in Panes lost the text.
 - **Time blocking:** letting go of a block's lower edge over the greyed-out Cancel or Save button left the drag stuck and ignored the new length.
-- **Review week:** the button is highlighted while the window is open, like Plan day and Panes. "Finish review" is now **Save 3 changes** at the bottom right, away from the ✕, which closes without saving.
+- **Review week fills the page,** like Plan day and Panes, with **← Week board** at the top left and its button highlighted. Go through several weeks with ‹ and ›: your choices and notes are kept, **Save 5 changes** saves them all, and you stay in the review. Under older weeks, open tasks go to this week, not to a week that is over.
 - **Panes:** "0 of 3 tasks done" at the top of a column now changes when you tick a line.
 - **Smaller pieces:** time blocking, Daily notes, Panes, hours, filters and Review week moved out of `index.html` into `web/`. The server puts them back as it serves the page, so nothing changes in the browser. The date words of the Add task box are now one file for the board, the phone page and `/capture`.
 

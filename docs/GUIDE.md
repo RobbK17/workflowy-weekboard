@@ -14,7 +14,7 @@ A day that is over suggests one task to move, to the shown day with the most roo
 
 **Review week**, next to Plan day, shows three things side by side: what you completed, by day; what slipped; and how full next week is. On Monday and Tuesday it opens on the week that just ended.
 
-For each open task choose **Next week** (it picks the first day with room, and you can change the day), **Drop** or **Done**. A dropped task is ticked off with the tag `#dropped` and left out of the Done list; nothing is deleted. The note is kept as an all-day note. Nothing is saved until you press **Save changes** (bottom right), and one Undo takes all of it back.
+For each open task choose **Next week** (it picks the first day with room, and you can change the day), **Drop** or **Done**. A dropped task is ticked off with the tag `#dropped` and left out of the Done list; nothing is deleted. The note is kept as an all-day note. With ‹ and › you can go through several weeks: the choices and notes you made stay. Nothing is saved until you press **Save changes** (top right), which saves them all, and one Undo takes all of it back.
 
 "Moved 4 times" counts how often a task was moved to a later day on the board or the phone, from this version on. Only ids, days and counts are kept, in `weekboard-moves.json` next to the server.
 

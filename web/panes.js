@@ -1673,6 +1673,7 @@ document.addEventListener("keydown", (e) => {                   // Esc closes th
 function kbMoveCol(i, d) { const j = i + d; if (j < 0 || j >= kbCols.length) return; [kbCols[i], kbCols[j]] = [kbCols[j], kbCols[i]]; kbSaveCols(); kbRender(); kbRenderSettings(); }
 function kbOpen() {
   if (kbIsOpen()) return;
+  if (!rvLeave()) return;
   if (planMode) setPlanMode(false);                                            // Plan day and Panes never stay open together
   if (kbHost && kbHost.kind === "page") kbHostEnd();
   try { sessionStorage.setItem("kbOn", "1"); } catch (e) {}                    // remembered for this browser tab, like Plan day
@@ -1688,7 +1689,7 @@ function kbClose(quiet) {
   if (!viewItem) renderPage();
 }
 function kbOpenSetup() { setSettingsOpen(true); showSettingsSection("kanban"); kbRenderSettings(); document.getElementById("kbLink").focus(); }
-kbBtn.onclick = () => { if (kbIsOpen()) kbClose(); else if (!kbCols.length) { kbOpen(); kbOpenSetup(); } else kbOpen(); };
+kbBtn.onclick = () => { if (kbIsOpen()) kbClose(); else if (!kbCols.length) { kbOpen(); if (kbIsOpen()) kbOpenSetup(); } else kbOpen(); };
 document.getElementById("planBtn").addEventListener("click", () => kbClose(true));
 document.getElementById("kbBack").onclick = () => kbClose();
 document.getElementById("kbRefresh").onclick = () => kbLoadAll(true, true);

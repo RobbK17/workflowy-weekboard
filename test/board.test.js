@@ -206,20 +206,35 @@ board("Review week: nothing is saved before Save, then all of it, with one Undo"
   await rvRow(p, "Inside").getByText("Next week").click(); await rvRow(p, "Inside").locator("select").selectOption(THU);
   await rvRow(p, "Old idea").getByText("Drop").click(); await rvRow(p, "Really done").getByText("Done", { exact: true }).click(); await p.locator("#rvNote").fill("Too many <meetings>");
   assert.match(await p.locator("#rvCount").innerText(), /4 of 7/); assert.equal(await go.innerText(), "Save 5 changes"); assert.deepEqual(await w.writes(), []);
-  await p.locator("#rvGo").click(); await until("it closes", async () => p.locator("#rvModal").isHidden()); assert.equal(await p.locator("#rvBtn").getAttribute("aria-pressed"), "false");
+  await p.locator("#rvGo").click(); await until("it stays open, with the rest", async () => (await p.locator("#rvSlip [data-rv]").count()) === 3 && await go.isDisabled()); assert.match(await p.locator("#rvDone").innerText(), /Really done/);
   await stored("2027-02-16", ["Expenses ~1h"]); await stored(THU, ["Inside"]); await stored("Alpha", []); assert.deepEqual(await w.names(MON), ["Subscriptions"]);
   const dropped = await w.line("Old idea <b>big</b> #dropped"); assert.ok(dropped && dropped.completed); assert.ok((await w.line("Really done")).completed); assert.equal((await w.line("Undecided")).completed, false); assert.ok((await w.names(WED)).some((n) => /^Week review: Too many .*meetings.* !alld$/.test(n)));
   await undo(); await stored(MON, ["Expenses ~1h", "Subscriptions"]); await stored("Alpha", ["Inside"]); await until("undropped", async () => { const n = await w.line("Old idea <b>big</b>"); return n && !n.completed; }); await until("not done", async () => !(await w.line("Really done")).completed); await until("no note", async () => (await w.names(WED)).length === 0);
+  await until("all back in the list", async () => (await p.locator("#rvSlip [data-rv]").count()) === 7); await p.locator("#rvBack").click(); assert.equal(await p.locator("#rvBtn").getAttribute("aria-pressed"), "false"); assert.ok(await p.locator("#board").isVisible());
 }, { storage: { planHours: "6" } });
 board("Review week: what was done, by day, without dropped tasks", [{ in: MON, name: "Sent notes ~30m", done: "2027-02-08T15:00:00-05:00" }, { in: TUE, name: "Fixed <b>login</b> ~1h", done: "2027-02-09T23:30:00-05:00" }, { in: TUE, name: "Gave up #dropped", done: "2027-02-09T10:00:00-05:00" }, { in: TUE, name: "Last week", done: "2027-02-05T10:00:00-05:00" }], async ({ p }) => {
   await p.locator("#rvBtn").click(); await until("the total", async () => /2 tasks · 1h 30m/.test(await p.locator("#rvDoneSum").innerText())); assert.match((await p.locator("#rvDays").innerText()).replace(/\s+/g, " "), /Mon 1 Tue 1 Wed 0/); assert.match(await p.locator("#rvDone").innerText(), /Fixed login/); assert.match(await p.locator("#rvSlip").innerText(), /Nothing slipped/);
 });
-board("Review week: closing with choices asks, and a save that fails keeps the rest", SLIP, async ({ p, w }) => {
+board("Review week: leaving with choices asks, and a save that fails keeps the rest", SLIP, async ({ p, w }) => {
   let asked = 0; p.on("dialog", (d) => { asked++; return d.dismiss(); });
   await p.locator("#rvBtn").click(); await until("the list", async () => (await p.locator("#rvSlip [data-rv]").count()) === 7); await rvRow(p, "Subscriptions").getByText("Done", { exact: true }).click(); await rvRow(p, "Undecided").getByText("Done", { exact: true }).click();
-  await p.keyboard.press("Escape"); assert.equal(asked, 1); assert.ok(await p.locator("#rvModal").isVisible());
+  await p.keyboard.press("Escape"); assert.equal(asked, 1); await p.locator("#planBtn").click(); await p.locator("#kbBtn").click(); await p.locator("#rvBtn").click(); assert.equal(asked, 4); assert.ok(await p.locator("#review").isVisible()); assert.ok(await p.locator("#plan").isHidden());
   await w.fail("POST", 500, 1); await p.locator("#rvGo").click(); await until("it says so", async () => /Not everything was saved/.test(await p.locator("#rvInfo").innerText())); assert.equal(await p.locator("#rvSlip [aria-pressed=true]").count(), 2, "the choices are still there");
   await p.locator("#rvGo").click(); await until("saved", async () => (await w.line("Subscriptions")).completed && (await w.line("Undecided")).completed);
+});
+board("Review week: choices in several weeks are saved together, without leaving", [{ in: "2027-01-26", name: "From January" }, { in: "2027-02-02", name: "From last week" }, { in: MON, name: "From this week" }], async ({ p, w, stored, undo }) => {
+  const n = (k) => until(k + " rows", async () => (await p.locator("#rvSlip [data-rv]").count()) === k), go = p.locator("#rvGo");
+  await p.locator("#rvBtn").click(); await n(2); await rvRow(p, "From this week").getByText("Next week").click(); await p.locator("#rvNote").fill("This one");
+  await p.locator("#rvPrev").click(); await n(1); assert.equal(await p.locator("#rvPlanHead").innerText(), "This week"); assert.match(await p.locator("#rvCount").innerText(), /0 of 1 decided · 1 in other weeks/); assert.equal(await p.locator("#rvNote").inputValue(), "");
+  await p.locator("#rvNote").fill("Last one"); await rvRow(p, "From last week").getByText("Drop").click(); await p.locator("#rvPrev").click(); await n(1); await rvRow(p, "From January").getByText("This week").click(); assert.equal(await go.innerText(), "Save 5 changes");
+  await p.locator("#rvNext").click(); await n(1); assert.equal(await p.locator("#rvSlip [aria-pressed=true]").count(), 1); assert.equal(await p.locator("#rvNote").inputValue(), "Last one"); assert.deepEqual(await w.writes(), []);
+  await go.click(); await stored("2027-02-15", ["From this week"]); await stored(MON, []); await stored("2027-01-26", []); assert.ok((await w.line("From last week #dropped")).completed);
+  await until("both notes", async () => { const s = (await w.state()).nodes.map((x) => x.name).join("|"); return /Week review: This one/.test(s) && /Week review: Last one/.test(s); }); await until("ready for more", () => go.isDisabled()); assert.ok(await p.locator("#review").isVisible());
+  await undo(); await stored(MON, ["From this week"]); await stored("2027-01-26", ["From January"]); await until("undropped", async () => { const x = await w.line("From last week"); return x && !x.completed; }); await until("listed again", async () => (await p.locator("#rvSlip [data-rv]").count()) === 1);
+  await p.locator("#planBtn").click(); assert.ok(await p.locator("#plan").isVisible()); assert.ok(await p.locator("#review").isHidden());
+});
+board("Review week: a reload comes back to the same week", [{ in: "2027-02-02", name: "From last week" }], async ({ p }) => {
+  await p.locator("#rvBtn").click(); await p.locator("#rvPrev").click(); const r = await p.locator("#rvRange").innerText(); await p.reload(); await until("the same week", async () => (await p.locator("#rvRange").innerText()) === r && (await p.locator("#rvSlip [data-rv]").count()) === 1);
 });
 
 /* ---------- Capture ---------- */
