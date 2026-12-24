@@ -26,13 +26,13 @@
     n = store.node(id); if (!n) return false;
     const mark = store.undoMark(), name = n.name || "";
     if (type === "list") {
-      if (!was) store.rename(id, name + " !list");
+      if (!was) store.rename(id, name + " !list", { base: name });
       store.setLayout(id, "bullets");
       const e = store.peek(id);
       for (const c of (e ? e.children.slice() : [])) if (["bullets", "numbered"].includes(c.layoutMode || "bullets") && !isList(c.name)) store.setLayout(c.id, "todo", { quiet: true });
       store.touch([id]);
     } else {
-      if (was) store.rename(id, name.replace(LIST, "").trim());
+      if (was) store.rename(id, name.replace(LIST, "").trim(), { base: name });
       store.setLayout(id, type);
     }
     store.squash(mark, "the change of type");

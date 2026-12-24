@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.17 (2026-12-23)
+
+Edits and undos that could replace newer text from WorkFlowy or another device. Includes Document view 1.7.23.
+
+- **Pages (desktop and phone):** a save checks whether the page was changed elsewhere, and asks which version to keep. If only you changed the title and they changed the text (or the other way round), both are kept.
+- **Priority, estimate, time, reminder, repeat, checklist day and all-day order** are changed in the text WorkFlowy has now, so words edited elsewhere stay. Undo puts back only the tag when the text is newer.
+- **Time blocking:** Save keeps newer words in a task, and asks about a note that was changed elsewhere. Tasks that tick themselves off do the same, and stay open if they were moved to a later time.
+- **Item window, table cells, and the phone's edit, all-day note and checklist name sheets** ask before replacing text that was changed elsewhere; so does the phone's Undo of a text edit.
+- **Phone:** setting a reminder or a repeat no longer removes links and formatting from the task.
+- **Document view:** splitting and joining paragraphs in Writer, and undoing a name or note, use the same check.
+- As with cards, a page or table cell is checked at most once every 45 seconds while you keep typing in it.
+
 ## 1.6.16 (2026-12-23)
 
 Fixes for text that could be lost or damaged. Includes Document view 1.7.22, Encryption 0.3.2 and Markdown 1.0.1.

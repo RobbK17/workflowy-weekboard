@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.16">
+<meta name="version" content="1.6.17">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -539,7 +539,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") hiddenAt = Date.now();
   else if (pass !== null && hiddenAt && Date.now() - hiddenAt > 5 * 60000) lockCrypto("Encryption locked after 5 minutes away");
 });
-const TIME_RE = /(^|\s)@(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\.?(?=$|[\s.,;!?)])|(^|\s)@(\d{1,2}):(\d{2})(?=$|[\s.,;!?)])/i;
+const TIME_RE = /(^|\s)@(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\.?(?=$|[\s.,;!?)<])|(^|\s)@(\d{1,2}):(\d{2})(?=$|[\s.,;!?)<])/i;
 function timeOf(text) {
   const m = TIME_RE.exec(text || ""); if (!m) return null;
   let h, mi;
@@ -549,7 +549,7 @@ function timeOf(text) {
   return { h, mi, token: m[0].trim() };
 }
 const fmtTime = (h, mi) => new Date(2000, 0, 1, h, mi).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-const LEAD_RE = /(^|\s)!(1[hdw])(?=$|[\s.,;!?)])/gi;                       // early alerts (!1h !1d !1w): set on the desktop board, shown here only as part of the text
+const LEAD_RE = /(^|\s)!(1[hdw])(?=$|[\s.,;!?)<])/gi;                       // early alerts (!1h !1d !1w): set on the desktop board, shown here only as part of the text
 const DOW_PAT = "mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?";
 const REPEAT_RE = new RegExp(`(^|\\s)!every\\s+(weekdays|month-end|(?:\\d+\\s*)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:\\s*,\\s*(?:${DOW_PAT}))*)(?:\\s+until\\s+(\\d{4}-\\d{2}-\\d{2}))?(?:\\s+x(\\d+))?(?=$|[\\s.,;!?)<])`, "i");
 // Priorities and time estimates: "!p1".."!p4" and "~45m" / "~1h30m" in a task's text, the same markers as on the desktop board.
@@ -578,6 +578,38 @@ function withMarker(raw, re, token) {
   const cleared = String(raw || "").replace(new RegExp(src, "gi"), (m) => { const l = /^(?:>|&nbsp;|\s)/.exec(m); return !l ? "" : l[0] === ">" ? ">" : " "; })
     .replace(/<(b|i|u|strong|em|span)[^>]*><\/\1>/gi, "").replace(/\s{2,}/g, " ").trim();
   return token ? `${cleared} ${token}` : cleared;
+}
+// `text` with its tags of these kinds replaced by the ones in `from` (none there: removed)
+function takeMarks(text, from, kinds) {
+  return kinds.reduce((t, re) => withMarker(t, re, [...plain(from).matchAll(new RegExp(re.source, "gi"))].map((m) => m[0].trim()).join(" ")), text);
+}
+// What WorkFlowy has for this line now: { name, note }, or null when it can't tell (offline, or a change to it still waiting to be sent).
+async function liveNode(n) {
+  if (!n || !n.id || offQueue.some((op) => (op.id || op.tmp) === n.id)) return null;
+  try {
+    const one = await callNet("GET", `/nodes/${n.id}`), srv = one && (one.node || one);
+    return srv && typeof srv === "object" && typeof srv.name === "string" ? { name: srv.name, note: srv.note == null ? "" : String(srv.note) } : null;
+  } catch (e) { return null; }
+}
+const liveName = async (n) => { const l = await liveNode(n); return l ? l.name : n.name || ""; };
+const askMine = (theirs) => window.confirm("This was changed in WorkFlowy (or on another device) since you opened it. It now reads:\n\n“" + (shown(theirs) || "(empty)").slice(0, 200) + "”\n\nOK = replace it with your version\nCancel = keep the WorkFlowy version and drop your edit");
+// Before a typed text is saved: false when it was changed elsewhere and you kept that (the line then has WorkFlowy's text).
+async function mineOk(n, next) {
+  const live = await liveName(n); if (live === (n.name || "") || live === next || askMine(live)) return true;
+  n.name = live; return false;
+}
+// Changes a line's tags in the text WorkFlowy has now, so words edited elsewhere stay; its Undo puts back only those tags.
+async function markLine(n, change, kinds) {
+  const old = await liveName(n), name = change(old);
+  if (name !== old) await call("POST", `/nodes/${n.id}`, { name });
+  n.name = name;
+  return async () => { const now = await liveName(n), back = now === name ? old : takeMarks(now, old, kinds); await call("POST", `/nodes/${n.id}`, { name: back }); n.name = back; };
+}
+// Undo of a typed text. False: it was changed elsewhere since, and you kept that.
+async function undoText(n, old, wrote) {
+  const now = await liveName(n);
+  if (now !== wrote && now !== old && !window.confirm("This was changed in WorkFlowy (or on another device) since your edit. It now reads:\n\n“" + (shown(now) || "(empty)").slice(0, 200) + "”\n\nOK = put your earlier text back anyway\nCancel = leave it as it is")) { n.name = now; return false; }
+  await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old;
 }
 const dropMeta = (s) => String(s || "").replace(new RegExp(PRIO_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(EST_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(TIME_BLOCK_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(BLK_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(LIST_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(DAYPIN_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(new RegExp(ALLD_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(/\s{2,}/g, " ").trim();
 const prioRank = (n) => (prioSort ? PRIO_RANK[parsePrio(plain(n.name))] : 0);
@@ -1531,7 +1563,15 @@ function openNote(k, n) {
       if (!n && !v) { closeSheet(); return; }
       g.disabled = true;
       try {
-        if (n) { const old = n.name, next = applyEdit(old, v + mkText()); await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; delete dayNotes[k]; pushUndo("Note edited", async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; delete dayNotes[k]; draw(); }); }
+        if (n) {
+          let undo;
+          if (v === was) undo = await markLine(n, (t) => withMarker(t, ALLD_RE, mkText().trim()), [ALLD_RE]);      // only the order
+          else {
+            const old = n.name, next = applyEdit(old, v + mkText());
+            if (await mineOk(n, next)) { await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; undo = () => undoText(n, old, next); }
+          }
+          delete dayNotes[k]; if (undo) pushUndo("Note edited", async () => { const r = await undo(); delete dayNotes[k]; draw(); return r; });
+        }
         else { const nm = v + mkText(); const r = await call("POST", "/nodes", { parent_id: k, name: nm, layoutMode: "bullets", position: "bottom" }); const nn = { id: r.item_id, name: nm, priority: 1e9 }; (dayNotes[k] || (dayNotes[k] = [])).push(nn); (allOf[k] = allOf[k] || []).push(nn); delete dayNotes[k]; }
         err(""); closeSheet(); draw();
       } catch (e) { g.disabled = false; bad.textContent = "Not saved: " + e.message; bad.hidden = false; }      // the sheet stays, with what you typed
@@ -1615,8 +1655,7 @@ function openListDay(n) {
     head(s, "Show on a day", (dropMeta(shown(n.name)) || "Checklist") + (cur ? " · " + dayText(cur) : ""));
     const setDay = async (day) => {
       closeSheet();
-      const old = n.name, next = withMarker(old, DAYPIN_RE, day ? "!d" + day : "");
-      try { await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; const z = zoom.find((x) => x.id === n.id); if (z) z.name = next; err(""); draw(); }
+      try { await markLine(n, (t) => withMarker(t, DAYPIN_RE, day ? "!d" + day : ""), [DAYPIN_RE]); const z = zoom.find((x) => x.id === n.id); if (z) z.name = n.name; err(""); draw(); }
       catch (e) { err(e.message); }
     };
     const t0 = today();
@@ -1643,7 +1682,7 @@ function openRenameList(n) {
       if (!v) { closeSheet(); return; }
       g.disabled = true;
       const day = listDay(n), next = escapeMarkup(v) + " !list" + (day ? " !d" + day : "");
-      try { await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; const z = zoom.find((x) => x.id === n.id); if (z) z.name = next; err(""); closeSheet(); draw(); }
+      try { if (await mineOk(n, next)) { await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; } const z = zoom.find((x) => x.id === n.id); if (z) z.name = n.name; err(""); closeSheet(); draw(); }
       catch (e) { err(e.message); closeSheet(); }
     };
     row.append(c, g); s.appendChild(row);
@@ -1789,12 +1828,11 @@ function gapsFor(k, skipId) {                            // free gaps [start, en
 }
 async function placeTask(n, startMin, mins) {            // writes "^time" (and "~length" when it differs from the task's estimate) into the task, with Undo
   const old = n.name, est = parseEst(plain(old));
-  let name = withMarker(old, TIME_BLOCK_RE, timeBlockToken(Math.floor(startMin / 60), startMin % 60));
-  if (mins !== (est || 30)) name = withMarker(name, EST_RE, estToken(mins));
-  if (name === old) return;
+  const change = (t) => { const x = withMarker(t, TIME_BLOCK_RE, timeBlockToken(Math.floor(startMin / 60), startMin % 60)); return mins !== (est || 30) ? withMarker(x, EST_RE, estToken(mins)) : x; };
+  if (change(old) === old) return;
   try {
-    await call("POST", `/nodes/${n.id}`, { name }); n.name = name; err(""); draw();
-    pushUndo(`Time blocked at ${fmtTime(Math.floor(startMin / 60), startMin % 60)} for ${fmtMins(mins)}`, async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; });
+    const undo = await markLine(n, change, [TIME_BLOCK_RE, EST_RE]); err(""); draw();
+    pushUndo(`Time blocked at ${fmtTime(Math.floor(startMin / 60), startMin % 60)} for ${fmtMins(mins)}`, undo);
   } catch (e) { err(e.message); }
 }
 function openPlaceInGap(k, gs, ge) {                      // pick one of the day's tasks that has no time to put at the start of this free gap
@@ -2293,6 +2331,32 @@ function closeNoteEditor() {
 wbNotes.start({ text: $("noteText"), bar: $("noteBar"), view: $("noteView"), box: $("noteEditor"), refreshList: () => { if (view === "notes") draw(); } });
 let noteSaveChain = Promise.resolve();            // saves run one after another, so a slow first save can't be followed by a second "create"
 function saveNote() { noteSaveChain = noteSaveChain.then(doSaveNote, doSaveNote); return noteSaveChain; }
+// Changed elsewhere since this page was opened or last saved? The same check as the desktop's Pages window: asks when both
+// sides changed the same thing. False: nothing is left to save.
+async function noteFresh(cur, body, typed) {
+  if (cur._chk && Date.now() - cur._chk < 45000) return true;
+  const live = await liveNode(cur); if (!live) return true;
+  cur._chk = Date.now();
+  const loose = (s) => visibleText(s).replace(/\s+$/, ""), same = (a, b) => a === b || (cur._wrote && loose(a) === loose(b));
+  const theirNote = !same(live.note, cur.note || ""), theirName = !same(live.name, cur.name || "");
+  if (!theirNote && !theirName) return true;
+  const clash = (theirNote && body.note !== undefined && body.note !== live.note) || (theirName && body.name !== undefined && body.name !== live.name);
+  if (clash && window.confirm("This page was changed in WorkFlowy (or on another device) since you opened it.\n\nOK = replace it with your version\nCancel = keep the WorkFlowy version and drop your edit")) return true;
+  const x = notesCache[cur.id], onScreen = currentNote === cur;
+  if (theirName && (clash || body.name === undefined)) { cur.name = live.name; if (x) x.name = live.name; if (onScreen && (clash || !noteTitleEdited)) $("noteTitle").value = secretText(plain(live.name)); }
+  if (clash) delete body.name;
+  if (theirNote && (clash || body.note === undefined)) {
+    if (!clash && onScreen && $("noteText").value !== typed) { cur._chk = 0; return true; }      // typed on during the check: the next save asks
+    cur.note = live.note; if (x) { x.note = live.note; x.enc = HAS_TOK.test(live.note); }
+    if (onScreen) {
+      if (HAS_TOK.test(live.note)) { showNoteLocked(cur); if (pass !== null && passOk) await showNoteOpen(cur, pass); }
+      else { noteEnc = null; noteRev++; $("noteText").value = live.note; $("noteText").readOnly = false; noteLockUi(); }
+    }
+  }
+  if (clash && theirNote) { delete body.note; if (onScreen) { noteDirty = noteTitleEdited = false; clearTimeout(noteSaveTimer); noteSaveTimer = null; } }
+  if (onScreen) toast(clash ? "Kept the page as it is in WorkFlowy" : "This page was changed elsewhere; you have the latest now");
+  return Object.keys(body).length > 0;
+}
 async function doSaveNote() {
   const cur = currentNote;
   if (!cur || $("noteText").readOnly) return;
@@ -2315,17 +2379,19 @@ async function doSaveNote() {
       const nm = noteNameFromInput() || cur.name; cur.name = nm;
       const res = await call("POST", "/nodes", { parent_id: notesLoc.id, name: nm, note: text, position: "top" });
       const id = res && (res.item_id || res.id || (res.node && res.node.id));
-      cur.id = id; cur.isNew = false;
+      cur.id = id; cur.isNew = false; cur.note = text; cur._wrote = true; cur._chk = Date.now();
       notesCache[id] = { id, name: cur.name, note: text, enc: HAS_TOK.test(text), priority: -1e9 };
     } else {
       // Update existing note
-      const body = { note: text };
-      if (titled) { const nm = noteNameFromInput(); if (nm) body.name = nm; }
-      await call("POST", `/nodes/${cur.id}`, body);
-      if (body.name) cur.name = body.name;
-      if (notesCache[cur.id]) { notesCache[cur.id].note = text; notesCache[cur.id].enc = HAS_TOK.test(text); if (body.name) notesCache[cur.id].name = body.name; }
+      const body = {}; if (text !== (cur.note || "")) body.note = text;
+      if (titled) { const nm = noteNameFromInput(); if (nm && nm !== cur.name) body.name = nm; }
+      if (Object.keys(body).length && await noteFresh(cur, body, typed)) {
+        await call("POST", `/nodes/${cur.id}`, body); cur._chk = Date.now(); cur._wrote = true;
+        const x = notesCache[cur.id];                      // cur.note: what WorkFlowy now holds (sealed), so a later lock shows the right 🔒s
+        if (body.note !== undefined) { cur.note = text; if (x) { x.note = text; x.enc = HAS_TOK.test(text); } }
+        if (body.name) { cur.name = body.name; if (x) x.name = body.name; }
+      }
     }
-    cur.note = text;                                       // what WorkFlowy now holds (sealed), so a later lock shows the right 🔒s
     const okText = offQueue.some((op) => (op.id || op.tmp) === cur.id) ? "Saved on this phone" : "Saved ✓";      // offline: waiting to be sent
     status.textContent = okText; status.classList.remove("saving");
     setTimeout(() => { if (status.textContent === okText) status.textContent = ""; }, 2000);     // gone again, so the title gets the room back
@@ -2751,7 +2817,7 @@ function pushUndo(label, run) { undoStack.push({ label, run }); if (undoStack.le
 async function doUndo() {
   const u = undoStack.pop(); $("toast").style.display = "none";
   if (!u) { toast("Nothing to undo"); return; }
-  try { await u.run(); err(""); draw(); toast("Undone: " + u.label); } catch (e) {
+  try { const r = await u.run(); err(""); draw(); toast(r === false ? "Left as it is in WorkFlowy" : "Undone: " + u.label); } catch (e) {
     const again = !/\((400|403|404)\)/.test(e.message || "");      // refused for good: trying again can't help
     if (again) undoStack.push(u);
     err("Couldn't undo: " + e.message); draw();
@@ -2928,8 +2994,10 @@ function openEdit(n) {
       if (!v || v === was) { closeSheet(); return; }
       g.disabled = true;
       try {
-        const old = n.name, next = applyEdit(old, v); await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; err(""); closeSheet(); draw();
-        pushUndo(`Edited “${shortText(n)}”`, async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; });
+        const old = n.name, next = applyEdit(old, v);
+        if (!(await mineOk(n, next))) { err(""); closeSheet(); draw(); return; }
+        await call("POST", `/nodes/${n.id}`, { name: next }); n.name = next; err(""); closeSheet(); draw();
+        pushUndo(`Edited “${shortText(n)}”`, () => undoText(n, old, next));
       }
       catch (e) { err(e.message); closeSheet(); }
     };
@@ -3087,11 +3155,10 @@ function openReminder(n) {
     const set = async (hhmm, leadsOv) => {
       closeSheet();
       const leads = leadsOv !== undefined ? leadsOv : picked();
-      const old = n.name, rep = parseRepeat(plain(old)), base = dropRepeat(dropLeads(plain(old).replace(TIME_RE, (m) => (/^\s/.test(m) ? " " : "")).replace(/\s{2,}/g, " ").trim()));
-      const name = `${base}${hhmm ? " @" + hhmm : ""}${leads.map((c) => " !" + c).join("")}${rep ? " " + rep.token.trim() : ""}`.trim();      // removing the reminder removes its early alerts too (the caller passes none)
+      const change = (t) => { const rep = parseRepeat(plain(t)), base = [TIME_RE, LEAD_RE, REPEAT_RE].reduce((x, re) => withMarker(x, re, ""), t); return `${base}${hhmm ? " @" + hhmm : ""}${leads.map((c) => " !" + c).join("")}${rep ? " " + rep.token.trim() : ""}`.trim(); };      // links and formatting stay; removing the reminder removes its early alerts too (the caller passes none)
       try {
-        await call("POST", `/nodes/${n.id}`, { name }); n.name = name; err(""); draw();
-        pushUndo(hhmm ? `Reminder set for ${fmtTime(+hhmm.slice(0, 2), +hhmm.slice(3))}` : leads.length ? "Early alerts saved" : "Reminder removed", async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; });
+        const undo = await markLine(n, change, [TIME_RE, LEAD_RE]); err(""); draw();
+        pushUndo(hhmm ? `Reminder set for ${fmtTime(+hhmm.slice(0, 2), +hhmm.slice(3))}` : leads.length ? "Early alerts saved" : "Reminder removed", undo);
       } catch (e) { err(e.message); }
     };
     if (w && w.day === tk) for (const [label, mins] of [["In 30 minutes", 30], ["In 1 hour", 60]]) sbtn(s, label, () => { const d = new Date(Date.now() + mins * 60000); set(`${pad(d.getHours())}:${pad(d.getMinutes())}`); });
@@ -3139,12 +3206,11 @@ function openTimeBlock(n) {
       if (!remove && !m) { toast("Pick a start time."); return; }
       closeSheet();
       const old = n.name, mins = Number(len.value);
-      let name = withMarker(old, TIME_BLOCK_RE, remove ? "" : timeBlockToken(+m[1], +m[2]));
-      if (!remove && mins !== def) name = withMarker(name, EST_RE, estToken(mins));     // the length is the task's estimate; an unchanged one is left as it is
-      if (name === old) return;
+      const change = (t) => { const x = withMarker(t, TIME_BLOCK_RE, remove ? "" : timeBlockToken(+m[1], +m[2])); return !remove && mins !== def ? withMarker(x, EST_RE, estToken(mins)) : x; };     // the length is the task's estimate; an unchanged one is left as it is
+      if (change(old) === old) return;
       try {
-        await call("POST", `/nodes/${n.id}`, { name }); n.name = name; err(""); draw();
-        pushUndo(remove ? "Time block removed" : `Time blocked at ${fmtTime(+m[1], +m[2])} for ${fmtMins(mins)}`, async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; });
+        const undo = await markLine(n, change, [TIME_BLOCK_RE, EST_RE]); err(""); draw();
+        pushUndo(remove ? "Time block removed" : `Time blocked at ${fmtTime(+m[1], +m[2])} for ${fmtMins(mins)}`, undo);
       } catch (e) { err(e.message); }
     };
     const row = document.createElement("div"); row.className = "row";
@@ -3201,10 +3267,9 @@ function openRepeat(n) {
       const tok = token();
       if (tok === null) { toast(sel.value === "dows" && !dcs.some((x) => x.checked) ? "Pick at least one weekday." : endSel.value === "until" ? "Pick the last date." : "Enter 2 or more times."); return; }
       closeSheet();
-      const old = n.name, bare = dropRepeat(plain(old)), name = `${bare}${tok ? " " + tok : ""}`.trim();
       try {
-        await call("POST", `/nodes/${n.id}`, { name }); n.name = name; err(""); draw();
-        pushUndo(tok ? "Repeat: " + repeatLabel(parseRepeat(tok)) : "Repeat removed", async () => { await call("POST", `/nodes/${n.id}`, { name: old }); n.name = old; draw(); });
+        const undo = await markLine(n, (t) => withMarker(t, REPEAT_RE, tok || ""), [REPEAT_RE]); err(""); draw();
+        pushUndo(tok ? "Repeat: " + repeatLabel(parseRepeat(tok)) : "Repeat removed", async () => { await undo(); draw(); });
         if (tok) {
           try { const res = await fetch("/recurring/run", { method: "POST" }), j = await res.json().catch(() => ({})); if (!res.ok) toast(j.error || "This server can't make repeating tasks yet."); else if (j.made) reloadDays(Object.keys(cache)); }
           catch (e) { toast("Saved, but the server couldn't be reached to make the next copy."); }

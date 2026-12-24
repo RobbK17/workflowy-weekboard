@@ -141,4 +141,23 @@ module.exports = async (check) => {
     env.tree.a2.name = "changed in WorkFlowy"; st.rename("a2", "mine", { quiet: true, base: "A2" }); await settle();
     check("a cell changed elsewhere isn't overwritten", asked && asked.theirs === "changed in WorkFlowy" && env.tree.a2.name === "changed in WorkFlowy", JSON.stringify(asked));
   }
+
+  // Undo writes only over the text its edit wrote: newer text (or text you chose to keep) is never put back to the old one.
+  {
+    const t = tree(), env = storeOf(t), st = env.store, asked = []; st.on((ev) => { if (ev.type === "conflict") asked.push(ev); });
+    await st.load("None"); st.rename("b", "B1"); await st.saved(); t.b.name = "B phone"; st.undo(); await st.saved();
+    check("undo of a name changed elsewhere since asks first", t.b.name === "B phone" && asked.length === 1, t.b.name + " " + asked.length);
+  }
+  {
+    const t = tree(), env = storeOf(t), st = env.store; await st.load("None");
+    st.rename("b", "B1", { base: "B" }); st.rename("b", "B2"); st.setNote("b", "n"); st.undo(); st.undo(); st.undo(); await st.saved();
+    check("plain undo, one step at a time", t.b.name === "B" && t.b.note === "", t.b.name + "|" + t.b.note);
+  }
+  {
+    const t = tree(), env = storeOf(t), st = env.store; let ev = null; st.on((x) => { if (x.type === "conflict") ev = x; });
+    await st.load("None"); st.rename("a", "A1x"); await st.saved(); t.b.name = "B phone"; st.rename("b", "mine", { base: "B" }); await st.saved();
+    check("the line is being asked about", st.asking("b") && !st.asking("a"));
+    st.settleConflict(ev); st.adopt("b", { name: ev.theirs }); st.undo(); await st.saved();
+    check("after Keep theirs, undo goes to the edit before it", t.b.name === "B phone" && t.a.name === "A", t.b.name + "|" + t.a.name);
+  }
 };

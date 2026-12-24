@@ -249,16 +249,16 @@
      Used for the first save of each edit, so an edit made elsewhere is never overwritten without asking. */
   const conflicts = new Map();        // "id|field" -> the conflict event waiting for an answer
   const fieldKey = (id, field) => real(id) + "|" + field;
-  function guarded(id, field, value, base, write) {
+  function guarded(id, field, value, base, write, u) {              // u: this edit's undo; an edit that wasn't written has nothing to undo
     return async () => {
       const held = conflicts.get(fieldKey(id, field));
-      if (held) { held.mine = value; return; }                     // still being asked about: nothing is written, the answer uses the newest text
+      if (held) { held.mine = value; if (u) u.dead = true; return; }                     // still being asked about: nothing is written, the answer uses the newest text
       if (base === undefined) return write();
       let live = null;
       try { const d = await call("GET", "/nodes/" + encodeURIComponent(real(id))); live = d && d.node ? (d.node[field] || "") : null; } catch (e) { live = null; }
       if (live !== null && live !== (base || "") && live !== (value || "")) {
         const ev = { type: "conflict", id, field, theirs: live, mine: value };
-        conflicts.set(fieldKey(id, field), ev); emit(ev); return;
+        conflicts.set(fieldKey(id, field), ev); if (u) u.dead = true; emit(ev); return;
       }
       return write();
     };
@@ -266,9 +266,10 @@
   // The question was answered: saves of that field still waiting are dropped (the newest is in ev.mine), and new ones go through.
   store.settleConflict = (ev) => {
     const k = fieldKey(ev.id, ev.field);
-    for (const op of ops) if (op.field && fieldKey(op.id, op.field) === k) { ev.mine = op.value; op.skip = true; }
+    for (const op of ops) if (op.field && fieldKey(op.id, op.field) === k) { ev.mine = op.value; op.skip = true; if (op.u) op.u.dead = true; }
     conflicts.delete(k);
   };
+  store.asking = (id) => conflicts.has(fieldKey(id, "name")) || conflicts.has(fieldKey(id, "note"));
 
   // Every write takes a temporary id too, also after WorkFlowy gave the line its real one (undo may still hold the old id).
   store.rename = (id, name, opts = {}) => {
@@ -277,8 +278,9 @@
     const old = n.name;
     n.name = name; n.modifiedAt = now();
     const own = entries.get(id); if (own) own.name = name;
-    if (!opts.noUndo) undoStack.push({ what: "the edit", undo: () => store.rename(id, old, { noUndo: true }) });
-    send({ what: "saving text", id, field: "name", value: name, run: guarded(id, "name", name, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { name })) });
+    const u = opts.noUndo ? null : { what: "the edit", undo: () => store.rename(id, old, { noUndo: true, base: name }) };      // only over the text this edit wrote; anything newer is asked about
+    if (u) undoStack.push(u);
+    send({ what: "saving text", id, field: "name", value: name, u, run: guarded(id, "name", name, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { name }), u) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -288,8 +290,9 @@
     const old = n.note || "";
     n.note = note; n.modifiedAt = now();
     const own = entries.get(id); if (own) { own.note = note; own.modifiedAt = n.modifiedAt; }
-    if (!opts.noUndo) undoStack.push({ what: "the note", undo: () => store.setNote(id, old, { noUndo: true }) });
-    send({ what: "saving a note", id, field: "note", value: note, run: guarded(id, "note", note, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { note })) });
+    const u = opts.noUndo ? null : { what: "the note", undo: () => store.setNote(id, old, { noUndo: true, base: note }) };
+    if (u) undoStack.push(u);
+    send({ what: "saving a note", id, field: "note", value: note, u, run: guarded(id, "note", note, opts.base, () => post("/nodes/" + encodeURIComponent(real(id)), { note }), u) });
     if (!opts.quiet) changed([parentIdOf(id), id].filter(Boolean));
   };
 
@@ -464,8 +467,9 @@
     changed([parentIdOf(id), id].filter(Boolean));
   };
 
-  store.undo = () => {
-    const u = undoStack.pop();
+  store.undo = (floor = 0) => {                                  // floor: don't go below this undoMark()
+    let u = null;
+    while (!u && undoStack.length > floor) { u = undoStack.pop(); if (u.dead) u = null; }
     if (!u) return "";
     if (!u.undo) return u.cant || "That can't be undone here.";
     u.undo();
@@ -482,7 +486,7 @@
     const parts = undoStack.splice(mark);
     if (parts.length < 2) { undoStack.push(...parts); return; }
     const cant = parts.find((u) => !u.undo);
-    undoStack.push({ what, undo: () => { for (const u of parts.reverse()) if (u.undo) u.undo(); }, cant: cant ? cant.cant : undefined });
+    undoStack.push({ what, undo: () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: cant ? cant.cant : undefined });
   };
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;

@@ -527,10 +527,10 @@
     flush();
     if (g.mark !== store.undoMark()) return false;
     groups.pop();
-    const n = g.n;
+    const floor = g.mark - g.n;
     rebuild = true;                                                    // draw every block again, the one being typed in too
     let msg = "";
-    for (let i = 0; i < n; i++) msg = store.undo() || msg;
+    while (store.undoMark() > floor) msg = store.undo(floor) || msg;
     dv.wrote(); dv.draw();
     dv.showMsg(msg && !msg.startsWith("Undid") ? msg : "Undid it.");
     return true;
@@ -588,7 +588,7 @@
     if (!after.trim()) { saveBlock(tx); newAfter(id); return; }
     group(() => {
       const keep = edit.retype(n.name, before.replace(/\s+$/, ""));
-      if (keep !== n.name) store.rename(id, keep, { quiet: true });
+      if (keep !== n.name) { const base = bases.has(id) ? bases.get(id) : n.name; bases.delete(id); store.rename(id, keep, { quiet: true, base }); }      // changed elsewhere: asks; the new paragraph below keeps your words
       const p = intoHeading ? id : store.parentOf(id);
       const at = intoHeading ? 0 : dv.fullIndex(p, id) + 1;
       const nid = store.create(p, at, edit.newName(after.replace(/^\s+/, "")), intoHeading ? "bullets" : goesOn(n));
@@ -601,7 +601,9 @@
   }
   // Backspace at the start of `wrap`: join it to the paragraph above; the joined line is deleted (its text, and its
   // note, are in the paragraph above now). An empty paragraph is just deleted.
-  function joinUp(wrap) {
+  let joining = false;
+  async function joinUp(wrap) {
+    if (joining) return;
     clearTimeout(saveTimer);                                           // both paragraphs are saved below
     const prev = neighbour(wrap, -1);
     const tx = wrap.querySelector(".wtx");
@@ -609,9 +611,26 @@
       if (textOf(tx).trim()) commitPending();
       else { pending.wrap.remove(); pending = null; dv.draw(); if (prev) focusId(prev.dataset.id, "end"); return; }
     }
-    const id = wrap.dataset.id, n = store.node(id); if (!n) return;
+    let id = wrap.dataset.id, n = store.node(id); if (!n) return;
     if (dv.hasKids(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” has lines inside it, so it can't be joined to the one above. Move those lines first, or outdent it."); return; }
     if (window.wbOutline.render.isFile(n)) { dv.showMsg("“" + dv.nameOf(id).slice(0, 40) + "” looks like an attached file, so it isn't joined to the line above: that would delete it."); return; }
+    /* The joined line is deleted, so read both live first: words added elsewhere would go with it. */
+    joining = true;
+    try {
+      saveBlock(tx); if (prev && editable(prev)) saveBlock(editable(prev));
+      await store.saved();
+      const ids = [wrap, prev].filter((w) => w && w.dataset.id).map((w) => w.dataset.id);
+      const live = await Promise.all(ids.map((x) => store.checkLive(x)));
+      if (!wrap.isConnected || (prev && !prev.isConnected) || ids.some((x) => store.asking(x))) return;
+      const moved = ids.filter((x, i) => live[i] && (live[i].changed.name || live[i].changed.note));
+      if (moved.length) {
+        for (const x of moved) { const r = live[ids.indexOf(x)]; store.adopt(x, { name: r.name, note: r.note }); bases.set(x, r.name); blocks.delete(x); }
+        dv.draw(); focusId(wrap.dataset.id, 0);
+        dv.showMsg("Not joined: " + (moved.length > 1 ? "both paragraphs were" : "a paragraph was") + " changed elsewhere (in WorkFlowy or on another computer). You see the latest text now; press again to join.");
+        return;
+      }
+    } finally { joining = false; }
+    id = wrap.dataset.id; n = store.node(id); if (!n) return;
     saveBlock(tx);
     const mine = textOf(tx);
     const pid = prev && prev.dataset.id, pn = pid && store.node(pid), ptx = prev && editable(prev);
@@ -630,9 +649,9 @@
     group(async () => {
       if (mine.trim()) {
         const joined = edit.retype(pn.name, theirs + (theirs && !/\s$/.test(theirs) && !/^\s/.test(mine) ? " " : "") + mine);
-        if (joined !== pn.name) store.rename(pid, joined, { quiet: true });
+        if (joined !== pn.name) { bases.delete(pid); store.rename(pid, joined, { quiet: true, base: pn.name }); }
       }
-      if (n.note) store.setNote(pid, pn.note ? pn.note + "\n\n" + n.note : n.note, { quiet: true });
+      if (n.note) store.setNote(pid, pn.note ? pn.note + "\n\n" + n.note : n.note, { quiet: true, base: pn.note || "" });
       await store.remove(id);
       dv.wrote();
       store.touch([store.parentOf(pid), pid]);
@@ -726,7 +745,7 @@
         const words = k === parts.length - 2 ? line + after : line;
         last = store.create(p, at++, edit.newName(words), "bullets");
       });
-      if (after && last === id) { const n = store.node(id); store.rename(id, edit.retype(n.name, before + parts[0] + after), { quiet: true }); }
+      if (after && last === id) { const n = store.node(id); store.rename(id, edit.retype(n.name, before + parts[0] + after), { quiet: true, base: n.name }); }
       store.touch([p, id]); dv.wrote(); blocks.delete(id); dv.osel = last; dv.draw();
       focusId(last, Math.max(0, textOf(blocks.get(last) && blocks.get(last).tx).length - after.length));
     });

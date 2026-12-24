@@ -1706,7 +1706,7 @@
       const blank = !render.plain(n.name || "").trim() && !n.note && n.childCount === 0 && !n.mirrorOf && !n.mirrors && !(n.files && n.files.length);
       const mark = store.undoMark();
       let t = id;
-      if (blank) { store.rename(id, "Table"); store.setLayout(id, "table"); }
+      if (blank) { store.rename(id, "Table", { base: n.name || "" }); store.setLayout(id, "table"); }
       else t = store.create(up, store.peek(up).children.findIndex((c) => c.id === id) + 1, "Table", "table");
       for (let r = 0; r < 3; r++) { const row = store.create(t, r, "", "bullets", { noUndo: !blank }); for (let k = 0; k < 2; k++) store.create(row, k, "", "bullets", { noUndo: true }); }
       store.squash(mark, "adding the table"); wrote = true;
