@@ -1,5 +1,9 @@
 # AI Assistant Changelog
 
+## 0.6.3
+
+- The approval card says when a note's whole text is replaced, with its length and how it starts now.
+
 ## 0.6.2
 
 - The header button is just **✨** (hover or a screen reader says "Assistant"), so the header takes less room.

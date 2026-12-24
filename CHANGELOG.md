@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.18 (2026-12-23)
+
+The rest of the QA findings (17 and 19 to 34). Includes Document view 1.7.24 and AI Assistant 0.6.3.
+
+- **Undo of a delete or a move** (desktop and phone) puts the line back in its old place instead of at the end.
+- **Phone:** deleting a task says how many lines under it go too, and has Undo (up to 300 lines; the restored lines are new lines with the same text, as on the desktop).
+- **Repeats:** `!every month` and `!every year` keep their day after a shorter month. Repeats go on after the server was off for more than a week (up to 180 days). A copy of a task with a date range keeps the range's length.
+- **Reminders:** just before a push the server asks WorkFlowy whether the task is still open, so one you just ticked, deleted or gave another time isn't pushed.
+- **Calendars:** events from Outlook and Exchange, which name time zones the Windows way ("Pacific Standard Time"), show at the right hour.
+- **Done and saved filters** count a mirrored task once.
+- **Daily notes:** after midnight the pane goes on to the new day (when nobody is typing in it). Before, it showed the new date over yesterday's page, and new lines went to yesterday.
+- **Typed `<...>`** is kept as text. Before, `Send <draft> to Bo` could lose the word or damage the line. Other text is sent exactly as typed.
+- **Tasks added or moved to a day** are under that day in the server's copy at once, not after the next refresh.
+- **A refused WorkFlowy key** shows a message that says so, instead of sending you to the sign-in page again and again.
+- **Settings files** are written to a new file first, so a full disk or a crash can't leave them empty. A damaged Day template, calendar or feature-switch file is kept as `….bad`.
+- **AI Assistant:** the approval card says when a note's whole text is replaced, and shows how it starts now.
+- **Own server with systemd (Option 2):** settings and the reminder and repeat memory are kept in `/var/lib/weekboard`; with the old service file they couldn't be saved. **Copy the new `weekboard.service` once** (README, Option 2). Docker and Fly.io are not affected.
+
 ## 1.6.17 (2026-12-23)
 
 Edits and undos that could replace newer text from WorkFlowy or another device. Includes Document view 1.7.23.

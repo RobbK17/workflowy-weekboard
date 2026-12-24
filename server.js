@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.17";
+const VERSION = "1.6.18";
 
 const http = require("http");
 const https = require("https");
@@ -349,7 +349,10 @@ function sendText(res, status, headers, text) {
   if (!res.gzip || plain.length < GZIP_MIN) return send(plain);
   zlib.gzip(plain, { level: 5 }, (err, packed) => (err ? send(plain) : send(packed, { "Content-Encoding": "gzip" })));
 }
-function sendJson(res, status, obj) {
+// WorkFlowy refusing the board's key is not the visitor being signed out: a 401 would send the page to the sign-in form, which can't help.
+const KEY_REFUSED = "WorkFlowy refused the board's API key (401). Check WORKFLOWY_API_KEY on the server, then restart it.";
+function sendJson(res, status, obj) {                       // the board's own "signed out" answer is written by guard(), not here
+  if (status === 401) { status = 502; obj = { error: KEY_REFUSED }; }
   sendText(res, status, { "Content-Type": "application/json", "Cache-Control": "no-store" }, JSON.stringify(obj));
 }
 
@@ -516,13 +519,23 @@ async function serveSearch(url, res) {
 // Tasks ticked off between two moments (epoch seconds), newest first. Used by the board's "Done" window.
 const DONE_LIMIT = 1000;
 const doneSeconds = (n) => (n.completedAt > 1e11 ? n.completedAt / 1000 : n.completedAt);   // tolerate milliseconds
+// A mirrored task is one task: of an original and its mirrors only the first in the list counts (the original, when it is there).
+function oncePerTask(list) {
+  const ids = new Set(list.map((x) => x.n.id)), seen = new Set();
+  return list.filter(({ n }) => {
+    const o = n.mirrorOrigin; if (!o) return true;
+    if (ids.has(o) || seen.has(o)) return false;
+    seen.add(o); return true;
+  });
+}
 function doneList(from, to) {
-  const found = [];
+  let found = [];
   for (const n of idx.byId.values()) {
     if (!n.completedAt) continue;
     const t = doneSeconds(n);
     if (t >= from && t < to) found.push({ n, t });
   }
+  found = oncePerTask(found);
   found.sort((a, b) => b.t - a.t);
   return {
     total: found.length,
@@ -746,6 +759,25 @@ function applyShared(n, fn) {
   if (!o) fn(n);
 }
 
+// A day can be named by its date ("2026-12-23"), and the Inbox by "inbox"; the copy knows them by id only. Look the id up, so a
+// line added or moved there is in the right place in the copy at once.
+function patchCopy(method, pathname, reqBody, resBody) {
+  const p = reqBody && reqBody.parent_id;
+  if ((!idx && !journal) || typeof p !== "string" || !/^(\d{4}-\d{2}-\d{2}|[a-z]{2,20})$/.test(p)) return patchIndex(method, pathname, reqBody, resBody);
+  return (async () => {
+    let id = null;
+    try {
+      const c = calIds.get(p); if (c && !c.id) calIds.delete(p);      // it may have been made by this very write
+      id = await calId(p);
+      for (let at = id, i = 0; at && i < 4 && idx && !idx.byId.has(at); i++) {      // a new day page, and maybe a new month and year above it
+        const r = await wfGet("/nodes/" + encodeURIComponent(at)), d = r.ok && r.json ? (r.json.node || r.json) : null;
+        if (!d || d.id !== at || !idx || idx.byId.has(at)) break;
+        const n = makeNode(d); idx.byId.set(n.id, n); addToKids(idx, n.parent_id, n); at = n.parent_id;
+      }
+    } catch (e) { /* as before: right after the next refresh */ }
+    patchIndex(method, pathname, id ? { ...reqBody, parent_id: id } : reqBody, resBody);
+  })();
+}
 function patchIndex(method, pathname, reqBody, resBody) {
   if (journal) journal.push([method, pathname, reqBody, resBody]);
   if (!idx) return;
@@ -1037,6 +1069,25 @@ if (REMOTE) {
   }, 10 * 60 * 1000).unref();
 }
 
+// Settings are written to a new file that then takes the old one's place, so a full disk or a crash halfway never leaves an empty file.
+function saveFile(file, text, opts) {
+  const tmp = file + ".tmp";
+  try { fs.writeFileSync(tmp, text, opts); fs.renameSync(tmp, file); }
+  catch (e) {
+    try { fs.unlinkSync(tmp); } catch (x) { /* not made */ }
+    if (!["EBUSY", "EACCES", "EPERM", "EROFS", "EXDEV"].includes(e.code)) throw e;
+    fs.writeFileSync(file, text, opts);                       // only this file can be written, not its folder (a file mounted into a container)
+  }
+}
+// A settings file that is there but can't be read as JSON is set aside (".bad"), so the next save doesn't replace what could still be repaired.
+function readFileJson(file) {
+  let text; try { text = fs.readFileSync(file, "utf8"); } catch (e) { return null; }
+  try { return JSON.parse(text); }
+  catch (e) {
+    if (text.trim()) { try { fs.renameSync(file, file + ".bad"); console.error(`${path.basename(file)} is damaged. It was kept as ${path.basename(file)}.bad, and the default settings are used.`); } catch (x) { /* it stays where it is */ } }
+    return null;
+  }
+}
 async function readJson(req, limit) {                       // a request's JSON object; anything else ("null", a list, bad JSON, too large) throws, and the routes answer 400
   const x = JSON.parse((await readBody(req, limit)).toString() || "{}");
   if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("expected a JSON object");
@@ -1315,7 +1366,7 @@ function loadAddons() {
       if (m.mobileScript) staged.mobileScripts.push(fs.readFileSync(file("mobileScript"), "utf8"));
       if (m.mobileCss) staged.mobileCss = fs.readFileSync(file("mobileCss"), "utf8");
       if (m.server) {
-        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
+        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex: patchCopy, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
         for (const r of (mod && mod.routes) || []) {
           if (!r || !["GET", "POST"].includes(r.method) || typeof r.handler !== "function" || !/^\/[a-z0-9/_-]{1,60}$/.test(r.path || "")) throw new Error("it declared a route the board can't accept");
           if (CORE_PATHS.has(r.path) || r.path.startsWith("/api/") || r.path.startsWith("/addon-js/") || addonRoutes.has(`${r.method} ${r.path}`)) throw new Error(`route ${r.path} is already in use`);
@@ -1548,7 +1599,7 @@ async function runFilter(q, today, ws) {
   const prioIs = (c, pr) => (c === "none" ? !pr : c === "any" ? !!pr : pr >= c[0] && pr <= c[1]);
   const estIs = (c, est) => (c === "none" ? !est : c === "any" ? !!est : !!est && { "<": est < c.mins, "<=": est <= c.mins, ">": est > c.mins, ">=": est >= c.mins }[c.op]);
   const dueIs = (c, day, has) => (c === "none" ? !has : c === "any" ? has : !!day && day >= c[0] && day <= c[1]);
-  const found = [];
+  let found = [];
   for (const n of idx.byId.values()) {
     if (f.types === "todo" && n.layoutMode !== "todo") continue;
     if (f.state === "open" ? n.completedAt : f.state === "done" ? !n.completedAt : false) continue;
@@ -1572,6 +1623,7 @@ async function runFilter(q, today, ws) {
     if (!day) day = calendarDay(n, calRoot);
     found.push({ n, pr, est, day });
   }
+  found = oncePerTask(found);
   found.sort((a, b) => PRIO_RANK[a.pr] - PRIO_RANK[b.pr] || (a.day || "9999").localeCompare(b.day || "9999") || b.n.modifiedAt - a.n.modifiedAt);
   const open = found.filter((x) => !x.n.completedAt);
   return {
@@ -1647,7 +1699,7 @@ try { rem.sent = JSON.parse(fs.readFileSync(REMINDER_STATE, "utf8")) || {}; } ca
 function remSaveSent() {
   const cut = Date.now() - 2 * 86400000;
   for (const k of Object.keys(rem.sent)) if (rem.sent[k] < cut) delete rem.sent[k];
-  try { fs.writeFileSync(REMINDER_STATE, JSON.stringify(rem.sent)); } catch (e) {}
+  try { saveFile(REMINDER_STATE, JSON.stringify(rem.sent)); } catch (e) {}
 }
 async function remKids(parent) {
   const r = await fetch(`${BASE}/nodes?parent_id=${encodeURIComponent(parent)}`, { headers: { Authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
@@ -1731,6 +1783,16 @@ async function pushSend(title, message, had = new Set()) {
   if (failed.length) { const e = new Error(failed.join("; ") + (sent.length ? ` (sent with ${sent.join(", ")})` : "")); e.sent = sent; throw e; }
   return sent;
 }
+// The list can be a few minutes old: ask WorkFlowy just before a push. False when the task was ticked, deleted, or given another time.
+async function remStillDue(it) {
+  try {
+    const r = await wfGet("/nodes/" + encodeURIComponent(it.id));
+    if (r.status === 404) return false;
+    const n = r.ok && r.json ? (r.json.node || r.json) : null;
+    if (!n || typeof n.name !== "string") return true;
+    return remItem(n, it.day).some((x) => x.day === it.day && x.time === it.time && x.lead === it.lead);
+  } catch (e) { return true; }                               // can't tell: rather one too many than none
+}
 async function remTick() {
   if (!PUSH_ON && Date.now() - rem.lastClient > 10 * 60 * 1000) return;       // nobody to tell: don't poll WorkFlowy
   if (Date.now() - rem.scannedAt > REM_SCAN_MS || rem.key !== zonedParts(Date.now()).key) await remScan();
@@ -1741,7 +1803,7 @@ async function remTick() {
     const k = `${it.id}|${it.day}|${it.time}` + (it.lead ? `|${it.lead}` : "");
     if (it.at > now || now - it.at > REM_WINDOW_MS || rem.sent[k]) continue;
     rem.sent[k] = now; changed = true;                                          // marked first, so a slow push can't send twice
-    pushSend(it.lead ? `In ${it.leadLabel} · ${it.day === zonedParts(now).key ? "" : it.day + " "}${it.time}` : `Reminder · ${it.time}`, it.name, rem.part.get(k))
+    remStillDue(it).then((due) => (due ? pushSend(it.lead ? `In ${it.leadLabel} · ${it.day === zonedParts(now).key ? "" : it.day + " "}${it.time}` : `Reminder · ${it.time}`, it.name, rem.part.get(k)) : null))
       .then(() => { rem.part.delete(k); })
       .catch((e) => {                                                            // tried again in half a minute, but only with the service that failed
         console.error("Reminder push failed:", e.message);
@@ -1776,8 +1838,8 @@ function parseRepeat(text) {
 function keyDate(key) { const [y, mo, d] = key.split("-").map(Number); return new Date(Date.UTC(y, mo - 1, d)); }
 function dateKey(d) { return d.toISOString().slice(0, 10); }
 function addDaysKey(key, k) { const d = keyDate(key); d.setUTCDate(d.getUTCDate() + k); return dateKey(d); }
-function addMonthsKey(key, k, endOfMonth) {
-  const d = keyDate(key), day = d.getUTCDate();
+function addMonthsKey(key, k, endOfMonth, onDay) {            // onDay: the day of the month the series is really on (the 31st, now on the 28th)
+  const d = keyDate(key), day = onDay || d.getUTCDate();
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1));
   const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
   t.setUTCDate(endOfMonth ? last : Math.min(day, last));
@@ -1807,53 +1869,69 @@ function nextRepeatName(name, rep, tok) {
   return name.replace(re, (all, pre) => pre + (rep.count - 1));
 }
 function dropRepeat(s) { return String(s || "").replace(REPEAT_RE, (m, lead) => (lead ? " " : "")).replace(/\s{2,}/g, " ").trim(); }
-function repeatTarget(rep, due, today) {                    // the next date after the due date; when that has passed already, the first one still ahead
+function repeatTarget(rep, due, today, onDay) {             // the next date after the due date; when that has passed already, the first one still ahead
+  if (rep.kind === "month" || rep.kind === "year") {         // counted from the due date itself: going month by month would stay on the 28th after February
+    const step = (rep.kind === "year" ? 12 : 1) * rep.n;
+    for (let i = 1; i <= 800; i++) { const k = addMonthsKey(due, step * i, false, onDay); if (k > today) return k; }
+    return null;
+  }
   let k = nextRepeatKey(rep, due);
   for (let i = 0; k && k <= today && i < 800; i++) k = nextRepeatKey(rep, k);
   return k;
 }
-function shiftTag(raw, key) {                               // move WorkFlowy's own date tag to another day, keeping its time
+function shiftTag(raw, key) {                               // move WorkFlowy's own date tag to another day, keeping its time and, for a range, its length
   return raw.replace(/<time\b([^>]*)>[^<]*<\/time>/i, (all, attrs) => {
     const hasT = /startHour="\d+"/.test(attrs) && /startMinute="\d+"/.test(attrs);
     const [y, mo, d] = key.split("-").map(Number);
     let a = attrs.replace(/startYear="\d+"/, `startYear="${y}"`).replace(/startMonth="\d+"/, `startMonth="${mo}"`).replace(/startDay="\d+"/, `startDay="${d}"`);
-    const dt = keyDate(key), mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][mo - 1];
-    let label = `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getUTCDay()]}, ${mon} ${d}`;
-    if (hasT) { const h = Number(/startHour="(\d+)"/.exec(a)[1]), mi = Number(/startMinute="(\d+)"/.exec(a)[1]); label += `, ${((h + 11) % 12) + 1}:${String(mi).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; }
+    const num = (k) => { const m = new RegExp(`\\b${k}="(\\d+)"`).exec(attrs); return m ? Number(m[1]) : null; };
+    const dayText = (dt) => `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dt.getUTCDay()]}, ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+    const timeText = (h, mi) => `, ${((h + 11) % 12) + 1}:${String(mi).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+    let label = dayText(keyDate(key));
+    if (hasT) label += timeText(num("startHour"), num("startMinute"));
+    if (num("endYear") && num("endMonth") && num("endDay")) {
+      const days = Math.max(0, Math.round((Date.UTC(num("endYear"), num("endMonth") - 1, num("endDay")) - Date.UTC(num("startYear"), num("startMonth") - 1, num("startDay"))) / 86400000));
+      const e = keyDate(addDaysKey(key, days));
+      a = a.replace(/endYear="\d+"/, `endYear="${e.getUTCFullYear()}"`).replace(/endMonth="\d+"/, `endMonth="${e.getUTCMonth() + 1}"`).replace(/endDay="\d+"/, `endDay="${e.getUTCDate()}"`);
+      label += " - " + dayText(e) + (num("endHour") !== null && num("endMinute") !== null ? timeText(num("endHour"), num("endMinute")) : "");
+    }
     return `<time ${a.trim()}>${label}</time>`;
   });
 }
 const REC_STATE = process.env.RECURRING_STATE || path.join(require("os").tmpdir(), "weekboard-recurring.json");
 const RECURRING_ON = process.env.RECURRING !== "0";
+const REC_UPTO = "#upto", REC_BACK_DAYS = 180;                // done[REC_UPTO]: the last day whose page was looked at completely; done["day:<id>"]: see recurringRun
 const rec = { done: {}, running: null, last: 0, made: 0, error: "" };
 try { rec.done = JSON.parse(fs.readFileSync(REC_STATE, "utf8")) || {}; } catch (e) { rec.done = {}; }
-function recSave() { try { const keep = Object.keys(rec.done).slice(-2000); const o = {}; for (const k of keep) o[k] = rec.done[k]; fs.writeFileSync(REC_STATE, JSON.stringify(o)); } catch (e) {} }
+function recSave() { try { const keep = Object.keys(rec.done).slice(-2000); const o = {}; for (const k of keep) o[k] = rec.done[k]; if (rec.done[REC_UPTO]) o[REC_UPTO] = rec.done[REC_UPTO]; saveFile(REC_STATE, JSON.stringify(o)); } catch (e) {} }
 function recSame(name) {                                    // what makes two copies "the same task": text without the date tag, the time, the counter
   return stripHtml(String(name || "").replace(/<time\b[^>]*>.*?<\/time>/gi, "")).replace(/\s+x\d+(?=$|\s)/gi, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 async function recMake(parentKey, body) {
   const r = await fetch(`${BASE}/nodes`, { method: "POST", headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ parent_id: parentKey, ...body, layoutMode: "todo", position: "bottom" }), signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
   if (!r.ok) throw new Error(`WorkFlowy answered ${r.status} while creating a repeat`);
-  return r.json().catch(() => ({}));
+  const made = await r.json().catch(() => ({}));
+  try { await patchCopy("POST", "/api/v1/nodes", { parent_id: parentKey, ...body, layoutMode: "todo", position: "bottom" }, made); } catch (e) { /* the next refresh has it */ }
+  return made;
 }
 
 // ---- Writing features: switches for the features that put things into WorkFlowy. Kept in a small file so they apply to every browser and to the phone page.
 const FEATURES_FILE = process.env.FEATURES_STATE || path.join(__dirname, "weekboard-features.json");
 const FEATURE_KEYS = ["tb", "rep", "notes", "mark"];          // time blocking, repeating tasks, notes bullets, priority/estimate/reminder items
 let features = { tb: true, rep: true, notes: true, mark: true };
-try { const f = JSON.parse(fs.readFileSync(FEATURES_FILE, "utf8")); for (const k of FEATURE_KEYS) if (f && f[k] === false) features[k] = false; } catch (e) { /* none saved: all on */ }
+try { const f = readFileJson(FEATURES_FILE); for (const k of FEATURE_KEYS) if (f && f[k] === false) features[k] = false; } catch (e) { /* none saved: all on */ }
 async function serveFeatures(req, res) {
   if (req.method === "POST") {
     let body; try { body = await readJson(req, 4096); } catch (e) { return sendJson(res, 400, { error: "bad request" }); }
     for (const k of FEATURE_KEYS) if (body && typeof body[k] === "boolean") features[k] = body[k];
-    try { fs.writeFileSync(FEATURES_FILE, JSON.stringify(features)); } catch (e) { return sendJson(res, 500, { error: "Couldn't save the writing-feature switches: " + e.message }); }
+    try { saveFile(FEATURES_FILE, JSON.stringify(features)); } catch (e) { return sendJson(res, 500, { error: "Couldn't save the writing-feature switches: " + e.message }); }
   }
   sendJson(res, 200, { ...features, repForced: !RECURRING_ON, hostname: require("os").hostname() });
 }
 // ---- Time blocking data (the Day template and the quick blocks list), kept here so every browser sees the same ones, with or without "Share these settings".
 const TIMEBLOCKS_FILE = process.env.TIMEBLOCKS_STATE || path.join(__dirname, "weekboard-timeblocks.json");
-const tbLoad = () => { try { return JSON.parse(fs.readFileSync(TIMEBLOCKS_FILE, "utf8")) || {}; } catch (e) { return {}; } };
-const tbSaveFile = (cur) => fs.writeFileSync(TIMEBLOCKS_FILE, JSON.stringify(cur));
+const tbLoad = () => { return readFileJson(TIMEBLOCKS_FILE) || {}; };
+const tbSaveFile = (cur) => saveFile(TIMEBLOCKS_FILE, JSON.stringify(cur));
 // "Prepare a week ahead": on a trigger day (Friday → next week, Monday → this week) and time, write the Day template's blocks for the coming week(s) into WorkFlowy.
 function weekAutoClean(v) {
   if (!v || typeof v !== "object") return null;
@@ -1927,6 +2005,14 @@ const calInflight = new Map();
 /* --- time zones --- */
 const calDtf = new Map();
 function calTzOk(tz) { try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); return true; } catch (e) { return false; } }
+// Outlook and Exchange name zones the Windows way ("Pacific Standard Time"). From Unicode's list of Windows zones.
+const CAL_WIN_TZ = new Map(("Dateline Standard Time=Etc/GMT+12|UTC-11=Etc/GMT+11|Aleutian Standard Time=America/Adak|Hawaiian Standard Time=Pacific/Honolulu|Marquesas Standard Time=Pacific/Marquesas|Alaskan Standard Time=America/Anchorage|UTC-09=Etc/GMT+9|Pacific Standard Time (Mexico)=America/Tijuana|UTC-08=Etc/GMT+8|Pacific Standard Time=America/Los_Angeles|US Mountain Standard Time=America/Phoenix|Mountain Standard Time (Mexico)=America/Mazatlan|Mountain Standard Time=America/Denver|Yukon Standard Time=America/Whitehorse|Central America Standard Time=America/Guatemala|Central Standard Time=America/Chicago|Easter Island Standard Time=Pacific/Easter|Central Standard Time (Mexico)=America/Mexico_City|Canada Central Standard Time=America/Regina|SA Pacific Standard Time=America/Bogota|Eastern Standard Time (Mexico)=America/Cancun|Eastern Standard Time=America/New_York|Haiti Standard Time=America/Port-au-Prince|Cuba Standard Time=America/Havana|US Eastern Standard Time=America/Indiana/Indianapolis|Turks And Caicos Standard Time=America/Grand_Turk|Paraguay Standard Time=America/Asuncion|Atlantic Standard Time=America/Halifax|Venezuela Standard Time=America/Caracas|Central Brazilian Standard Time=America/Cuiaba|SA Western Standard Time=America/La_Paz|Pacific SA Standard Time=America/Santiago|Newfoundland Standard Time=America/St_Johns|Tocantins Standard Time=America/Araguaina|E. South America Standard Time=America/Sao_Paulo|SA Eastern Standard Time=America/Cayenne|Argentina Standard Time=America/Argentina/Buenos_Aires|Greenland Standard Time=America/Godthab|Montevideo Standard Time=America/Montevideo|Magallanes Standard Time=America/Punta_Arenas|Saint Pierre Standard Time=America/Miquelon|Bahia Standard Time=America/Bahia|UTC-02=Etc/GMT+2|Azores Standard Time=Atlantic/Azores|Cape Verde Standard Time=Atlantic/Cape_Verde|UTC=UTC|Coordinated Universal Time=UTC|GMT Standard Time=Europe/London|Greenwich Standard Time=Atlantic/Reykjavik|Sao Tome Standard Time=Africa/Sao_Tome|Morocco Standard Time=Africa/Casablanca|W. Europe Standard Time=Europe/Berlin|Central Europe Standard Time=Europe/Budapest|Romance Standard Time=Europe/Paris|Central European Standard Time=Europe/Warsaw|W. Central Africa Standard Time=Africa/Lagos|Jordan Standard Time=Asia/Amman|GTB Standard Time=Europe/Bucharest|Middle East Standard Time=Asia/Beirut|Egypt Standard Time=Africa/Cairo|E. Europe Standard Time=Europe/Chisinau|Syria Standard Time=Asia/Damascus|West Bank Standard Time=Asia/Hebron|South Africa Standard Time=Africa/Johannesburg|FLE Standard Time=Europe/Kiev|Israel Standard Time=Asia/Jerusalem|South Sudan Standard Time=Africa/Juba|Kaliningrad Standard Time=Europe/Kaliningrad|Sudan Standard Time=Africa/Khartoum|Libya Standard Time=Africa/Tripoli|Namibia Standard Time=Africa/Windhoek|Arabic Standard Time=Asia/Baghdad|Turkey Standard Time=Europe/Istanbul|Arab Standard Time=Asia/Riyadh|Belarus Standard Time=Europe/Minsk|Russian Standard Time=Europe/Moscow|E. Africa Standard Time=Africa/Nairobi|Volgograd Standard Time=Europe/Volgograd|Iran Standard Time=Asia/Tehran|Arabian Standard Time=Asia/Dubai|Astrakhan Standard Time=Europe/Astrakhan|Azerbaijan Standard Time=Asia/Baku|Russia Time Zone 3=Europe/Samara|Mauritius Standard Time=Indian/Mauritius|Saratov Standard Time=Europe/Saratov|Georgian Standard Time=Asia/Tbilisi|Caucasus Standard Time=Asia/Yerevan|Afghanistan Standard Time=Asia/Kabul|West Asia Standard Time=Asia/Tashkent|Qyzylorda Standard Time=Asia/Qyzylorda|Ekaterinburg Standard Time=Asia/Yekaterinburg|Pakistan Standard Time=Asia/Karachi|India Standard Time=Asia/Kolkata|Sri Lanka Standard Time=Asia/Colombo|Nepal Standard Time=Asia/Kathmandu|Central Asia Standard Time=Asia/Almaty|Bangladesh Standard Time=Asia/Dhaka|Omsk Standard Time=Asia/Omsk|Myanmar Standard Time=Asia/Yangon|SE Asia Standard Time=Asia/Bangkok|Altai Standard Time=Asia/Barnaul|W. Mongolia Standard Time=Asia/Hovd|North Asia Standard Time=Asia/Krasnoyarsk|N. Central Asia Standard Time=Asia/Novosibirsk|Tomsk Standard Time=Asia/Tomsk|China Standard Time=Asia/Shanghai|North Asia East Standard Time=Asia/Irkutsk|Singapore Standard Time=Asia/Singapore|W. Australia Standard Time=Australia/Perth|Taipei Standard Time=Asia/Taipei|Ulaanbaatar Standard Time=Asia/Ulaanbaatar|Aus Central W. Standard Time=Australia/Eucla|Transbaikal Standard Time=Asia/Chita|Tokyo Standard Time=Asia/Tokyo|North Korea Standard Time=Asia/Pyongyang|Korea Standard Time=Asia/Seoul|Yakutsk Standard Time=Asia/Yakutsk|Cen. Australia Standard Time=Australia/Adelaide|AUS Central Standard Time=Australia/Darwin|E. Australia Standard Time=Australia/Brisbane|AUS Eastern Standard Time=Australia/Sydney|West Pacific Standard Time=Pacific/Port_Moresby|Tasmania Standard Time=Australia/Hobart|Vladivostok Standard Time=Asia/Vladivostok|Lord Howe Standard Time=Australia/Lord_Howe|Bougainville Standard Time=Pacific/Bougainville|Russia Time Zone 10=Asia/Srednekolymsk|Magadan Standard Time=Asia/Magadan|Norfolk Standard Time=Pacific/Norfolk|Sakhalin Standard Time=Asia/Sakhalin|Central Pacific Standard Time=Pacific/Guadalcanal|Russia Time Zone 11=Asia/Kamchatka|New Zealand Standard Time=Pacific/Auckland|UTC+12=Etc/GMT-12|Fiji Standard Time=Pacific/Fiji|Chatham Islands Standard Time=Pacific/Chatham|UTC+13=Etc/GMT-13|Tonga Standard Time=Pacific/Tongatapu|Samoa Standard Time=Pacific/Apia|Line Islands Standard Time=Pacific/Kiritimati").split("|").map((x) => { const i = x.lastIndexOf("="); return [x.slice(0, i).toLowerCase(), x.slice(i + 1)]; }));
+function calTzName(id) {                                   // a TZID as a zone name this server knows, or "" when it can't tell
+  const t = String(id || "").trim(); if (!t) return "";
+  const win = CAL_WIN_TZ.get(t.toLowerCase()); if (win && calTzOk(win)) return win;
+  if (calTzOk(t)) return t;
+  const m = /([A-Za-z_]+\/[A-Za-z_]+(?:\/[A-Za-z_]+)?)$/.exec(t); return m && calTzOk(m[1]) ? m[1] : "";      // "/mozilla.org/20050126_1/Europe/Berlin"
+}
 function calTzWall(tz, ms) {                               // what the clock on the wall of `tz` reads at `ms`, as a UTC number
   let f = calDtf.get(tz);
   if (!f) { f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }); calDtf.set(tz, f); }
@@ -1967,7 +2053,7 @@ function calDate(value, params, defTz) {                  // a DATE or DATE-TIME
   const y = +m[1], mo = +m[2], d = +m[3];
   if (m[4] === undefined) return { date: true, y, mo, d, key: `${m[1]}-${m[2]}-${m[3]}`, ms: Date.UTC(y, mo - 1, d) };
   const h = +m[4], mi = +m[5], s = +(m[6] || 0);
-  const tz = m[7] ? "UTC" : (params && params.TZID && calTzOk(params.TZID) ? params.TZID : defTz);
+  const tz = m[7] ? "UTC" : ((params && calTzName(params.TZID)) || defTz);
   return { date: false, y, mo, d, h, mi, s, tz, ms: tz === "UTC" ? Date.UTC(y, mo - 1, d, h, mi, s) : calTzEpoch(tz, y, mo, d, h, mi, s) };
 }
 function calDuration(v) {
@@ -2134,7 +2220,7 @@ function calExpand(parsed, winFromMs, winToMs, defTz) {   // all events of one p
 
 /* --- settings, fetching, cache --- */
 function calConfigLoad() {
-  let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(CAL_FILE, "utf8")) || {}; } catch (e) {}
+  const cfg = readFileJson(CAL_FILE) || {};
   const list = Array.isArray(cfg.calendars) ? cfg.calendars.filter((c) => c && typeof c.url === "string" && c.url) : [];
   const env = String(process.env.CALENDAR_ICS_URLS || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
   env.forEach((line, i) => {                               // "Name|address" or just the address
@@ -2146,7 +2232,7 @@ function calConfigLoad() {
 }
 function calConfigSave(cfg) {
   const keep = cfg.calendars.filter((c) => !c.env).map((c) => ({ id: c.id, name: c.name, url: c.url, color: c.color, on: c.on !== false }));
-  fs.writeFileSync(CAL_FILE, JSON.stringify({ titles: cfg.titles !== false, hours: cfg.hours, calendars: keep }, null, 1), { mode: 0o600 });
+  saveFile(CAL_FILE, JSON.stringify({ titles: cfg.titles !== false, hours: cfg.hours, calendars: keep }, null, 1), { mode: 0o600 });
 }
 function calUrlClean(u, guard = REMOTE) {                  // null when the address can't be used
   let x; try { x = new URL(String(u).trim().replace(/^webcal:/i, "https:")); } catch (e) { return null; }
@@ -2371,13 +2457,15 @@ async function recurringRun() {
       const today = zonedParts(Date.now()).key;
       const cache = new Map(); const kids = async (k) => { if (!cache.has(k)) cache.set(k, await remKids(k)); return cache.get(k); };      // a day that can't be read is not an empty day
       let problem = "";
-      const later = (e) => { if (/\b429\b/.test(e.message)) throw e; problem = e.message; console.error("Repeating tasks:", e.message); };      // this one is tried again next time; the others go on (unless WorkFlowy says to slow down)
-      for (let i = -7; i <= 0; i++) {                       // pages from a week back to today: a copy then waits for its date, one step ahead
-        const page = addDaysKey(today, i);
+      const later = (e) => { if (!/answered 4(00|03|04)\b/.test(e.message)) whole = false; if (/\b429\b/.test(e.message)) throw e; problem = e.message; console.error("Repeating tasks:", e.message); };      // this one is tried again next time; the others go on (unless WorkFlowy says to slow down)
+      // Pages from a week back to today (further back when the server was off longer): a copy then waits for its date, one step ahead.
+      const week = addDaysKey(today, -7), far = addDaysKey(today, -REC_BACK_DAYS), upto = typeof rec.done[REC_UPTO] === "string" ? rec.done[REC_UPTO] : week;
+      let whole = true;                                      // no page so far had a problem
+      for (let page = upto < far ? far : upto < week ? upto : week; page <= today; page = addDaysKey(page, 1)) {
         let list; try { list = (await kids(page)).slice(); } catch (e) { later(e); continue; }
         if (REMINDER_NESTED) {
           const bullets = list.filter((n) => !(n.data && n.data.layoutMode === "todo") && !skipsAsNotes(n.name)).slice(0, REM_MAX_BULLETS);
-          for (const b of bullets) { try { list.push(...(await remKids(b.id))); } catch (e) {} }
+          for (const b of bullets) { try { list.push(...(await remKids(b.id))); } catch (e) { later(e); } }
         }
         for (const n of list) try {
           if (!(n.data && n.data.layoutMode === "todo")) continue;
@@ -2386,16 +2474,21 @@ async function recurringRun() {
           const tag = parseTag(raw) || (/<time\b/i.test(raw) ? (() => { const a = /startYear="(\d+)"[^>]*startMonth="(\d+)"[^>]*startDay="(\d+)"/.exec(raw); return a ? { key: `${a[1]}-${String(a[2]).padStart(2, "0")}-${String(a[3]).padStart(2, "0")}` } : null; })() : null);
           const due = tag ? tag.key : page;
           if (rep.count !== null && rep.count <= 1) { rec.done[n.id] = "end"; continue; }
-          const target = repeatTarget(rep, due, today);
+          // "Every month" on the 31st lands on Feb 28: the copy's id remembers the 31, as long as the copy stays on that date.
+          const mark = rec.done["day:" + n.id], onDay = mark && mark.on === due ? mark.day : keyDate(due).getUTCDate();
+          const target = repeatTarget(rep, due, today, onDay);
+          const keepDay = (id) => { if (id && (rep.kind === "month" || rep.kind === "year") && keyDate(target).getUTCDate() < onDay) rec.done["day:" + id] = { day: onDay, on: target }; };
           if (!target || (rep.until && target > rep.until)) { rec.done[n.id] = "end"; continue; }
           const same = recSame(raw);
-          if ((await kids(target)).some((o) => o.id !== n.id && recSame(o.name) === same)) { rec.done[n.id] = target; continue; }   // already there
+          const there = (await kids(target)).find((o) => o.id !== n.id && recSame(o.name) === same);
+          if (there) { keepDay(there.id); rec.done[n.id] = target; continue; }   // already there
           const tok = rep.lead + "!every " + rep.spec + (rep.until ? " until " + rep.until : "") + (rep.count !== null ? " x" + (rep.count - 1) : "");
           const name = nextRepeatName(tag ? shiftTag(raw, target) : raw, rep, tok);
           if (name === null) { rec.done[n.id] = "unparsed"; console.warn(`Repeating task ${n.id}: couldn't find its x${rep.count} counter in the stored text, so no copy was made.`); continue; }
-          await recMake(target, { name, ...(n.note ? { note: n.note } : {}) });
+          const copy = await recMake(target, { name, ...(n.note ? { note: n.note } : {}) }); keepDay(copy && copy.item_id);
           cache.delete(target); rec.done[n.id] = target; made++; rec.made++;
         } catch (e) { later(e); }
+        if (whole && page > (rec.done[REC_UPTO] || "")) rec.done[REC_UPTO] = page;
       }
       rec.error = problem;
     } catch (e) { rec.error = e.message; console.error("Repeating tasks:", e.message); }
@@ -2509,8 +2602,9 @@ async function handleRequest(req, res) {
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
       const text = await upstream.text();
+      if (upstream.status === 401) return sendJson(res, 401);
       if (upstream.ok && ["POST", "DELETE"].includes(req.method)) {
-        try { patchIndex(req.method, url.pathname, body && body.length ? JSON.parse(body.toString()) : null, text ? JSON.parse(text) : null); }
+        try { await patchCopy(req.method, url.pathname, body && body.length ? JSON.parse(body.toString()) : null, text ? JSON.parse(text) : null); }
         catch (e) { /* the copy just stays as it was until the next refresh */ }
       }
       // Always JSON: an HTML error page from upstream must never be served as a page from the board's own address.

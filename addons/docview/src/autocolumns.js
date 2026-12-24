@@ -1807,6 +1807,7 @@
       for (const r of panel.querySelectorAll(`[data-id="${CSS.escape(ev.from)}"]`)) r.dataset.id = ev.to;
       sel = sel.map((x) => (x === ev.from ? ev.to : x));
       if (osel === ev.from) osel = ev.to;
+      if (doc === ev.from || root === ev.from) { if (doc === ev.from) doc = ev.to; if (root === ev.from) root = ev.to; save(); }      // opened by the short id of a link
       if (openEmpty === ev.from) openEmpty = ev.to;
       // so do the open editors: what you type next is saved to the line, and the next new line goes in the right place
       for (const ed of [editing, noteEditing, pop]) if (ed) for (const k of ["id", "parentId", "afterId"]) if (ed[k] === ev.from) ed[k] = ev.to;

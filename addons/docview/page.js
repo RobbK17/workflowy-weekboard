@@ -109,6 +109,7 @@
   }
   const mirrorOf = (n) => { const m = n && n.data && n.data.mirror; return m && m.origin_id ? { mirrorOf: m.origin_id } : m && Array.isArray(m.mirror_ids) && m.mirror_ids.length ? { mirrors: m.mirror_ids.length } : {}; };
   // One level read straight from WorkFlowy, for a node the server's copy doesn't have yet (just created elsewhere, say).
+  const SHORT = /^[0-9a-f]{12}$/i;                                    // the id in a WorkFlowy link
   async function fromWorkflowy(id) {
     const r = await gate(() => call("GET", "/nodes?parent_id=" + encodeURIComponent(id)));
     if (r === null) throw new Error("WorkFlowy doesn't know this item any more.");
@@ -117,12 +118,14 @@
       completedAt: n.completedAt || null, modifiedAt: n.modifiedAt || null, childCount: null,   // childCount unknown: one level only
       ...mirrorOf(n),
     }));
+    if (SHORT.test(id) && kids.length && r.nodes[0].parent_id) id = r.nodes[0].parent_id;      // its lines know its full id
     const known = nodes.get(id) || {};
     return { id, name: known.name || "", note: known.note || "", layoutMode: known.layoutMode || "bullets", completedAt: known.completedAt || null,
       path: [], children: kids, truncated: 0, at: Date.now(), source: "live", mirrorOf: known.mirrorOf, mirrors: known.mirrors };
   }
 
   function load(id, opts) {
+    id = real(id);
     let have = entries.get(id);
     if (have && have.local && have.layoutMode === "table" && !have.table) have = null;   // a table made here: its grid comes from the server
     if (have && !opts.fresh) {
@@ -138,16 +141,18 @@
       for (let first = true; ; first = false) {
         while (store.pending) await idle();                        // a read never overtakes a write still on its way
         id = real(id);                                               // a new line has its real id by now
-        const before = writes;
+        const before = writes; entry = null;
         try { entry = await fromServer(id, fresh && first); }
         catch (e) {
           if (id === TOP || !/isn't in the server's copy/.test(e.message)) throw e;
-          entry = await fromWorkflowy(id);
+          if (SHORT.test(id)) try { entry = await fromServer(id, true); } catch (e2) { /* not in a fresh copy either: ask WorkFlowy itself */ }
+          if (!entry) entry = await fromWorkflowy(id);
         }
         if (writes === before) break;                              // something was written meanwhile: this answer may be older, read again
       }
-      entries.set(id, entry);
-      if (entry.id !== id) entries.set(entry.id, entry);             // asked by short id: keep it under the full id too
+      if (entry.id !== id && SHORT.test(id)) {            // asked by the short id of a link: from here on it goes by its full id
+        const from = id; id = entry.id; idMap.set(from, id); entries.set(id, entry); emit({ type: "id", from, to: id });
+      } else { entries.set(id, entry); if (entry.id !== id) entries.set(entry.id, entry); }
       remember(entry);
       emit({ type: "loaded", id, entry });
       return entry;
@@ -2183,15 +2188,21 @@
         }
         const keep = new Set();
         const live = kids.filter((it) => it.id || it.md.trim() || it.note.trim());
+        /* Where each child goes: right after the one above it here. Lines added elsewhere meanwhile aren't in this list; they
+           keep their place, and nothing is moved unless you changed the order. */
+        const rows = () => { const e = store.peek(rootId); return e ? e.children.map((c) => c.id) : []; };
+        const mine = new Set(live.filter((it) => it.id).map((it) => store.realId(it.id)));
+        let above = null;                                              // the child handled last
+        const next = () => { const r = rows(), a = above ? r.indexOf(store.realId(above)) : -1; if (a >= 0) return a + 1; const first = r.findIndex((x) => mine.has(x)); return first < 0 ? r.length : first; };
         for (let i = 0; i < live.length; i++) {
           const it = live[i];
           if (!it.id) {
             const t = edit.mark(it.md), body = t ? t.text : it.md; if (t) it.type = t.layout;
-            it.id = store.create(rootId, i, namemd.fromMd(body), it.type);
+            it.id = store.create(rootId, next(), namemd.fromMd(body), it.type);
             if ((t && t.done) || it.done) store.setDone(it.id, true);
             if (it.note.trim()) store.setNote(it.id, namemd.fromMd(it.note, { note: true }), { quiet: true });
             it.md = nameLine(namemd.fromMd(body)); it.md0 = it.md; it.note0 = it.note; it.raw = namemd.fromMd(body); it.noteRaw = it.note.trim() ? namemd.fromMd(it.note, { note: true }) : "";
-            keep.add(store.realId(it.id));
+            keep.add(store.realId(it.id)); mine.add(store.realId(it.id)); above = it.id;
             continue;
           }
           const id = store.realId(it.id); keep.add(id);
@@ -2207,9 +2218,11 @@
             store.setNote(id, next, { quiet: true, base: o ? o.noteRaw : it.noteRaw });
             it.note0 = it.note; it.noteRaw = next;
           }
-          const entry = store.peek(rootId);
-          const at = entry ? entry.children.findIndex((c) => c.id === id) : -1;
-          if (at !== i) store.move(id, rootId, i);
+          const r = rows(), at = r.indexOf(id), up = above ? r.indexOf(store.realId(above)) : -1;
+          if (at < 0 || at < up || r.slice(up + 1, at).some((x) => mine.has(x))) {      // not the next of these children: you moved it
+            const to = next(); store.move(id, rootId, at >= 0 && at < to ? to - 1 : to);
+          }
+          above = id;
         }
         kids.forEach((it) => { if (it.id) it.id = store.realId(it.id); });
         baseline();
@@ -4057,6 +4070,7 @@
       for (const r of panel.querySelectorAll(`[data-id="${CSS.escape(ev.from)}"]`)) r.dataset.id = ev.to;
       sel = sel.map((x) => (x === ev.from ? ev.to : x));
       if (osel === ev.from) osel = ev.to;
+      if (doc === ev.from || root === ev.from) { if (doc === ev.from) doc = ev.to; if (root === ev.from) root = ev.to; save(); }      // opened by the short id of a link
       if (openEmpty === ev.from) openEmpty = ev.to;
       // so do the open editors: what you type next is saved to the line, and the next new line goes in the right place
       for (const ed of [editing, noteEditing, pop]) if (ed) for (const k of ["id", "parentId", "afterId"]) if (ed[k] === ev.from) ed[k] = ev.to;

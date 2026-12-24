@@ -83,6 +83,13 @@ const nameOf = async (n) => (await get("/nodes/" + E(n))).name;
   r = await chat([{ tool: "add_task", input: { parent: TODAY, name: "Short" } }]);
   check("a short change has no extra text", r.card && r.card.detail === "", r.card);
 
+  // Replacing a note: the card says so, and shows what goes
+  r = await chat([{ tool: "set_note", input: { id: E(12), text: "first text" } }]); if (r.card) await apply(r.out);
+  r = await chat([{ tool: "set_note", input: { id: E(12), text: "second text" } }]);
+  check("replacing a note says so, with the old text", r.card && /^Replace the whole note on /.test(r.card.summary) && /now 10 characters: "first text"/.test(r.card.summary) && /with: "second text"/.test(r.card.summary), r.card || r.out);
+  r = await chat([{ tool: "set_note", input: { id: E(12), text: "more", mode: "append" } }]);
+  check("adding to a note reads as before", r.card && /^Add to the note on /.test(r.card.summary), r.card);
+
   // Notes with encrypted words
   const old = (await get("/nodes/" + E(33))).note, tok = /wbenc1\.[A-Za-z0-9_-]+/.exec(old)[0];
   r = await chat([{ tool: "set_note", input: { id: E(33), text: "pin ‹secret›, email first" } }]);
