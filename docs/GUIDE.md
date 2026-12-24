@@ -2,6 +2,49 @@
 
 Everything the board does, in detail. For a quick look see the [README](../README.md); to install it see [SETUP.md](SETUP.md). File names are relative to the project folder.
 
+## Planning the week (1.6.23)
+
+### Hours in a day
+
+Set **Settings › Week board › Hours in a day** (the same number as Hours available in Plan day; 0 turns it off). Today and later days then show how full they are, from the estimates on open tasks (`~30m`, `~2h`): green, yellow from 90%, red when over. "2 no est." means two tasks have no estimate, so the day may be fuller than it looks.
+
+A day that is over suggests one task to move, to the shown day with the most room. Tasks that are `!p1`, repeat, or have a time or date of their own are never suggested. **Move** does it (with Undo), **Choose…** lets you pick tasks and the day, and **✕** hides the suggestion for that day until you close the tab. Meetings from your calendar aren't counted.
+
+### Review week
+
+**Review week**, next to Plan day, shows three things side by side: what you completed, by day; what slipped; and how full next week is. On Monday and Tuesday it opens on the week that just ended.
+
+For each open task choose **Next week** (it picks the first day with room, and you can change the day), **Drop** or **Done**. A dropped task is ticked off with the tag `#dropped` and left out of the Done list; nothing is deleted. The note is kept as an all-day note. Nothing is saved until you press **Finish review**, and one Undo takes all of it back.
+
+"Moved 4 times" counts how often a task was moved to a later day on the board or the phone, from this version on. Only ids, days and counts are kept, in `weekboard-moves.json` next to the server.
+
+### Board filters
+
+The row above the board shows only some of the tasks. **+ Filter** suggests the tags on your board and your saved filters, or type your own:
+
+| Type | Shows |
+|---|---|
+| `#work` | tasks with that tag (in the task, its note or its group's name) |
+| `-#home` | tasks without it |
+| `p:1-2`, `p:none` | by priority |
+| `est:<=30m`, `est:none` | by estimate |
+| `under:Alpha` | tasks in a group with that name |
+
+Each day says how many tasks are hidden; click that to show everything. In **+ Filter** you can dim the others instead. A filter can also **turn on by itself**, for example #work on weekdays from 9:00 to 17:00. If you choose another one by hand, yours stays until the next switch. Hours, Past due and Upcoming always count every task. The row can be hidden in Settings › Week board.
+
+### Capture
+
+Add a task from any web page.
+
+- **Computer:** drag **+ Week** from Settings › Features to your browser's bookmarks bar. On any page, click it: a small window opens with the page's title, and its address goes into the note. Selected text goes there too. Type a day or time after the title (`fri 10am ~15m`) or click a day, then press Enter.
+- **iPhone:** make a Shortcut once.
+  1. In the Shortcuts app, add a new shortcut and turn on **Show in Share Sheet** for it.
+  2. Add **URL Encode** with **Shortcut Input**.
+  3. Add **Open URLs** with `https://your-board-address/capture#url=` followed by the **URL Encoded Text** from step 2.
+  4. Name it "Week". It is then in the Share menu.
+
+Nothing is added until you press Add. In hosted modes you have to be signed in in that browser; if you aren't, it says so and keeps your text.
+
 ## Using the board
 
 **Columns and days**
@@ -38,7 +81,7 @@ Everything the board does, in detail. For a quick look see the [README](../READM
 - **Hide completed:** hides checked-off tasks, on the board and in the sidebar's Daily page (a ticked task there is hidden along with anything indented under it; the item editor opened from search still shows everything). Deleting a line with **−** still warns about the lines underneath, hidden or not.
 - **Sort by priority:** on by default. Each day lists urgent tasks (`!p1`) first, then high, medium, tasks with no priority, and low (`!p4`) last. Within each level the outline order is kept, and a group card sorts by its most urgent open task. Off shows the plain outline order. Time-blocked cards stay in clock order above that list. **Priority pins above time blocks** (the row under this one, off by default) puts the untimed pins above the clock instead. A card with both a priority and a time stays in the clock either way. See "Priorities, time estimates and saved filters" below.
 - **Past due:** adds a panel of open tasks from before today, whichever week you look at (1.6.21). The count is the same as in Plan day, and as on the phone with the default range of 2 weeks. A past day of the week on screen is in its column and in this panel. Choose how far back with **Past due range** just below it in Settings: 1, 2, 3 or 4 weeks, or All (default 2 weeks). The panel's title shows the range, for example **Past due (2 weeks)**, and a small **→ Today** button next to the count opens a preview to move the open ones to today.
-- **Upcoming:** adds a panel of tasks in the 14 days *after* the days on screen. Both panels have a **▾ 3 open** button next to the title: click it to fold the panel up to just its header (it becomes **▸ 3 open**), and click again to open it. Whether each is folded is remembered in your browser.
+- **Upcoming:** adds a panel of tasks in the 14 days after today, whichever week you look at, as on the phone (1.6.23). Both panels have a **▾ 3 open** button next to the title: click it to fold the panel up to just its header (it becomes **▸ 3 open**), and click again to open it. Whether each is folded is remembered in your browser.
 - **Nested:** `Off`, `Group` or `Flatten`. It decides what the board does with a plain bullet that has tasks indented under it (for example a "Project Alpha" bullet with three todos beneath it). **Group** is the default (1.6.21), as on the phone page. **Off** leaves those tasks out, and the day then says how many, for example **+ 2 under bullets**; click it to show them. The choice is remembered in your browser. (The setting is called **Tasks under bullets**.)
   - **Group:** the bullet becomes one card with a ▾ arrow, its name, and a pill such as "2 of 3 open". Its tasks are a checklist inside the card, and you can tick them in place. The arrow hides or shows the checklist. Drag the card to move the bullet, and everything under it, to another day. The calendar icon on the card header does the same. Group cards are for ticking only; edit or delete the bullet and its tasks in WorkFlowy or from Daily page / search.
   - **Flatten:** each indented task becomes its own card in the day's column, with the bullet's name in small grey type above it (for example "Project Alpha ›"). These cards can be ticked, edited and deleted like any other. They can't be dragged to another day, because that would pull them out of their bullet, but the calendar icon moves one to a date of your choice (and takes it out of its bullet).
@@ -51,7 +94,7 @@ Everything the board does, in detail. For a quick look see the [README](../READM
 - **Plan day sources:** other WorkFlowy nodes, such as an Inbox or quick-capture bullet, whose open todos appear in Plan day's **Bring in** side. Type a name (optional), paste the node's link (WorkFlowy's address-bar link, `https://workflowy.com/#/<12 characters>`, or just the id) and click **Add**. Up to 6, saved in this browser, so each person adds their own node. How it works: the link ends in only the last 12 characters of the node's id, but the API wants the full id, so the board's server looks the full id up in the same in-memory copy of your outline that Search uses. The first time that reads your whole outline, which can take a moment, and the node has to exist in it. If you leave the name blank, it uses the node's own name from WorkFlowy (otherwise "Inbox"). The name is saved when you add the node, so rename it here if you rename it in WorkFlowy. Only open **todos directly under** the node are listed (plain bullets and completed tasks are left out). ✕ removes a source.
 - **Sub-items:** shows the sub-item button on tasks (on by default). The counts are loaded in the background from the server's copy of your outline (it can be a few minutes behind changes made in WorkFlowy itself), remembered until you press ↻, which counts them live with one small request per visible task, and cards in Past due and Upcoming get them too. If you have a lot of open tasks and want fewer requests to WorkFlowy, turn this off. Which cards you've opened is remembered in your browser. With Hide completed on, completed sub-items are left out of the checklist (the count still includes them).
 
-Past due always means before today. Upcoming is relative to the view: it shows the 14 days after the days on screen (the phone page counts them from today).
+Past due always means before today. Upcoming always means the 14 days after today. A later day of the week on screen is in its column and in that panel.
 
 **Sidebar (far right)**
 - **Calendar:** click a day to jump the board to that week. If the day isn't on the board (outside the 3/5/7 days shown) and has a dot, clicking it opens a **popup** beside the sidebar with that day's tasks instead. The cards work as usual (tick, edit, move, delete, groups), there's an add box for the day, and **Show this week on the board** jumps there. Click the day again, press Esc or click elsewhere to close it. Days with no dot, and days already on the board, behave as before. Today is outlined, the days on screen are shaded, and a dot marks days with open tasks. The whole Monday-to-Sunday week you're looking at is loaded, so a 5-day view still shows dots for Saturday and Sunday (and other days only once the board has loaded them; with Nested set to Group or Flatten, tasks inside bullets count too).

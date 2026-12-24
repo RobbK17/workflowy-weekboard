@@ -6,7 +6,7 @@
 const http = require("http");
 const decodeOnce = (s) => String(s == null ? "" : s).replace(/&(lt|gt|amp|quot|#39);/g, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'" })[e]);
 
-// seed: [{ in: parent (a day like "2027-02-10", or the name of an earlier line), name, type, done, note }]
+// seed: [{ in: parent (a day like "2027-02-10", or the name of an earlier line), name, type, done (true, or when), note }]
 function start(seed) {
   let nodes = [], seq = 0;
   const writes = [], fail = { method: "", status: 0, left: 0 };
@@ -27,7 +27,7 @@ function start(seed) {
   for (const s of seed || []) {
     const up = nodes.find((n) => n.name === s.in);
     const n = make(up ? up.id : s.in || null, { name: s.name, note: s.note, layoutMode: s.type || "todo" }, "bottom");
-    if (s.done) { n.completed = true; n.completedAt = now() - 600; }
+    if (s.done) { n.completed = true; n.completedAt = s.done === true ? now() - 600 : Date.parse(s.done) / 1000; }
   }
   const parentOf = (p) => (!p || p === "None" ? null : p);
 

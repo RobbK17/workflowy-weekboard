@@ -4,13 +4,17 @@ Your WorkFlowy tasks as a week: each day is a column, and everything you do on t
 
 ![The week board, with sample tasks: five days and the weekend as columns, a calendar and today's list on the right](docs/weekboard.png)
 
-**Version 1.6.22** · [What changed](CHANGELOG.md) · [Guide](docs/GUIDE.md) · [Setup](docs/SETUP.md)
+**Version 1.6.23** · [What changed](CHANGELOG.md) · [Guide](docs/GUIDE.md) · [Setup](docs/SETUP.md)
 
 ## What it does
 
 - **Week board.** 3, 5 or 7 days side by side. Drag tasks between days, edit them in place, and undo.
 - **Quick add.** Type `Submit timesheet fri 3pm !p2 ~15m` or `Gym every monday` and it lands on the right day with its reminder, priority, estimate and repeat.
 - **Plan day.** Today beside everything past due and coming up, with a meter for how much fits.
+- **Review week.** See what got done and what slipped, then move, drop or tick off each task.
+- **Hours in a day.** See which days are too full, with a suggestion for what to move.
+- **Board filters.** Show only #work, or let it switch by itself from 9 to 5.
+- **Capture.** Add a task from any web page with a bookmark button, or from an iPhone's Share menu.
 - **Time blocking, reminders and repeats.** A timeline for the day, alerts in the browser or pushed to your phone, and tasks that come back by themselves.
 - **Search, saved filters and reports** over your whole outline.
 - **A phone page** you can add to your home screen.

@@ -11,7 +11,7 @@ test("the version is the same everywhere", () => {
 });
 
 test("the pages' scripts parse, and no conflict markers are left", () => {
-  for (const f of ["index.html", "mobile.html"]) for (const m of read(f).matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1], { filename: f });
+  for (const f of ["index.html", "mobile.html", "capture.html"]) for (const m of read(f).matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1], { filename: f });
   for (const f of ["index.html", "mobile.html", "server.js", "README.md", "CHANGELOG.md"]) assert.doesNotMatch(read(f), /^(<{7}|>{7}) /m, f);
 });
 

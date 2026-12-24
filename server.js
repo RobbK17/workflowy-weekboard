@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see docs/SETUP.md).
 
-const VERSION = "1.6.22";
+const VERSION = "1.6.23";
 
 const http = require("http");
 const https = require("https");
@@ -1067,6 +1067,7 @@ async function guard(req, res, url) {
     res.end();
     return false;
   }
+  if (url.pathname === "/capture" && req.method === "GET") return true;      // only a form, with no data in it: it asks you to sign in when you press Add
   if (APP_ASSETS.has(url.pathname)) return true;          // the manifest and icons are fetched without the sign-in cookie
   if (sessionValid(req)) return true;
   const isData = url.pathname.startsWith("/api/") || DATA_PATHS.has(url.pathname) || addonPaths.has(url.pathname);
@@ -1139,8 +1140,8 @@ const APP_MANIFEST = {
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
-const DATA_PATHS = new Set(["/widgets", "/digest-auto", "/search", "/mirrors", "/calendar/counts", "/subcounts", "/filelines", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
-const CORE_PATHS = new Set(["/", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
+const DATA_PATHS = new Set(["/moves", "/widgets", "/digest-auto", "/search", "/mirrors", "/calendar/counts", "/subcounts", "/filelines", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
+const CORE_PATHS = new Set(["/", "/capture", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
    (week length, Past due, Upcoming, completed tasks, tasks under bullets, Inbox), in one small file next to server.js.
@@ -1215,7 +1216,7 @@ async function serveMobileSettings(req, res) {
    Only the board's preference keys are accepted (never window sizes or what is folded open). Uses the same MOBILE_SYNC switch.
    `follow` is whether a browser that lost its own copy of the switch should load these choices again. */
 const DESKTOP_SETTINGS_FILE = process.env.DESKTOP_SETTINGS_FILE || path.join(__dirname, "desktop-settings.json");
-const DESKTOP_KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend", "widgets", "wgLayout", "wgPins"]);
+const DESKTOP_KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend", "boardFilters", "bfOthers", "bfRow", "widgets", "wgLayout", "wgPins"]);
 function writeDesktopSettings(doc) {
   const tmp = DESKTOP_SETTINGS_FILE + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
@@ -1948,6 +1949,21 @@ async function serveFeatures(req, res) {
   }
   sendJson(res, 200, { ...features, repForced: !RECURRING_ON, hostname: require("os").hostname() });
 }
+// ---- How often a task was put off, for Review week ("moved 4 times"): counted here when the board or the phone moves a task to
+// a later day; moving it back to an earlier day (or Undo) takes one off. Only ids, days and counts are kept, for tasks moved in the last half year.
+const MOVES_FILE = process.env.MOVES_STATE || path.join(__dirname, "weekboard-moves.json"), MOVES_MAX = 2000;
+let moves = {};
+try { const f = readFileJson(MOVES_FILE); for (const [id, m] of Object.entries(f || {})) if (/^[A-Za-z0-9_-]{1,64}$/.test(id) && m && Number.isInteger(m.n) && ISO_DAY.test(m.day || "") && Number(m.at)) moves[id] = { n: m.n, day: m.day, at: Number(m.at) }; } catch (e) { /* none saved yet */ }
+function noteMove(method, apiPath, sent) {
+  const m = /^\/nodes\/([A-Za-z0-9_-]{1,64})(\/move)?$/.exec(apiPath); if (!m) return;
+  const id = m[1], to = sent && sent.parent_id, old = moves[id];
+  if (method === "DELETE") { if (!old) return; delete moves[id]; }
+  else if (!m[2] || !ISO_DAY.test(String(to || "")) || (old && old.day === to)) return;
+  else moves[id] = { n: !old ? 1 : to > old.day ? old.n + 1 : Math.max(0, old.n - 1), day: to, at: Date.now() };
+  const keep = Object.entries(moves).filter((x) => Date.now() - x[1].at < 183 * 864e5).sort((a, b) => b[1].at - a[1].at).slice(0, MOVES_MAX);
+  moves = Object.fromEntries(keep);
+  try { saveFile(MOVES_FILE, JSON.stringify(moves)); } catch (e) { /* the move itself worked; this count is a nicety */ }
+}
 // ---- Time blocking data (the Day template and the quick blocks list), kept here so every browser sees the same ones, with or without "Share these settings".
 const TIMEBLOCKS_FILE = process.env.TIMEBLOCKS_STATE || path.join(__dirname, "weekboard-timeblocks.json");
 const tbLoad = () => { return readFileJson(TIMEBLOCKS_FILE) || {}; };
@@ -2577,6 +2593,7 @@ async function handleRequest(req, res) {
   if (req.method === "GET" && url.pathname === "/targets") return serveTargets(res);
   if (req.method === "GET" && url.pathname === "/resolve-target") return serveResolveTarget(url, res);
   if (req.method === "GET" && url.pathname === "/done") return serveDone(url, res);
+  if (req.method === "GET" && url.pathname === "/moves") return sendJson(res, 200, { moves: Object.fromEntries(Object.entries(moves).map(([id, m]) => [id, m.n]).filter((x) => x[1] > 0)) });
   if (req.method === "GET" && url.pathname === "/groups/all") return serveAllGroups(url, res);
   if (req.method === "GET" && url.pathname === "/outline/export") return serveOutlineExport(url, res);
   if (req.method === "GET" && url.pathname === "/filter") return serveFilter(url, res);
@@ -2629,6 +2646,7 @@ async function handleRequest(req, res) {
       if (upstream.ok && ["POST", "DELETE"].includes(req.method)) {
         try { await patchCopy(req.method, url.pathname, storedBody(sent), text ? JSON.parse(text) : null); }
         catch (e) { /* the copy just stays as it was until the next refresh */ }
+        noteMove(req.method, apiPath, sent);
       }
       // Always JSON: an HTML error page from upstream must never be served as a page from the board's own address.
       return sendText(res, upstream.status, { "Content-Type": "application/json; charset=utf-8" }, text);
@@ -2648,6 +2666,11 @@ async function handleRequest(req, res) {
       res.writeHead(200, { "Content-Type": type, "Cache-Control": "public, max-age=86400" });
       return res.end(body);
     } catch (e) { res.writeHead(404); return res.end("not found"); }
+  }
+  if (url.pathname === "/capture") {
+    let page;
+    try { page = cachedPage("capture.html"); } catch (e) { res.writeHead(404); return res.end("The capture page (capture.html) is not installed."); }
+    return sendText(res, 200, { "Content-Type": "text/html; charset=utf-8" }, page.split(NONCE_SLOT).join(res.nonce));
   }
   if (url.pathname === "/m" || url.pathname === "/m/" || url.pathname === "/mobile.html") {
     let page;

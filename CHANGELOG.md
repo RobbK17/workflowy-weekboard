@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.23 (2026-12-24)
+
+Planning the week. Details are in `docs/GUIDE.md`, "Planning the week". There is a new file to copy, `capture.html`, with `index.html`, `mobile.html` and `server.js`.
+
+- **Hours in a day** (off until you set it in Settings › Week board): how full today and later days are, and one task to move when a day is over.
+- **Review week,** next to Plan day: what got done, what slipped, and how full next week is. Choose Next week, Drop or Done for each open task and save them together, with one Undo.
+- **Board filters:** a row of buttons above the board that shows only some tasks (#work, P1–P2, 30 min or less, your own). A filter can turn on by itself at set hours. Hide the row in Settings › Week board.
+- **Capture:** a bookmark button (Settings › Features) that adds a task from any web page, and steps for an iPhone Shortcut.
+- **Upcoming means the 14 days after today everywhere.** The desktop counted from the end of the week on screen, so it showed fewer than the phone.
+- Removed `BETA.md`, which described a different, multi-user board.
+- The server keeps one more small file, `weekboard-moves.json` (how often a task was put off). `MOVES_STATE` moves it elsewhere.
+
 ## 1.6.22 (2026-12-23)
 
 Tests for the main board, and two fixes they led to.

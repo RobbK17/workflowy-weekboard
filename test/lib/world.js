@@ -11,7 +11,7 @@ async function until(what, fn, ms = 8000) {
   const end = Date.now() + ms; let last;
   for (;;) { try { last = await fn(); if (last) return last; } catch (e) { last = e.message; } if (Date.now() > end) throw new Error(`waited ${ms / 1000}s for: ${what} (last: ${JSON.stringify(last)})`); await sleep(60); }
 }
-const STATE = ["MOBILE_SETTINGS_FILE", "DESKTOP_SETTINGS_FILE", "CARD_COLORS_FILE", "SORT_ORDER_FILE", "MARKDOWN_SETTINGS_FILE", "FEATURES_STATE", "TIMEBLOCKS_STATE", "REMINDER_STATE", "RECURRING_STATE", "CALENDAR_STATE", "DOCVIEW_SETTINGS_FILE"];
+const STATE = ["MOBILE_SETTINGS_FILE", "DESKTOP_SETTINGS_FILE", "CARD_COLORS_FILE", "SORT_ORDER_FILE", "MARKDOWN_SETTINGS_FILE", "FEATURES_STATE", "TIMEBLOCKS_STATE", "MOVES_STATE", "REMINDER_STATE", "RECURRING_STATE", "CALENDAR_STATE", "DOCVIEW_SETTINGS_FILE"];
 
 async function world(seed, env = {}) {
   const wf = await mock.start(seed), port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), "weekboard-test-"));
