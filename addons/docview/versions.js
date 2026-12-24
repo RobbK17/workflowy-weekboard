@@ -68,14 +68,6 @@ module.exports = (ctx, opts = {}) => {
     return build(top);
   }
   const count = (t) => 1 + (t.children || []).reduce((s, c) => s + count(c), 0);
-  // the same comparison as the script's content_key: everything but captured_at, keys sorted
-  function canon(v) {
-    if (Array.isArray(v)) return "[" + v.map(canon).join(",") + "]";
-    if (v && typeof v === "object") return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canon(v[k])).join(",") + "}";
-    return JSON.stringify(v === undefined ? null : v);
-  }
-  const contentKey = (s) => canon({ ...s, captured_at: undefined, root: s.root });
-
   const nodeDir = (id) => path.join(dir, id);
   function list(id) {
     let names = [];
@@ -93,13 +85,13 @@ module.exports = (ctx, opts = {}) => {
   const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
   const timeOf = (file) => { const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(file); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : 0; };
 
-  // Save a version of `id` if it differs from the newest one. Returns the file name, or null when nothing changed.
+  // Save a version of `id` if the list of changes since the newest one has anything in it (WorkFlowy's own numbers and times don't count). Returns the file name, or null when nothing changed.
   function snapshot(id) {
     const idx = ctx.getIndex(); if (!idx) return null;
     const tree = treeOf(idx, id); if (!tree) return null;
     const snap = { format: FORMAT, version: VERSION, captured_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), root_id: id, root: tree };
     const have = list(id);
-    if (have.length) { try { if (contentKey(readSnap(id, have[have.length - 1])) === contentKey(snap)) return null; } catch (e) { /* unreadable: write a new one */ } }
+    if (have.length) { try { if (!diff(readSnap(id, have[have.length - 1]).root, tree).length) return null; } catch (e) { /* unreadable: write a new one */ } }
     makeDir(nodeDir(id));
     const base = stamp(new Date());
     let file = base + ".json";

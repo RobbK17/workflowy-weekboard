@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.19">
+<meta name="version" content="1.6.20">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -5531,60 +5531,7 @@ function renderPage() {
   };
   walk(roots, 0, false, null, null);
 
-  /* ---------- Drag-to-reorder for item view direct children ---------- */
-  if (viewItem) {
-    let dragId = null;
-    tree.addEventListener("dragstart", (e) => {
-      const row = e.target.closest(".pl[data-id]");
-      if (!row) return;
-      dragId = row.dataset.id;
-      row.classList.add("dragging");
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", dragId);
-    });
-    tree.addEventListener("dragend", (e) => {
-      dragId = null;
-      tree.querySelectorAll(".pl.dragging, .pl.drag-over-above, .pl.drag-over-below").forEach(el => {
-        el.classList.remove("dragging", "drag-over-above", "drag-over-below");
-      });
-    });
-    tree.addEventListener("dragover", (e) => {
-      const row = e.target.closest(".pl[data-id]");
-      if (!row || row.dataset.id === dragId) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      // Determine above or below based on mouse position within the row
-      const rect = row.getBoundingClientRect();
-      const mid = rect.top + rect.height / 2;
-      row.classList.toggle("drag-over-above", e.clientY < mid);
-      row.classList.toggle("drag-over-below", e.clientY >= mid);
-    });
-    tree.addEventListener("dragleave", (e) => {
-      const row = e.target.closest(".pl[data-id]");
-      if (row) row.classList.remove("drag-over-above", "drag-over-below");
-    });
-    tree.addEventListener("drop", async (e) => {
-      e.preventDefault();
-      const row = e.target.closest(".pl[data-id]");
-      if (!row || !dragId || row.dataset.id === dragId) return;
-      const rect = row.getBoundingClientRect();
-      const above = e.clientY < rect.top + rect.height / 2;
-      // Collect current order of direct-child rows from DOM (level 1 = 16px padding)
-      const rows = Array.from(tree.querySelectorAll(".pl[data-id]")).filter(r => r.style.paddingLeft === "28px");
-      const ids = rows.map(r => r.dataset.id);
-      // Move dragId before or after target
-      const fromIdx = ids.indexOf(dragId);
-      if (fromIdx >= 0) ids.splice(fromIdx, 1);
-      let toIdx = ids.indexOf(row.dataset.id);
-      if (!above) toIdx++;
-      ids.splice(toIdx, 0, dragId);
-      // Persist in WorkFlowy with numeric position, then update board overlay as fallback
-      const moveId = dragId;
-      try { await call("POST", `/nodes/${moveId}/move`, { parent_id: viewItem, position: toIdx }); } catch (err) { showError("Reorder failed: " + err.message); renderPage(); return; }
-      await saveSortOrder(viewItem, ids);
-      renderPage();
-    });
-  }
+  if (viewItem) bindItemDrag(tree);
 
   if (!tree.children.length) tree.innerHTML = `<div class="empty">${viewItem ? "Nothing here" : "Nothing to show (completed items are hidden)"}</div>`;
   tree.scrollTop = keepScroll;
@@ -6531,9 +6478,10 @@ function cardTagLinks(ta) {
   ta.addEventListener("mousemove", (e) => { ta.style.cursor = document.activeElement !== ta && hit(e) ? "pointer" : ""; });
   for (const ev of ["input", "focus", "blur", "change"]) ta.addEventListener(ev, paint);
   try { new ResizeObserver(paint).observe(ta); } catch (e) {}
-  setInterval(() => { if (!ta.isConnected) return; paint(); }, 1500);
+  hl._paint = paint;
   paint();
 }
+setInterval(() => { for (const hl of document.querySelectorAll(".cd-hl")) if (hl._paint) hl._paint(); }, 1500);      // one timer for all: only the boxes on the page now
 const REPEAT_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V6a2 2 0 0 1 2-2h8"/><path d="M11 2l2 2-2 2"/><path d="M13 9v1a2 2 0 0 1-2 2H3"/><path d="M5 14l-2-2 2-2"/></svg>';
 const BELL_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M4 11V7a4 4 0 018 0v4l1 1.5H3zM6.5 14a1.5 1.5 0 003 0"/></svg>';
 // Reminder times: "@9am", "@9:00am", "@09:00", "@14:30" — TIME_RE defined above with the other marker regexes.
@@ -6600,6 +6548,7 @@ async function setReminder(n, k, bullet, hhmm, after, leads) {       // leads: t
   });
   remPoll(true);
 }
+const AFTER_MIDNIGHT = "That's after midnight. Move the task to tomorrow first, then set the time.";      // a reminder is a time on the task's own day
 function openRemPop(anchor, n, k, bullet, cur, after) {
   if (!wfGate("mark")) return;
   const wasMine = movePop && movePop._anchor === anchor;
@@ -6646,7 +6595,7 @@ function openRemPop(anchor, n, k, bullet, cur, after) {
   for (const [label, mins] of [["In 30 min", 30], ["In 1 hour", 60]]) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = label;
-    b.addEventListener("click", () => { const d = new Date(Date.now() + mins * 60000); done(`${pad2(d.getHours())}:${pad2(d.getMinutes())}`); });
+    b.addEventListener("click", () => { const d = new Date(Date.now() + mins * 60000); if (key(d) !== key(new Date()) && k === key(new Date())) { showToast(AFTER_MIDNIGHT, false); return; } done(`${pad2(d.getHours())}:${pad2(d.getMinutes())}`); });
     quick.appendChild(b);
   }
   const row = document.createElement("div");
@@ -8625,59 +8574,62 @@ function itemLiveRender() {
   wrap.append(list, kbAddRow(ctx, viewItem, 0));
   tree.appendChild(wrap); tree.scrollTop = keep;
   kbRestoreFocus();
-  // Drag-to-reorder handlers for item view children
-  if (!tree._sortBound) {
-    tree._sortBound = true;
-    let dragId = null;
-    tree.addEventListener("dragstart", (e) => {
-      const row = e.target.closest(".pl[data-id]");
-      if (!row || !row.draggable) return;
-      dragId = row.dataset.id;
-      row.classList.add("dragging");
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", dragId);
+  bindItemDrag(tree);
+}
+// Dragging a direct child of the opened item to another place. Its list is drawn again and again in the same box, in reading and in
+// editing mode, so this is set up once per box: a second set of handlers would send every move twice.
+function bindItemDrag(tree) {
+  if (tree._sortBound) return;
+  tree._sortBound = true;
+  let dragId = null;
+  tree.addEventListener("dragstart", (e) => {
+    const row = e.target.closest(".pl[data-id]");
+    if (!row || !row.draggable) return;
+    dragId = row.dataset.id;
+    row.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", dragId);
+  });
+  tree.addEventListener("dragend", () => {
+    dragId = null;
+    tree.querySelectorAll(".pl.dragging, .pl.drag-over-above, .pl.drag-over-below").forEach(el => {
+      el.classList.remove("dragging", "drag-over-above", "drag-over-below");
     });
-    tree.addEventListener("dragend", () => {
-      dragId = null;
-      tree.querySelectorAll(".pl.dragging, .pl.drag-over-above, .pl.drag-over-below").forEach(el => {
-        el.classList.remove("dragging", "drag-over-above", "drag-over-below");
-      });
-    });
-    tree.addEventListener("dragover", (e) => {
-      const row = e.target.closest(".pl[data-id]");
-      if (!row || row.dataset.id === dragId || !row.draggable) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      const rect = row.getBoundingClientRect();
-      const mid = rect.top + rect.height / 2;
-      row.classList.toggle("drag-over-above", e.clientY < mid);
-      row.classList.toggle("drag-over-below", e.clientY >= mid);
-    });
-    tree.addEventListener("dragleave", (e) => {
-      const row = e.target.closest(".pl[data-id]");
-      if (row) row.classList.remove("drag-over-above", "drag-over-below");
-    });
-    tree.addEventListener("drop", async (e) => {
-      e.preventDefault();
-      const row = e.target.closest(".pl[data-id]");
-      if (!row || !dragId || row.dataset.id === dragId || !viewItem) return;
-      const rect = row.getBoundingClientRect();
-      const above = e.clientY < rect.top + rect.height / 2;
-      // Collect direct-child rows (level 1 = paddingLeft 16px)
-      const rows = Array.from(tree.querySelectorAll(".pl[data-id]")).filter(r => r.style.paddingLeft === "28px");
-      const ids = rows.map(r => r.dataset.id);
-      const fromIdx = ids.indexOf(dragId);
-      if (fromIdx >= 0) ids.splice(fromIdx, 1);
-      let toIdx = ids.indexOf(row.dataset.id);
-      if (!above) toIdx++;
-      ids.splice(toIdx, 0, dragId);
-      // Persist in WorkFlowy with numeric position, then update board overlay as fallback
-      const moveId = dragId;
-      try { await call("POST", `/nodes/${moveId}/move`, { parent_id: viewItem, position: toIdx }); } catch (err) { showError("Reorder failed: " + err.message); itemLiveRender(); return; }
-      await saveSortOrder(viewItem, ids);
-      itemLiveRender();
-    });
-  }
+  });
+  tree.addEventListener("dragover", (e) => {
+    const row = e.target.closest(".pl[data-id]");
+    if (!row || row.dataset.id === dragId || !row.draggable) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const rect = row.getBoundingClientRect();
+    const mid = rect.top + rect.height / 2;
+    row.classList.toggle("drag-over-above", e.clientY < mid);
+    row.classList.toggle("drag-over-below", e.clientY >= mid);
+  });
+  tree.addEventListener("dragleave", (e) => {
+    const row = e.target.closest(".pl[data-id]");
+    if (row) row.classList.remove("drag-over-above", "drag-over-below");
+  });
+  tree.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    const row = e.target.closest(".pl[data-id]");
+    if (!row || !dragId || row.dataset.id === dragId || !viewItem) return;
+    const rect = row.getBoundingClientRect();
+    const above = e.clientY < rect.top + rect.height / 2;
+    // Collect direct-child rows (level 1 = paddingLeft 16px)
+    const rows = Array.from(tree.querySelectorAll(".pl[data-id]")).filter(r => r.style.paddingLeft === "28px");
+    const ids = rows.map(r => r.dataset.id);
+    const fromIdx = ids.indexOf(dragId);
+    if (fromIdx >= 0) ids.splice(fromIdx, 1);
+    let toIdx = ids.indexOf(row.dataset.id);
+    if (!above) toIdx++;
+    ids.splice(toIdx, 0, dragId);
+    // Persist in WorkFlowy with numeric position, then update board overlay as fallback
+    const moveId = dragId; dragId = null;                     // the row is drawn again, so its dragend never gets here
+    try { await call("POST", `/nodes/${moveId}/move`, { parent_id: viewItem, position: toIdx }); } catch (err) { showError("Reorder failed: " + err.message); renderPage(); return; }
+    await saveSortOrder(viewItem, ids);
+    renderPage();
+  });
 }
 /* ----- the Daily page uses it too ----- */
 const kbPageCol = { id: "_page", name: "Daily notes" };

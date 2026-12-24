@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.19">
+<meta name="version" content="1.6.20">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -3200,7 +3200,7 @@ function openReminder(n) {
         pushUndo(hhmm ? `Reminder set for ${fmtTime(+hhmm.slice(0, 2), +hhmm.slice(3))}` : leads.length ? "Early alerts saved" : "Reminder removed", undo);
       } catch (e) { err(e.message); }
     };
-    if (w && w.day === tk) for (const [label, mins] of [["In 30 minutes", 30], ["In 1 hour", 60]]) sbtn(s, label, () => { const d = new Date(Date.now() + mins * 60000); set(`${pad(d.getHours())}:${pad(d.getMinutes())}`); });
+    if (w && w.day === tk) for (const [label, mins] of [["In 30 minutes", 30], ["In 1 hour", 60]]) sbtn(s, label, () => { const d = new Date(Date.now() + mins * 60000); if (key(d) !== key(new Date())) { toast("That's after midnight. Move the task to tomorrow first, then set the time."); return; } set(`${pad(d.getHours())}:${pad(d.getMinutes())}`); });
     else if (w && w.day && !ISO_DAY.test(w.day)) { const p = document.createElement("div"); p.className = "sub"; p.textContent = "This task isn't on a day yet. The reminder goes off on the day you move it to."; s.appendChild(p); }
     else if (w && w.day) { const p = document.createElement("div"); p.className = "sub"; p.textContent = "The reminder goes off at that time on " + dayText(w.day) + "."; s.appendChild(p); }
     const ti = document.createElement("input"); ti.type = "time"; ti.value = cur ? `${pad(cur.h)}:${pad(cur.mi)}` : "09:00"; s.appendChild(ti);
@@ -3915,7 +3915,7 @@ document.addEventListener("click", (e) => {
 let sx = 0, sy = 0, st = 0;
 $("list").addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
 $("list").addEventListener("touchend", (e) => {
-  if (view !== "day") return;
+  if (view !== "day" || zoom.length) return;                // inside an opened bullet there is no day to change
   const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
   if (Date.now() - st > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
   const wk = weekKeys(), i = wk.indexOf(sel) + (dx < 0 ? 1 : -1);

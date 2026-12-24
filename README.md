@@ -4,7 +4,12 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.19**
+**Version 1.6.20**
+
+### What's new in 1.6.20
+
+- **Undo in Document view is honest.** When part of what you undo was too big to bring back, it says so instead of "Undid".
+- **Small fixes:** the week board refreshes after you change only the lines under an item in the editor popup, "In 30 min" late in the evening no longer sets a time that has passed, and a swipe inside an opened bullet on the phone keeps the day.
 
 ### What's new in 1.6.19
 

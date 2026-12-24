@@ -198,6 +198,7 @@
   let ownAt = 0;                      // when this page last wrote: the board's "something changed" message that follows is ours
   function send(op) {
     ownAt = Date.now(); writes++;
+    if (store.onWrite) store.onWrite();                                // the view: the week board has to read again
     store.pending++;
     ops.push(op);
     if (!sending) drain();
@@ -478,7 +479,7 @@
     if (!u) return "";
     if (!u.undo) return u.cant || "That can't be undone here.";
     u.undo();
-    return "Undid " + u.what + ".";
+    return u.partly ? "Undid the rest of " + u.what + ". " + u.partly : "Undid " + u.what + ".";
   };
   // A line seen only inside another answer (a table's cell): enough of a record to rename it. A real one is never replaced.
   store.know = (id, name) => { if (!nodes.has(real(id))) nodes.set(real(id), { id: real(id), name }); };
@@ -490,8 +491,9 @@
   store.squash = (mark, what) => {
     const parts = undoStack.splice(mark);
     if (parts.length < 2) { undoStack.push(...parts); return; }
-    const cant = parts.find((u) => !u.undo);
-    undoStack.push({ what, undo: () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: cant ? cant.cant : undefined });
+    const live = parts.filter((u) => !u.dead), stuck = live.find((u) => !u.undo || u.partly), can = live.some((u) => u.undo);
+    // partly: said after the undo, for a part that was too big to build again
+    undoStack.push({ what, partly: stuck ? stuck.partly || stuck.cant : "", undo: !can && stuck ? null : () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: stuck ? stuck.partly || stuck.cant : undefined });
   };
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;

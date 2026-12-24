@@ -182,13 +182,15 @@
   }
   function docx(g, title) {
     const rels = [];
-    const run = (r, extra = "") => {
+    const run = (r, grey = "") => {
       const p = [];
-      if (r.b) p.push("<w:b/>"); if (r.i) p.push("<w:i/>"); if (r.s) p.push("<w:strike/>"); if (r.u || r.href) p.push('<w:u w:val="single"/>');
+      const color = grey || (r.href ? "1565C0" : r.c && TEXT[r.c]);                 // one color only, and in the order Word's format asks for
       if (r.code) p.push('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>');
-      if (r.href) p.push('<w:color w:val="1565C0"/>'); else if (r.c && TEXT[r.c]) p.push(`<w:color w:val="${TEXT[r.c]}"/>`);
+      if (r.b) p.push("<w:b/>"); if (r.i) p.push("<w:i/>"); if (r.s) p.push("<w:strike/>");
+      if (color) p.push(`<w:color w:val="${color}"/>`);
+      if (r.u || r.href) p.push('<w:u w:val="single"/>');
       if (r.bc && BACK[r.bc]) p.push(`<w:shd w:val="clear" w:color="auto" w:fill="${BACK[r.bc]}"/>`);
-      const x = `<w:r>${p.length || extra ? `<w:rPr>${p.join("")}${extra}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlText(r.t)}</w:t></w:r>`;
+      const x = `<w:r>${p.length ? `<w:rPr>${p.join("")}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlText(r.t)}</w:t></w:r>`;
       if (!r.href) return x;
       rels.push(r.href);
       return `<w:hyperlink r:id="rLink${rels.length}">${x}</w:hyperlink>`;
@@ -201,7 +203,7 @@
     if (title) { B.push(para("Title", runs(title).map((r) => run(r)).join(""))); if (g.root && g.root.note) for (const l of decode(String(g.root.note).replace(/<[^>]*>/g, "")).split(/\r?\n/)) B.push(para("Note", run({ t: l }))); }
     for (const { n, depth } of g.list) {
       const h = HEAD[n.layoutMode], done = !!n.completedAt;
-      const grey = done ? '<w:color w:val="888888"/>' : "";
+      const grey = done ? "888888" : "";
       let rs = runs(n.name).map((r) => run(done ? { ...r, s: true } : r, grey)).join("");
       if (n.layoutMode === "todo") rs = run({ t: done ? "\u2611 " : "\u2610 " }) + rs;
       if (h && depth === 0) B.push(para("Heading" + h, rs));

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.20 (2026-12-23)
+
+The ten smaller QA findings. Includes Document view 1.7.25.
+
+- **Reminders:** "In 30 min" and "In 1 hour" late in the evening set a time that had already passed that day. Now they say to move the task to tomorrow first (desktop and phone). A reminder in the hour the clocks skip goes off just after it, not an hour early.
+- **Item window:** dragging a line sent the same move several times, one more after each redraw. Now it is one move per drag, in reading and in editing mode.
+- **Phone:** swiping inside an opened bullet no longer changes the day behind it.
+- **Too large requests** get an error answer instead of a cut connection.
+- **Long-open boards:** redrawing no longer leaves a timer behind for every card.
+
 ## 1.6.19 (2026-12-23)
 
 Text with a `<` in it. Includes AI Assistant 0.6.4.
