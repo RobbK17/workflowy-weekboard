@@ -3,7 +3,11 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see docs/SETUP.md).
 
-const VERSION = "1.6.23";
+const pages = (() => {                                    // puts the pieces in web/ into the pages
+  try { return require("./web/pages.js"); }
+  catch (e) { console.error("The web folder is missing next to server.js. Since 1.6.24 it holds parts of the board: copy it here too, then start again."); process.exit(1); }
+})();
+const VERSION = "1.6.24";
 
 const http = require("http");
 const https = require("https");
@@ -1044,7 +1048,7 @@ async function guard(req, res, url) {
     return false;
   }
   const writes = !["GET", "HEAD", "OPTIONS"].includes(req.method);
-  if (writes && !originAllowed(req)) {
+  if (writes && url.pathname !== "/share" && !originAllowed(req)) {      // /share comes from another app; it saves nothing, it only opens the capture form
     const seen = `origin ${req.headers.origin || "(none)"}, sec-fetch-site ${req.headers["sec-fetch-site"] || "(none)"}, host ${req.headers.host || "(none)"}`;
     console.error(`Blocked a ${req.method} to ${url.pathname}: ${seen}; this board expects ${REMOTE ? PUBLIC.host : "localhost"}`);
     res.writeHead(403, { "Content-Type": "application/json" });
@@ -1067,6 +1071,7 @@ async function guard(req, res, url) {
     res.end();
     return false;
   }
+  if (url.pathname === "/share") return true;             // goes on to that form
   if (url.pathname === "/capture" && req.method === "GET") return true;      // only a form, with no data in it: it asks you to sign in when you press Add
   if (APP_ASSETS.has(url.pathname)) return true;          // the manifest and icons are fetched without the sign-in cookie
   if (sessionValid(req)) return true;
@@ -1138,10 +1143,12 @@ const APP_MANIFEST = {
   name: "Workflowy Week Board", short_name: "Week Board", description: "Your WorkFlowy tasks by day",
   start_url: "/m", scope: "/", display: "standalone", orientation: "any", background_color: "#f4f5f7", theme_color: "#2f6fed",
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
+  // Android: once the board is on the home screen, "Week Board" is in the Share menu of other apps. The text comes in the body, so it isn't in any log.
+  share_target: { action: "/share", method: "POST", enctype: "application/x-www-form-urlencoded", params: { title: "title", text: "text", url: "url" } },
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
 const DATA_PATHS = new Set(["/moves", "/widgets", "/digest-auto", "/search", "/mirrors", "/calendar/counts", "/subcounts", "/filelines", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
-const CORE_PATHS = new Set(["/", "/capture", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
+const CORE_PATHS = new Set(["/", "/capture", "/share", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
    (week length, Past due, Upcoming, completed tasks, tasks under bullets, Inbox), in one small file next to server.js.
@@ -2569,14 +2576,13 @@ async function serveReminderTest(res) {
 // The two pages are filled in once (add-ons, the notes-bullet name, the mode) and kept until the file on disk changes.
 // Only the script nonce differs per request, so each <script> gets a placeholder that is swapped for it.
 const NONCE_SLOT = "__WB_NONCE__";
-const pageCache = new Map();                              // file -> { mtime, text }
+const pageCache = new Map();                              // file -> { parts, stamp, text }
 function cachedPage(file, addons) {
-  const full = path.join(__dirname, file), c = pageCache.get(file);
-  let mtime, text;
+  const c = pageCache.get(file);
+  let made, stamp, text;
   try {
-    mtime = fs.statSync(full).mtimeMs;
-    if (c && c.mtime === mtime) return c.text;
-    text = fs.readFileSync(full, "utf8");
+    if (c && c.stamp === pages.stamp(c.parts)) return c.text;
+    made = pages.assemble(file); stamp = pages.stamp(made.parts); text = made.text;
   } catch (e) { if (c) return c.text; throw e; }           // being replaced right now: keep serving the last good copy
   if (c && !/<\/html>\s*$/.test(text)) return c.text;       // only half written so far
   if (addons === "mobile") text = withMobileAddons(text);
@@ -2586,8 +2592,17 @@ function cachedPage(file, addons) {
     .replace(/(<meta name="remote" content=")[^"]*(")/, (_, a, b) => a + (REMOTE ? "1" : "0") + b)
     .replace(/(<meta name="server-version" content=")[^"]*(")/, (_, a, b) => a + VERSION + b)   // the page keeps its own version; this is the running server, shown only when the two differ
     .replace(/<script>/g, `<script nonce="${NONCE_SLOT}">`);
-  pageCache.set(file, { mtime, text });
+  pageCache.set(file, { parts: made.parts, stamp, text });
   return text;
+}
+
+// What another app shares (Android's Share menu) goes to the capture form, after the # like the bookmark button's. Nothing is saved here.
+async function serveShare(req, res) {
+  let given = new URLSearchParams();
+  if (req.method === "POST") { try { given = new URLSearchParams(String(await readBody(req, 256 * 1024))); } catch (e) { /* far too long: the empty form */ } }
+  const out = new URLSearchParams();
+  for (const [k, n] of [["title", 300], ["text", 1000], ["url", 2000]]) { const v = (given.get(k) || "").slice(0, n); if (v) out.set(k, v); }
+  res.writeHead(303, { Location: "/capture" + (String(out) ? "#" + out : ""), "Cache-Control": "no-store" }); res.end();
 }
 
 async function handleRequest(req, res) {
@@ -2683,6 +2698,7 @@ async function handleRequest(req, res) {
       return res.end(body);
     } catch (e) { res.writeHead(404); return res.end("not found"); }
   }
+  if (url.pathname === "/share") return serveShare(req, res);
   if (url.pathname === "/capture") {
     let page;
     try { page = cachedPage("capture.html"); } catch (e) { res.writeHead(404); return res.end("The capture page (capture.html) is not installed."); }
@@ -2696,7 +2712,7 @@ async function handleRequest(req, res) {
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
     let page;
-    try { page = cachedPage("index.html", true); } catch (e) { res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("The board page (index.html) can't be read. If it is being updated, reload in a moment."); }
+    try { page = cachedPage("index.html", true); } catch (e) { res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("The board page (index.html, or a file in the web folder) can't be read. If it is being updated, reload in a moment."); }
     return sendText(res, 200, { "Content-Type": "text/html; charset=utf-8" }, page.split(NONCE_SLOT).join(res.nonce));
   }
 

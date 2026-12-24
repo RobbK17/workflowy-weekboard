@@ -43,6 +43,9 @@ test("hosted mode: password, session cookie, sign-out and lockout", async () => 
     assert.equal((await raw(w.url + "/", { headers: H })).status, 302, "the page asks to sign in");
     for (const p of ["/api/v1/nodes?parent_id=" + DAY, "/search?q=task", "/done", "/filter?q=x", "/features", "/outline/export"]) assert.equal((await raw(w.url + p, { headers: H })).status, 401, p);
     const cp = await raw(w.url + "/capture", { headers: H }); assert.equal(cp.status, 200, "the capture form opens"); assert.ok(!cp.text.includes("test-key"));
+    // Android's Share menu: another app posts here, signed in or not. It only leads to the form
+    for (const Origin of ["null", "https://evil.example"]) { const s = await raw(w.url + "/share", { method: "POST", headers: { ...H, Origin, "Content-Type": "application/x-www-form-urlencoded" }, body: "title=A+%26+b&text=x%0Ay&url=https%3A%2F%2Fe.com%2F%3Fa%3D1%26b&other=1" }); assert.equal(s.status, 303); assert.equal(s.headers.location, "/capture#title=A+%26+b&text=x%0Ay&url=https%3A%2F%2Fe.com%2F%3Fa%3D1%26b"); }
+    assert.deepEqual(await w.writes(), []); assert.equal((await raw(w.url + "/login", { method: "POST", headers: { ...H, Origin: "https://evil.example" }, body: "password=x" })).status, 403, "everything else still refuses other sites");
     assert.equal((await raw(w.url + "/moves", { headers: H })).status, 401);
     for (const p of ["/widgets", "/subcounts"]) assert.equal((await raw(w.url + p, { method: "POST", headers: H, body: "{}" })).status, 401, p);
     const ok = await login("correct horse battery"), cookie = String(ok.headers["set-cookie"]);

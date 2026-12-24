@@ -12,9 +12,9 @@ A day that is over suggests one task to move, to the shown day with the most roo
 
 ### Review week
 
-**Review week**, next to Plan day, shows three things side by side: what you completed, by day; what slipped; and how full next week is. On Monday and Tuesday it opens on the week that just ended, and open tasks go to **This week**. An older week's tasks also go to the current week.
+**Review week**, next to Plan day, shows three things side by side: what you completed, by day; what slipped; and how full next week is. On Monday and Tuesday it opens on the week that just ended.
 
-For each open task choose **Next week** (it picks the first day with room, and you can change the day), **Drop** or **Done**. A dropped task is ticked off with the tag `#dropped` and left out of the Done list; nothing is deleted. Dropping a repeating task drops only that one: the next copy comes as usual, without the tag. The note is kept as an all-day note. Nothing is saved until you press **Finish review**, and one Undo takes all of it back.
+For each open task choose **Next week** (it picks the first day with room, and you can change the day), **Drop** or **Done**. A dropped task is ticked off with the tag `#dropped` and left out of the Done list; nothing is deleted. Dropping a repeating task drops only that one: the next copy comes as usual, without the tag. The note is kept as an all-day note. With ‹ and › you can go through several weeks: the choices and notes you made stay. Nothing is saved until you press **Save changes** (top right), which saves them all, and one Undo takes all of it back. Closing or reloading the page before that asks first.
 
 "Moved 4 times" counts how often a task was moved to a later day on the board or the phone, from this version on. Moving it to an earlier day takes one off; a new place on the same day, or a first day for a task from your Inbox, doesn't count. Only ids, days and counts are kept, in `weekboard-moves.json` next to the server.
 
@@ -34,9 +34,15 @@ Each day says how many tasks are hidden; click that to show everything. In **+ F
 
 ### Capture
 
-Add a task from any web page.
+Add a task from any web page, or from another app on a phone or tablet.
 
 - **Computer:** drag **+ Week** from Settings › Features to your browser's bookmarks bar. On any page, click it: a small window opens with the page's title, and its address goes into the note. Selected text goes there too. A date in the page's own title sets nothing. Type a day or time after the title (`fri 10am ~15m`) or click a day, then press Enter.
+- **Android phone or tablet:** put the phone page on your home screen once, then **Week Board** is in the Share menu of other apps.
+  1. Open `https://your-board-address/m` in Chrome, and sign in.
+  2. Choose **⋮ > Add to Home screen > Install**. A plain shortcut isn't enough: it has to be installed. If you had it on your home screen before board 1.6.24, remove it and install it again.
+  3. In any app, tap **Share** and choose **Week Board**. The form opens with the title or text filled in; a link goes into the note. Shared text without a link works as if you typed it: "Buy milk tomorrow" goes to tomorrow, and the form shows the day first. A page's title never sets a day, and neither does a date gone by. Pick a day or type one, then press **Add**.
+
+  This needs an `https` address and a connection.
 - **iPhone:** make a Shortcut once.
   1. In the Shortcuts app, add a new shortcut and turn on **Show in Share Sheet** for it.
   2. Add **URL Encode** with **Shortcut Input**.

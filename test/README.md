@@ -16,6 +16,8 @@ npx playwright install chromium
 | File | Checks |
 |---|---|
 | `board.test.js` | The desktop board and the phone page in a browser: counts that agree, Add task, refreshing, editing, moving, deleting, Undo, failed saves, reminders |
+| `panes.test.js`, `dailypage.test.js`, `timeblock.test.js` | Panes, the Daily notes panel, and time blocking with real drags |
+| `phone.test.js` | The phone page with touch: the sheet's buttons, groups, Past due, working offline |
 | `server.test.js` | The server: sign-in, what other sites can't do, what is passed on to WorkFlowy, search, filters, repeats, settings files |
 | `quickadd.js` | The words Add task understands, in both pages |
 | `project.test.js` | One version number everywhere, scripts that parse, links that work |
