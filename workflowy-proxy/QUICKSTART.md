@@ -1,6 +1,6 @@
 # Workflowy Key Proxy – Quick Start
 
-A tiny Cloudflare Worker that holds your real Workflowy API key so the Week Board (or any app) only ever sees a revocable proxy token. This is the recommended way to run the board (see "Keep your WorkFlowy key out of the board" in the board's README).
+A tiny Cloudflare Worker that holds your real Workflowy API key so the Week Board (or any app) only ever sees a revocable proxy token. This is the recommended way to run the board (see "Keep your WorkFlowy key out of the board" in the board's docs/SETUP.md).
 
 Run the commands below from this `workflowy-proxy` folder.
 

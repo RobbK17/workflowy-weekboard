@@ -1,9 +1,9 @@
 // WorkFlowy week board: tiny proxy that keeps your API key off the browser.
 // Run:  DEPLOY_MODE=local WORKFLOWY_API_KEY=your_key node server.js   (Node 18+)
 // Open: http://localhost:3000
-// DEPLOY_MODE is required: local, vps or fly (see README.md).
+// DEPLOY_MODE is required: local, vps or fly (see docs/SETUP.md).
 
-const VERSION = "1.6.20";
+const VERSION = "1.6.21";
 
 const http = require("http");
 const https = require("https");
@@ -49,7 +49,7 @@ ${process.env.DEPLOY_MODE ? `"${process.env.DEPLOY_MODE}" is not one of them.\n\
   Windows cmd: set DEPLOY_MODE=local   (then set WORKFLOWY_API_KEY=..., then node server.js)
   PowerShell:  $env:DEPLOY_MODE="local"
 
-vps and fly also need BOARD_PASSWORD and PUBLIC_URL. See "Choose how to run it" in README.md.
+vps and fly also need BOARD_PASSWORD and PUBLIC_URL. See "Choose how to run it" in docs/SETUP.md.
 `);
   process.exit(1);
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.20">
+<meta name="version" content="1.6.21">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -1545,7 +1545,7 @@ async function loadNotesFor(k) {
   }));
 }
 // Settings → Writing features on the board can switch note writing off for every browser and this page (/features on the server).
-const wf = { notes: true, tb: true };      // tb: Time blocking (the Time block… item in a task's menu)
+const wf = { notes: true, tb: true, mark: true, rep: true };      // tb: Time blocking (the Time block… item in a task's menu)
 const wfHint = "Notes are turned off in Settings → Features on the board";
 function openNote(k, n) {
   openSheet((s) => {
@@ -3715,29 +3715,75 @@ const DATE_RULES = [
     return m[3] ? realDate(Number(m[3]), mo, d) : upcoming(mo, d, base);
   }],
 ];
-function parseDateWords(text, base) {
-  const t = " " + text.trim();
+// What a new task's text says about when: the last words are read as a day ("fri", "Nov 5"), a day and a time ("fri 3pm" sets a
+// reminder, @3pm), or a repeat ("every monday" becomes !every monday, on the first Monday). Tags after them (!p1, ~30m) are kept.
+// base: today. col: the day the box belongs to (not a day for the Inbox). Returns { name, k, rep, time }, or null: add it as typed.
+// The same code is in index.html and mobile.html; test/quickadd.js checks both.
+const QA_TAG = /\s+(!p[1-4]|!1[hdw]|~\d[\d.]*(?:h\d*m?|m)|@\d{1,2}(?::\d{2}(?:[ap]m)?|[ap]m)|\^\d{1,2}(?::\d{2})?(?:[ap]m)?)$/i;
+const QA_TIME = /(?:\s+at)?\s+(?:(\d{1,2})(?::(\d{2}))?\s?([ap]m)|(\d{1,2}):(\d{2}))$/i;
+const QA_EVERY = new RegExp(`\\s!?every\\s+(other\\s+)?(weekdays?|month-end|(?:\\d{1,3}\\s+)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)(?:${DOW_PAT}))*)((?:\\s+until\\s+\\d{4}-\\d{2}-\\d{2})?(?:\\s+x\\d+)?)$`, "i");
+function qaTime(m) {
+  const h = Number(m[1] || m[4]), mi = Number(m[2] || m[5] || 0);
+  if (mi > 59 || (m[3] ? h < 1 || h > 12 : h > 23)) return "";
+  return "@" + h + (mi || !m[3] ? ":" + String(mi).padStart(2, "0") : "") + (m[3] || "").toLowerCase();
+}
+function parseDateWords(text, base, col) {
+  let body = " " + text.trim(), m;
+  const tags = [];
+  while ((m = QA_TAG.exec(body))) { tags.unshift(m[1]); body = body.slice(0, m.index); }
+  const t = wf.mark !== false && !/\s@\d/.test(body + " " + tags.join(" ")) ? QA_TIME.exec(body) : null, time = t ? qaTime(t) : "";
+  const r = (time && parseWhen(body.slice(0, t.index), base, col, time)) || parseWhen(body, base, col, "");
+  return r && { ...r, name: [r.name, r.time, r.rep, ...tags].filter(Boolean).join(" ") };
+}
+function parseWhen(body, base, col, time) {
+  const m = QA_EVERY.exec(body);
+  if (!m) { const d = parseDay(body, base); return d && { ...d, rep: "", time }; }
+  let spec = m[2].toLowerCase().replace(/\s*(?:,\s*and|,|&|\band\b)\s*/g, ",").replace(/\s+/g, " ").replace(/^weekday$/, "weekdays"), days = null;
+  const first = WEEKDAY_NUM[spec.split(",")[0]];
+  if (first !== undefined) days = spec.split(",").map((x) => WEEKDAY_NUM[x]);
+  else if (spec === "weekdays") days = [1, 2, 3, 4, 5];
+  if (m[1]) {                                             // "every other monday" is every 2 weeks, from a Monday
+    if (days && days.length === 1) spec = "2 weeks"; else if (/^(day|week|month|year)$/.test(spec)) spec = "2 " + spec + "s"; else return null;
+  }
+  let name = body.slice(0, m.index).trim();
+  const t = time || wf.mark === false || /(^|\s)@\d/.test(name) ? null : QA_TIME.exec(name), at = t ? qaTime(t) : "";
+  if (at) { time = at; name = name.slice(0, t.index).trim(); }              // "7am every monday"
+  if (!name || wf.rep === false) return null;            // Repeating tasks are off in Settings: the words stay as they are
+  const rep = "!every " + spec + m[3].toLowerCase(), said = parseDay(" " + name, base);
+  if (said) return { ...said, rep, time };               // "Pay rent 1/1 every month"
+  const own = /^\d{4}-\d{2}-\d{2}$/.test(col || "") ? new Date(col + "T00:00:00") : base;
+  let d = days && own < base ? base : own;
+  if (days) while (!days.includes(d.getDay())) d = addDays(d, 1);
+  return { name, k: key(d), rep, time };
+}
+function parseDay(t, base) {                              // t starts with a space, so every pattern can ask for a word break
   for (const [re, f] of DATE_RULES) {
-    const m = t.match(re); if (!m) continue;
-    let d = f(m, base); if (typeof d === "number") d = addDays(base, d);
+    const m = t.match(re);
+    if (!m) continue;
+    let d = f(m, base);
+    if (typeof d === "number") d = addDays(base, d);
     if (!d) continue;
     const name = t.slice(1, m.index).replace(/\s+(on|by|due)$/i, "").trim();
-    if (!name) return null;
+    if (!name) return null;              // "tomorrow" on its own is just a task called tomorrow
+    if (/(^|\s)!?every(\s+(other|last|first|second|third|fourth|\d+(st|nd|rd|th)?))?$/i.test(name)) return null;      // "every 1st monday": a repeat the board doesn't know, so nothing is taken out
     return { name, k: key(d) };
   }
   return null;
 }
+function qaSays(p) {                                      // for the hint: " · repeats every Mon · 🔔 3pm"
+  return (p.rep ? " · 🔁 " + repeatLabel(parseRepeat(p.rep)) : "") + (p.time ? " · 🔔 " + p.time.slice(1) : "");
+}
 let literal = false;                                                 // "add it here, as typed"
 $("addin").addEventListener("input", () => {
   literal = false;
-  const p = parseDateWords($("addin").value, today()), h = $("addhint");
-  h.hidden = !p; if (p) h.textContent = `→ ${dayText(p.k)} · tap to add it ${view === "inbox" ? "to " + inbox.name : "here"} as typed instead`;
+  const p = parseDateWords($("addin").value, today(), view === "inbox" ? "" : sel), h = $("addhint");
+  h.hidden = !p; if (p) h.textContent = `→ ${dayText(p.k)}${qaSays(p)} · tap to add it ${view === "inbox" ? "to " + inbox.name : "here"} as typed instead`;
 });
 $("addhint").onclick = () => { literal = true; $("addhint").textContent = view === "inbox" ? "Will be added to " + inbox.name + " exactly as typed" : "Will be added to this day exactly as typed"; $("addin").focus(); };
 $("addbar").onsubmit = async (e) => {
   e.preventDefault();
   const inp = $("addin"), base = view === "inbox" ? inbox.id : sel; let name = inp.value.trim(), target = base; if (!name) return;
-  if (!literal) { const p = parseDateWords(name, today()); if (p) { name = p.name; target = p.k; } }
+  if (!literal) { const p = parseDateWords(name, today(), view === "inbox" ? "" : sel); if (p) { name = p.name; target = p.k; } }
   inp.disabled = true;
   try {
     const res = await call("POST", "/nodes", { parent_id: target, name: typedText(name), layoutMode: "todo", position: "bottom" });
@@ -3927,6 +3973,7 @@ draw();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/m-sw.js").catch(() => {});
 window.addEventListener("online", () => { if (offQueue.length) flushQueue(); else if (usingCache) { usingCache = false; loadWeek(true); } });
 fetch("/features").then((r) => r.json()).then((j) => {
+  for (const k of ["mark", "rep"]) if (typeof j[k] === "boolean") wf[k] = j[k];
   if (typeof j.tb === "boolean") wf.tb = j.tb;                                  // read when a task's menu opens, so no redraw needed
   if (typeof j.notes === "boolean" && j.notes !== wf.notes) { wf.notes = j.notes; if (!wf.notes && view === "notes") view = "day"; draw(); }
 }).catch(() => {});

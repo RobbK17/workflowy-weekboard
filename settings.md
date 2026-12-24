@@ -45,7 +45,7 @@ A few phone labels stay different on purpose. See [Phone and desktop differences
 
 | Setting | Help |
 |---------|------|
-| Show past due | Open tasks from before the days shown. |
+| Show past due | Open tasks from before today, whichever week you look at. |
 | Past due range | How far back to look. Also used by Plan day's Bring in. |
 | Past day alerts | Mark a past day that still has open tasks. |
 | Alert with count | Show “⚠ 3 open” at the top of the day. |
