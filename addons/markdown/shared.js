@@ -537,7 +537,7 @@
               }
               if (changed) {
                 const ins = "\n" + next;
-                const full = ins + "\n" + renumbered.join("\n");
+                const full = ins + t.slice(cur, le) + "\n" + renumbered.join("\n");     // what was right of the cursor goes to the new line
                 replaceRange(ta, cur, t.length, full, cur + ins.length, cur + ins.length);
                 return;
               }

@@ -4,7 +4,12 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.15**
+**Version 1.6.16**
+
+### What's new in 1.6.16
+
+- **Text you typed is kept when a save fails.** It stays in the card, note or line with a dashed outline until it is saved, and an add box gets its text back.
+- **Encrypted text is safer.** Encrypting part of a word takes the whole word (before, it couldn't be decrypted), and the phone page no longer renames a checklist that has encrypted text in its name.
 
 ### What's new in 1.6.15
 

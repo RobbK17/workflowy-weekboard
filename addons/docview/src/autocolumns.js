@@ -224,7 +224,7 @@
       if (wr.right > cr.right) colsEl.scrollLeft += wr.right - cr.right + 8;
       if (ar.left < cr.left) colsEl.scrollLeft -= cr.left - ar.left + 8;
       const list = active.querySelector(".olist");
-      if (list && panel.contains(document.activeElement) && document.activeElement !== list && !document.activeElement.matches("input, select, textarea, button, a")) list.focus({ preventScroll: true });
+      if (list && !pop && panel.contains(document.activeElement) && document.activeElement !== list && !document.activeElement.matches("input, select, textarea, button, a")) list.focus({ preventScroll: true });
     }
   }
 
@@ -774,7 +774,7 @@
     const md = p.nameEd.get();
     if (md !== p.nameMd0) {
       const t = edit.mark(md, p.nameMd0), body = t ? t.text : md, next = namemd.fromMd(body);
-      if (next !== (n.name || "")) { const base = p.name.baseUsed ? undefined : p.name.base; p.name.baseUsed = true; store.rename(p.id, next, { quiet: true, base }); wrote = true; }
+      if (next !== (n.name || "")) { const base = p.name.baseUsed ? undefined : p.name.base; p.name.baseUsed = true; p.name.sent = next; store.rename(p.id, next, { quiet: true, base }); wrote = true; }
       if (t) {
         if ((n.layoutMode || "bullets") !== t.layout) { store.setLayout(p.id, t.layout, { quiet: true }); wrote = true; }
         if (t.done && !n.completedAt) { store.setDone(p.id, true); wrote = true; }
@@ -787,9 +787,21 @@
       const text = p.noteEd.get();
       if (text !== p.noteMd0) {
         const next = text.trim() ? namemd.fromMd(text, { note: true }) : "";
-        if (next !== (n.note || "")) { const base = p.note.baseUsed ? undefined : p.note.base; p.note.baseUsed = true; store.setNote(p.id, next, { quiet: true, base }); wrote = true; }
+        if (next !== (n.note || "")) { const base = p.note.baseUsed ? undefined : p.note.base; p.note.baseUsed = true; p.note.sent = next; store.setNote(p.id, next, { quiet: true, base }); wrote = true; }
         p.noteMd0 = text;
       }
+    }
+  }
+  // A save of the popup's own name or note failed: what it holds counts as typed again, so the next pause or closing sends it,
+  // checked against the last text that did get saved.
+  function popUnsaved(lost) {
+    const p = pop, id = store.realId(p.id), n = store.node(p.id);
+    for (const x of lost) {
+      if (x.id !== id || (x.field === "note" && p.noNote)) continue;
+      const f = p[x.field], was = f.base || "";
+      f.baseUsed = false; f.sent = null;
+      if (n) n[x.field] = was;
+      if (x.field === "name") p.nameMd0 = nameLine(was); else p.noteMd0 = namemd.toMd(was, { note: true });
     }
   }
   // What the editors hold before you type (a one-line editor joins lines): only a difference from this is an edit.
@@ -804,6 +816,7 @@
     const p = pop; if (!p) return;
     clearTimeout(p.timer); clearTimeout(p.prevTimer);
     popSave(true);
+    p.closing = true;                                                  // a save that fails from here on can't be sent again by the popup
     if (p.lines) await p.lines.save();
     if (pop !== p) return;
     pop = null;
@@ -1517,8 +1530,8 @@
     const val = useMine ? ev.mine : ev.theirs;
     if (f === "name" && editing && editing.id === ev.id) { editing.input.value = edit.flat(val); editing.base = ev.theirs; editing.baseUsed = !!useMine; }
     if (pop && pop.id === ev.id) {
-      if (f === "name") { pop.nameEd.set(nameLine(val)); pop.nameMd0 = pop.nameEd.get(); pop.name.base = ev.theirs; pop.name.baseUsed = !!useMine; }
-      else { pop.noteEd.set(namemd.toMd(val, { note: true })); pop.noteMd0 = pop.noteEd.get(); pop.note.base = ev.theirs; pop.note.baseUsed = !!useMine; }
+      if (f === "name") { pop.nameEd.set(nameLine(val)); pop.nameMd0 = pop.nameEd.get(); pop.name.base = ev.theirs; pop.name.baseUsed = !!useMine; pop.name.sent = useMine ? ev.mine : null; }
+      else { pop.noteEd.set(namemd.toMd(val, { note: true })); pop.noteMd0 = pop.noteEd.get(); pop.note.base = ev.theirs; pop.note.baseUsed = !!useMine; pop.note.sent = useMine ? ev.mine : null; }
       popPreview();
     }
     if (f === "name" && pop && pop.lines && pop.lines.answered) { pop.lines.answered(ev.id, val); popPreview(); }
@@ -1801,11 +1814,13 @@
       if (colCache.has(ev.from)) colCache.delete(ev.from);
       if (!panel.hidden && !editing) draw();
     }
+    if (ev.type === "saved" && pop) for (const f of [pop.name, pop.note]) if (f && f.sent != null) { f.base = f.sent; f.sent = null; }
     if (ev.type === "writeError") {
       // the outline is read again; what you are typing stays open (restoreEditor). Saves of it may have been dropped, so
       // it counts as not saved: leaving the line sends it again.
       const n = editing && !editing.pending && store.node(editing.id); if (n) n.name = editing.base;
       const m = noteEditing && store.node(noteEditing.id); if (m) m.note = noteEditing.base;
+      if (pop && pop.ready && !pop.closing) popUnsaved(ev.lost);
       let open = 0;                                                  // text still open in an editor isn't lost
       const lost = ev.lost.filter((x) => { const o = stillOpen(x.id, x.field); if (o) open++; return !o; });
       showUnsaved(ev.error, lost, ev.others, open);
@@ -1870,7 +1885,7 @@
     if (field === "name" && editing && editing.id === id) return true;
     if (String(id).startsWith("tmp-")) return false;                 // the line was never added, so an open box has nowhere to save to
     if (field === "note" && noteEditing && noteEditing.id === id) return true;
-    if (pop && pop.id === id) return true;
+    if (pop && !pop.closing && store.realId(pop.id) === id) return true;
     const w = mode === "writer" && field === "name" && document.activeElement && document.activeElement.closest(".wblk");
     return !!w && w.dataset.id === id;
   }

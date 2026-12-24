@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.16 (2026-12-23)
+
+Fixes for text that could be lost or damaged. Includes Document view 1.7.22, Encryption 0.3.2 and Markdown 1.0.1.
+
+- **Encrypted text:** encrypting part of a word, or typing right after an encrypted part, joined the letters to the encrypted text, which then couldn't be decrypted. The rest of the word is now encrypted too, and a space goes after a locked 🔒 part.
+- **Phone:** renaming a checklist with encrypted text in its name replaced that text, or saved it readable. It can't be renamed on the phone any more, like other encrypted lines.
+- **Change passphrase** goes on when the tab is hidden; before, the rest was left on the old passphrase. The closing message says how many parts were left as they were.
+- **A failed save** keeps what you typed in cards, card notes, all-day lines and lines in Panes and the item window, with a dashed outline, until it is saved. If the line was changed elsewhere meanwhile, the board asks first. A task or group that couldn't be added goes back into its add box.
+- All-day lines are checked for changes made elsewhere before they are saved, as cards are.
+- **Notes and Pages:** a title typed while a save was running was lost (phone and desktop).
+- **Markdown:** Enter in the middle of a numbered line, with another numbered line below, deleted the rest of the line.
+- **Phone:** a half-typed task in a group's add box stays when the page refreshes.
+- **Document view:** a child typed after a pause on a blank line is saved, and a failed save in the editor popup is sent again.
+
 ## Document view 1.7.21 (2026-12-23)
 
 - **Delete** is at the bottom of a line's menu, with its shortcut. It asks first when there are lines inside; Undo or Ctrl+Z builds the line again.
