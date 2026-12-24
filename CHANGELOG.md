@@ -1,5 +1,9 @@
 # Changelog
 
+## License change (2026-12-23)
+
+- The project is now under the **PolyForm Noncommercial License 1.0.0**: free for personal and other noncommercial use, no commercial use. It replaces the MIT license that was in the repository for a short time on the same day. The code is the same as 1.6.21.
+
 ## 1.6.21 (2026-12-23)
 
 Counts that agree, a smarter Add task box, and a board that keeps itself up to date. Copy `index.html`, `mobile.html` and `server.js`, then restart.
@@ -12,7 +16,7 @@ Counts that agree, a smarter Add task box, and a board that keeps itself up to d
 - **+ Add task is a labelled button** under each day again, not just an icon.
 - **The grey shadow at the right edge** of the window is gone, and Tab no longer goes into the closed time blocking panel.
 - **Add task box:** it could open without the cursor in it when the board was redrawn at the same moment.
-- **Project:** an MIT license, a shorter README with current screenshots, and the details moved to `docs/SETUP.md` and `docs/GUIDE.md`, with outdated statements corrected. Release notes up to 1.3.7 moved from the README to the end of this file. New test: `node test/quickadd.js`.
+- **Project:** a license, a shorter README with current screenshots, and the details moved to `docs/SETUP.md` and `docs/GUIDE.md`, with outdated statements corrected. Release notes up to 1.3.7 moved from the README to the end of this file. New test: `node test/quickadd.js`.
 
 ## 1.6.20 (2026-12-23)
 

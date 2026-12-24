@@ -1,6 +1,6 @@
 # Workflowy Week Board
 
-Your WorkFlowy tasks as a week: each day is a column, and everything you do on the board (add, tick, edit, move, delete) is saved straight back to WorkFlowy. Free, self-hosted, no account and no database.
+Your WorkFlowy tasks as a week: each day is a column, and everything you do on the board (add, tick, edit, move, delete) is saved straight back to WorkFlowy. Free for noncommercial use, self-hosted, no account and no database.
 
 ![The week board, with sample tasks: five days and the weekend as columns, a calendar and today's list on the right](docs/weekboard.png)
 
@@ -78,4 +78,6 @@ Found a problem or have an idea? [Open an issue](https://github.com/RobbK17/work
 
 ## License
 
-[MIT](LICENSE). The bundled editor, CodeMirror, has [its own MIT license](addons/docview/vendor/cm-src/LICENSE-codemirror.txt). This is an independent project, not made or endorsed by WorkFlowy.
+Free for personal and other noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can use, change and share the code for those purposes, but commercial use is not allowed. To ask about commercial use, [open an issue](https://github.com/RobbK17/workflowy-weekboard/issues).
+
+The bundled editor, CodeMirror, has [its own MIT license](addons/docview/vendor/cm-src/LICENSE-codemirror.txt). This is an independent project, not made or endorsed by WorkFlowy.
