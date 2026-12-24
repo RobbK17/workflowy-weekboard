@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.18">
+<meta name="version" content="1.6.19">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -2588,6 +2588,7 @@ async function tbWfPull() {
   } catch (e) { console.warn("tbWfPull error:", e.message); return false; }
 }
 const newNodeId = (r) => (r && (r.item_id || r.id || (r.node && r.node.id))) || null;      // WorkFlowy answers a new line with item_id
+const jsonNote = (json) => json.replace(/</g, "\\u003c");      // settings kept as JSON in a note: no "<" in it, since that empties a note in WorkFlowy
 async function tbWfRegisterServer(syncId) {
   const name = tbSyncGetName(); if (!name) return;
   try {
@@ -2601,7 +2602,7 @@ async function tbWfRegisterServer(syncId) {
     const now = new Date().toISOString();
     const idx = servers.findIndex(s => s.name === name);
     if (idx >= 0) servers[idx].lastSync = now; else servers.push({ name, lastSync: now });
-    const note = JSON.stringify(servers);
+    const note = jsonNote(JSON.stringify(servers));
     if (tbSyncIds.servers) {
       await call("POST", `/nodes/${tbSyncIds.servers}`, { note });
     } else {
@@ -2618,18 +2619,18 @@ function tbWfPush(which) {
       if (!tbSyncIds) { const ch = await tbWfFetchChildren(syncId); if (!ch) return; }
       // Create children if they don't exist yet
       if (!tbSyncIds.tpl) {
-        const r = await call("POST", "/nodes", { parent_id: syncId, name: "templates", note: localStorage.getItem("tbTemplate") || "{}", layoutMode: "bullets", position: "bottom" });
+        const r = await call("POST", "/nodes", { parent_id: syncId, name: "templates", note: jsonNote(localStorage.getItem("tbTemplate") || "{}"), layoutMode: "bullets", position: "bottom" });
         tbSyncIds.tpl = newNodeId(r);
       }
       if (!tbSyncIds.presets) {
-        const r = await call("POST", "/nodes", { parent_id: syncId, name: "quick-blocks", note: localStorage.getItem("tbPresets") || "[]", layoutMode: "bullets", position: "bottom" });
+        const r = await call("POST", "/nodes", { parent_id: syncId, name: "quick-blocks", note: jsonNote(localStorage.getItem("tbPresets") || "[]"), layoutMode: "bullets", position: "bottom" });
         tbSyncIds.presets = newNodeId(r);
       }
       if (which === "tpl" || which === "both") {
-        await call("POST", `/nodes/${tbSyncIds.tpl}`, { note: localStorage.getItem("tbTemplate") || "{}" });
+        await call("POST", `/nodes/${tbSyncIds.tpl}`, { note: jsonNote(localStorage.getItem("tbTemplate") || "{}") });
       }
       if (which === "presets" || which === "both") {
-        await call("POST", `/nodes/${tbSyncIds.presets}`, { note: localStorage.getItem("tbPresets") || "[]" });
+        await call("POST", `/nodes/${tbSyncIds.presets}`, { note: jsonNote(localStorage.getItem("tbPresets") || "[]") });
       }
       tbWfRegisterServer(syncId);
     } catch (e) { console.warn("tbWfPush error:", e.message); }
@@ -5241,11 +5242,16 @@ function tokenize(raw) {
   }
   return out;
 }
-const visibleText = (raw) => tokenize(raw).map((t) => t.text).join("");
+const visibleText = (raw) => (/[<&]/.test(raw || "") ? tokenize(raw).map((t) => t.text).join("") : String(raw || ""));
 const escapeMarkup = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// Plain typed text, ready to store. WorkFlowy keeps text as HTML, so typed "<draft>" or "&lt;" would be read as code and vanish or change:
-// only text with something like that in it is escaped, everything else ("AT&T", "a < b") is sent as typed.
-const typedText = (s) => (/<[a-z\/!?]|&(?:#|(?:lt|gt|amp|quot|nbsp|copy|reg)\b)/i.test(s) || visibleText(s) !== s ? escapeMarkup(s) : s);
+// Plain typed text, ready to store. WorkFlowy keeps names and notes as HTML, and one stray "<" (even "a < b") makes it show the whole line
+// as empty: text with a "<" or something like "&lt;" in it is escaped, everything else ("AT&T") is sent as typed.
+const typedText = (s) => (/<|&(?:#|(?:lt|gt|amp|quot|nbsp|copy|reg)\b)/i.test(s) || visibleText(s) !== s ? escapeMarkup(s) : s);
+
+// A page's text (a note) as you read and type it, and back. A "<" that isn't one of WorkFlowy's own tags is text (pages saved before 1.6.19 have it bare).
+const LONE_LT = /<(?!\/?(?:a|b|i|u|s|em|strong|del|mark|code|span|time|mention|br|sub|sup)(?:\s(?:"[^"<]*"|'[^'<]*'|[^"'<>])*)?\/?>)/gi;
+const pageText = (raw) => visibleText(String(raw || "").replace(LONE_LT, "&lt;"));
+const pageStored = (raw, text) => (text === "" ? "" : applyEdit(String(raw || "").replace(LONE_LT, "&lt;"), text));      // formatting it already had is kept
 
 // The stored text to save after the visible words were changed from what visibleText(raw) gave to `next`.
 // Plain text is sent as typed. Formatted text keeps its tags: only the words that changed are replaced.
@@ -10346,14 +10352,14 @@ function ntRenderList() {
   ntFootSoon();
   const q = ntSearch.value.trim().toLowerCase();
   ntList.textContent = "";
-  const shown = ntNotes.filter((n) => !q || (ntSecret(plain(n.name)) + "\n" + ntSecret(n.note)).toLowerCase().includes(q));
+  const shown = ntNotes.filter((n) => !q || (ntSecret(plain(n.name)) + "\n" + ntSecret(pageText(n.note))).toLowerCase().includes(q));
   if (!ntLoaded) { const m = document.createElement("div"); m.className = "nt-none"; m.textContent = "Loading…"; ntList.appendChild(m); return; }
   if (!shown.length) { const m = document.createElement("div"); m.className = "nt-none"; m.textContent = q ? "No pages match." : "No pages yet."; ntList.appendChild(m); return; }
   for (const n of shown) {
     const b = document.createElement("button"); b.type = "button"; b.className = "nt-item" + (ntCur && ntCur.id === n.id ? " on" : ""); b.dataset.id = n.id;
     const t = document.createElement("div"); t.className = "t"; t.textContent = ntSecret(plain(n.name)) || "(untitled)";
     if (ntHas(n)) t.insertAdjacentHTML("afterbegin", NT_LOCK);
-    const first = ntAllSecret(n.note) ? "Encrypted page" : (wbNotes.shorten(ntSecret(n.note).slice(0, 1500), n).split("\n").find((l) => l.trim()) || "").trim().slice(0, 200);
+    const first = ntAllSecret(n.note) ? "Encrypted page" : (wbNotes.shorten(ntSecret(pageText(n.note.slice(0, 6000))).slice(0, 1500), n).split("\n").find((l) => l.trim()) || "").trim().slice(0, 200);
     const p = document.createElement("div"); p.className = "p" + (first ? "" : " none"); p.textContent = first || "No text";
     b.title = ntSecret(plain(n.name)) || "(untitled)";
     b.append(t, p);
@@ -10399,12 +10405,12 @@ function ntUi() {
   else document.querySelector("#ntLocked p").textContent = "This note is encrypted.";
   wbNotes.state({ shown: ntDialog.open, id: cur ? (cur.id || "new") : null, rev: ntRev, readOnly: !!ntText.readOnly, locked, whole, unlocked: !!ntEnc });
 }
-function ntShowLocked() { ntEnc = null; ntRev++; ntText.value = ntSecret(ntCur.note); ntText.readOnly = true; ntTitle.readOnly = true; ntUi(); }
+function ntShowLocked() { ntEnc = null; ntRev++; ntText.value = ntSecret(pageText(ntCur.note)); ntText.readOnly = true; ntTitle.readOnly = true; ntUi(); }
 async function ntOpenSealed() {                             // a locked note: ask for the passphrase if needed, then show it readable
   const c = ntCrypto(), cur = ntCur; if (!c || !cur) return false;
   ntHook();
   if (!c.unlocked()) { const ok = await c.unlock(); if (!ok || ntCur !== cur) return false; }
-  const r = await c.reveal(cur.note || "");
+  const r = await c.reveal(pageText(cur.note));
   if (ntCur !== cur) return false;
   if (r.failed) { showToast("Some encrypted text in this note doesn't open with your passphrase", false); return false; }
   ntEnc = { originals: r.originals }; ntRev++; ntText.value = r.text; ntText.readOnly = false; ntTitle.readOnly = NT_TOK.test(cur.name || ""); ntUi();
@@ -10433,7 +10439,7 @@ async function ntShow(n) {                                    // open a note (nu
   ntSetStatus(n ? "Saved" : "New page, not saved yet");
   ntTitle.value = n ? ntSecret(plain(n.name)) : ntDefaultTitle(); ntTitle.readOnly = !!n && NT_TOK.test(n.name || "");
   if (n && NT_TOK.test(n.note || "")) { ntShowLocked(); const c = ntCrypto(); if (c && c.unlocked()) await ntOpenSealed(); }
-  else { ntText.value = ntCur.note; ntText.readOnly = false; }
+  else { ntText.value = pageText(ntCur.note); ntText.readOnly = false; }
   ntUi(); ntRenderList();
   if (!ntText.hidden) { ntText.focus(); if (!n) ntText.setSelectionRange(0, 0); }
 }
@@ -10459,7 +10465,7 @@ async function ntFresh(cur, req, typed) {
     cur.note = live.note; if (x) x.note = live.note;
     if (onScreen) {
       if (NT_TOK.test(live.note)) { ntShowLocked(); const c = ntCrypto(); if (c && c.unlocked()) await ntOpenSealed(); }
-      else { ntEnc = null; ntRev++; ntText.value = live.note; ntText.readOnly = false; ntUi(); }
+      else { ntEnc = null; ntRev++; ntText.value = pageText(live.note); ntText.readOnly = false; ntUi(); }
     }
   }
   if (clash && theirNote) delete req.note;
@@ -10480,6 +10486,7 @@ async function ntDoSave() {
       const c = ntCrypto(); if (!c) throw new Error("The Encrypt add-on is off, so the encrypted words weren't saved");
       const r = await c.seal(typed, ntEnc.originals); body = r.text; ntEnc.originals = r.originals;
     }                                                     // (⟦ ⟧ typed by hand in a plain note are saved as they are)
+    body = pageStored(cur.note, body);
     const where = ntWhere || notesWhere();
     if (cur.isNew) {
       const name = nm || cur.name;

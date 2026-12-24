@@ -1,5 +1,9 @@
 # AI Assistant Changelog
 
+## 0.6.4
+
+- Names and notes with a `<` in them are stored so that WorkFlowy shows them. Before, it could show them as empty. (Needs board 1.6.19.)
+
 ## 0.6.3
 
 - The approval card says when a note's whole text is replaced, with its length and how it starts now.

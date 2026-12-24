@@ -49,11 +49,13 @@ function place(n, pid, position) {
   sibs.forEach((x, k) => (x.priority = (k + 1) * 100));
 }
 function body(req, fn) { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => { let b = {}; try { b = JSON.parse(d || "{}"); } catch (e) {} fn(b); }); }
+// WorkFlowy decodes the entities in a new line's name once (not in a note, and not when a line is changed), so the fake does too.
+const decodeOnce = (s) => String(s == null ? "" : s).replace(/&(lt|gt|amp|quot|#39);/g, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'" })[e]);
 function write(path, b, send) {
   writes.push({ path, body: b });
   if (path === "/nodes") {
     const id = "00000000-0000-4000-8000-" + String(++seq).padStart(12, "0");
-    const n = { id, parent_id: null, name: b.name, note: b.note || "", priority: 0, completed: false, completedAt: null, data: { layoutMode: b.layoutMode || "bullets" }, createdAt: 2, modifiedAt: 2 };
+    const n = { id, parent_id: null, name: decodeOnce(b.name), note: b.note || "", priority: 0, completed: false, completedAt: null, data: { layoutMode: b.layoutMode || "bullets" }, createdAt: 2, modifiedAt: 2 };
     nodes.push(n); place(n, b.parent_id, b.position === undefined ? "top" : b.position);
     return send({ item_id: id });
   }

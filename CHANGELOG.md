@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.19 (2026-12-23)
+
+Text with a `<` in it. Includes AI Assistant 0.6.4.
+
+- **New lines with a `<`** (`Send <draft> to Bo`, `a < b`) showed as an empty bullet in WorkFlowy. WorkFlowy decodes a new line's name once when it is created, and shows a name or note with a stray `<` as empty. The server now allows for both, for every line it creates: from the board, the phone, Document view, Undo, repeats and the assistant. 1.6.18 had fixed only edits of existing lines, and only for text that looked like a tag.
+- **Notes and pages** with a `<` had the same problem, and are now stored so that WorkFlowy shows them.
+- **Pages** (desktop and phone) show and save a page's words: `&lt;` reads as `<`, and formatting made in WorkFlowy is kept instead of showing as tags. HTML tags typed into a page are now kept as text.
+- **Time-block templates and quick blocks** synced through WorkFlowy are stored without a bare `<`.
+
+Lines that WorkFlowy already shows as empty can't be repaired by the board: type them again.
+
 ## 1.6.18 (2026-12-23)
 
 The rest of the QA findings (17 and 19 to 34). Includes Document view 1.7.24 and AI Assistant 0.6.3.

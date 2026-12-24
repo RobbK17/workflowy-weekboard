@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.18">
+<meta name="version" content="1.6.19">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -437,12 +437,16 @@ function tokenize(raw) {
   }
   return out;
 }
-const visibleText = (raw) => tokenize(raw).map((t) => t.text).join("");
+const visibleText = (raw) => (/[<&]/.test(raw || "") ? tokenize(raw).map((t) => t.text).join("") : String(raw || ""));
 const escapeMarkup = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// Plain typed text, ready to store. WorkFlowy keeps text as HTML, so typed "<draft>" or "&lt;" would be read as code and vanish or change:
-// only text with something like that in it is escaped, everything else ("AT&T", "a < b") is sent as typed.
-const typedText = (s) => (/<[a-z\/!?]|&(?:#|(?:lt|gt|amp|quot|nbsp|copy|reg)\b)/i.test(s) || visibleText(s) !== s ? escapeMarkup(s) : s);
+// Plain typed text, ready to store. WorkFlowy keeps names and notes as HTML, and one stray "<" (even "a < b") makes it show the whole line
+// as empty: text with a "<" or something like "&lt;" in it is escaped, everything else ("AT&T") is sent as typed.
+const typedText = (s) => (/<|&(?:#|(?:lt|gt|amp|quot|nbsp|copy|reg)\b)/i.test(s) || visibleText(s) !== s ? escapeMarkup(s) : s);
 
+// A page's text (a note) as you read and type it, and back. A "<" that isn't one of WorkFlowy's own tags is text (pages saved before 1.6.19 have it bare).
+const LONE_LT = /<(?!\/?(?:a|b|i|u|s|em|strong|del|mark|code|span|time|mention|br|sub|sup)(?:\s(?:"[^"<]*"|'[^'<]*'|[^"'<>])*)?\/?>)/gi;
+const pageText = (raw) => visibleText(String(raw || "").replace(LONE_LT, "&lt;"));
+const pageStored = (raw, text) => (text === "" ? "" : applyEdit(String(raw || "").replace(LONE_LT, "&lt;"), text));      // formatting it already had is kept
 function applyEditCore(raw, next) {
   const toks = tokenize(raw);
   const old = toks.map((t) => t.text).join("");
@@ -2117,7 +2121,7 @@ function drawNotesList(list) {
     const title = document.createElement("div"); title.className = "nt"; title.textContent = secretText(plain(n.name)) || "(untitled)";
     if (hasSecret(n)) title.insertAdjacentHTML("afterbegin", LOCK_SVG);
     const preview = document.createElement("div"); preview.className = "np";
-    preview.textContent = allSecret(n.note) ? "Encrypted page" : wbNotes.shorten(secretText(n.note).slice(0, 1500), n).trim().slice(0, 200);
+    preview.textContent = allSecret(n.note) ? "Encrypted page" : wbNotes.shorten(secretText(pageText(n.note.slice(0, 6000))).slice(0, 1500), n).trim().slice(0, 200);
     body.append(title, preview); card.appendChild(body);
     card.onclick = () => openNoteEditor(n);
     list.appendChild(card);
@@ -2222,10 +2226,10 @@ document.addEventListener("selectionchange", () => { if (currentNote && document
 ["select", "keyup", "pointerup"].forEach((ev) => $("noteText").addEventListener(ev, () => { if (currentNote) noteLockUi(); }));
 function showNoteLocked(cur) {
   const ta = $("noteText"), title = $("noteTitle");
-  noteEnc = null; noteRev++; ta.value = lockedNoteText(cur.note); ta.readOnly = true; title.readOnly = true; noteLockUi();
+  noteEnc = null; noteRev++; ta.value = lockedNoteText(pageText(cur.note)); ta.readOnly = true; title.readOnly = true; noteLockUi();
 }
 async function showNoteOpen(cur, p) {                     // false if the passphrase doesn't open every part
-  const r = await revealNote(cur.note || "", p);
+  const r = await revealNote(pageText(cur.note), p);
   if (!r || currentNote !== cur) return false;
   const ta = $("noteText"), title = $("noteTitle");
   noteEnc = { originals: r.originals, pass: p }; noteRev++; ta.value = r.text; ta.readOnly = false;
@@ -2307,7 +2311,7 @@ async function openNoteEditor(note) {
       showNoteLocked(cur);
       if (pass !== null && passOk) { text.value = "Opening…"; if (!(await showNoteOpen(cur, pass)) && currentNote === cur) showNoteLocked(cur); }
     } else {
-      text.value = note.note; text.readOnly = false;
+      text.value = pageText(note.note); text.readOnly = false;
     }
     noteUntouched = false;
   } else {
@@ -2353,7 +2357,7 @@ async function noteFresh(cur, body, typed) {
     cur.note = live.note; if (x) { x.note = live.note; x.enc = HAS_TOK.test(live.note); }
     if (onScreen) {
       if (HAS_TOK.test(live.note)) { showNoteLocked(cur); if (pass !== null && passOk) await showNoteOpen(cur, pass); }
-      else { noteEnc = null; noteRev++; $("noteText").value = live.note; $("noteText").readOnly = false; noteLockUi(); }
+      else { noteEnc = null; noteRev++; $("noteText").value = pageText(live.note); $("noteText").readOnly = false; noteLockUi(); }
     }
   }
   if (clash && theirNote) { delete body.note; if (onScreen) { noteDirty = noteTitleEdited = false; clearTimeout(noteSaveTimer); noteSaveTimer = null; } }
@@ -2377,6 +2381,7 @@ async function doSaveNote() {
       const sealed = await sealNote(typed, enc);
       text = sealed.text; enc.originals = sealed.originals;
     }
+    text = pageStored(cur.note, text);
     if (cur.isNew) {
       // Create new note
       const nm = noteNameFromInput() || cur.name; cur.name = nm;

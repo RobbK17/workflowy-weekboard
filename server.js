@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.18";
+const VERSION = "1.6.19";
 
 const http = require("http");
 const https = require("https");
@@ -122,6 +122,22 @@ function stripHtml(s) {
   if (!/[<&]/.test(s)) return s;
   return s.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+}
+
+/* Text on its way to WorkFlowy. It keeps names and notes as HTML, and a "<" that isn't one of its own tags makes the whole name or note
+   show as empty, so such a "<" goes out as &lt; whoever wrote it. Creating a line also decodes the name once (changing one doesn't, and
+   notes never are), so a new line's name gets its entities escaped once more. storedBody: what WorkFlowy will hold; sentBody: what to send. */
+const LONE_LT = /<(?!\/?(?:a|b|i|u|s|em|strong|del|mark|code|span|time|mention|br|sub|sup)(?:\s(?:"[^"<]*"|'[^'<]*'|[^"'<>])*)?\/?>)/gi;
+function storedBody(body) {
+  if (!body || typeof body !== "object") return body;
+  const out = { ...body };
+  for (const f of ["name", "note"]) if (typeof out[f] === "string") out[f] = out[f].replace(LONE_LT, "&lt;");
+  return out;
+}
+function sentBody(method, p, body) {
+  const out = storedBody(body);
+  if (method === "POST" && /^\/nodes\/?$/.test(p) && out && typeof out.name === "string") out.name = out.name.replace(/&(?=(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;");
+  return out;
 }
 
 // The top level of the outline has no parent node; it is kept under the key "None", the same word the WorkFlowy API uses for it.
@@ -1366,7 +1382,7 @@ function loadAddons() {
       if (m.mobileScript) staged.mobileScripts.push(fs.readFileSync(file("mobileScript"), "utf8"));
       if (m.mobileCss) staged.mobileCss = fs.readFileSync(file("mobileCss"), "utf8");
       if (m.server) {
-        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex: patchCopy, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
+        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex: patchCopy, sentBody, storedBody, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
         for (const r of (mod && mod.routes) || []) {
           if (!r || !["GET", "POST"].includes(r.method) || typeof r.handler !== "function" || !/^\/[a-z0-9/_-]{1,60}$/.test(r.path || "")) throw new Error("it declared a route the board can't accept");
           if (CORE_PATHS.has(r.path) || r.path.startsWith("/api/") || r.path.startsWith("/addon-js/") || addonRoutes.has(`${r.method} ${r.path}`)) throw new Error(`route ${r.path} is already in use`);
@@ -1908,10 +1924,10 @@ function recSame(name) {                                    // what makes two co
   return stripHtml(String(name || "").replace(/<time\b[^>]*>.*?<\/time>/gi, "")).replace(/\s+x\d+(?=$|\s)/gi, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 async function recMake(parentKey, body) {
-  const r = await fetch(`${BASE}/nodes`, { method: "POST", headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ parent_id: parentKey, ...body, layoutMode: "todo", position: "bottom" }), signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  const r = await fetch(`${BASE}/nodes`, { method: "POST", headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(sentBody("POST", "/nodes", { parent_id: parentKey, ...body, layoutMode: "todo", position: "bottom" })), signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
   if (!r.ok) throw new Error(`WorkFlowy answered ${r.status} while creating a repeat`);
   const made = await r.json().catch(() => ({}));
-  try { await patchCopy("POST", "/api/v1/nodes", { parent_id: parentKey, ...body, layoutMode: "todo", position: "bottom" }, made); } catch (e) { /* the next refresh has it */ }
+  try { await patchCopy("POST", "/api/v1/nodes", storedBody({ parent_id: parentKey, ...body, layoutMode: "todo", position: "bottom" }), made); } catch (e) { /* the next refresh has it */ }
   return made;
 }
 
@@ -2592,7 +2608,10 @@ async function handleRequest(req, res) {
         try { body = await readBody(req, MAX_BODY); }
         catch (e) { res.writeHead(413, { "Content-Type": "application/json", Connection: "close" }); return res.end(JSON.stringify({ error: "request too large" })); }
       }
-      const upstream = await fetch(BASE + url.pathname.replace("/api/v1", "") + url.search, {
+      const apiPath = url.pathname.replace("/api/v1", "");
+      let sent = null;
+      if (body && body.length) try { sent = JSON.parse(body.toString()); body = Buffer.from(JSON.stringify(sentBody(req.method, apiPath, sent))); } catch (e) { /* not JSON: WorkFlowy says so */ }
+      const upstream = await fetch(BASE + apiPath + url.search, {
         method: req.method,
         headers: {
           Authorization: `Bearer ${KEY}`,
@@ -2604,7 +2623,7 @@ async function handleRequest(req, res) {
       const text = await upstream.text();
       if (upstream.status === 401) return sendJson(res, 401);
       if (upstream.ok && ["POST", "DELETE"].includes(req.method)) {
-        try { await patchCopy(req.method, url.pathname, body && body.length ? JSON.parse(body.toString()) : null, text ? JSON.parse(text) : null); }
+        try { await patchCopy(req.method, url.pathname, storedBody(sent), text ? JSON.parse(text) : null); }
         catch (e) { /* the copy just stays as it was until the next refresh */ }
       }
       // Always JSON: an HTML error page from upstream must never be served as a page from the board's own address.

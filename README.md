@@ -4,7 +4,11 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.18**
+**Version 1.6.19**
+
+### What's new in 1.6.19
+
+- **Text with a `<` no longer turns up blank in WorkFlowy.** A new line such as `Send <draft> to Bo` or `a < b` reached WorkFlowy as an empty bullet. Names and notes with a `<` now read the same in both places. Lines that are already blank have to be typed again.
 
 ### What's new in 1.6.18
 
