@@ -28,7 +28,7 @@ function bfList() {
     .map((f) => ({ name: f.name.slice(0, 30), q: f.q, auto: f.auto && Array.isArray(f.auto.days) && BF_HM.test(f.auto.from || "") && BF_HM.test(f.auto.to || "") && f.auto.from < f.auto.to ? { days: f.auto.days.filter((d) => d >= 0 && d <= 6), from: f.auto.from, to: f.auto.to } : null }));
 }
 const bfStore = (l) => { try { localStorage.setItem("boardFilters", JSON.stringify(l)); } catch (e) {} };
-const bfRowOn = () => { try { return localStorage.getItem("bfRow") !== "false"; } catch (e) { return true; } };
+const bfRowOn = () => { try { return localStorage.getItem("bfRow") === "true"; } catch (e) { return false; } };      // off until it is switched on in Settings
 const bfDim = () => { try { return localStorage.getItem("bfOthers") === "dim"; } catch (e) { return false; } };
 let bfOn = null, bfEdit = -1;                                 // the filter in use { name, q, test }, kept for this browser tab
 function bfSet(name) {
@@ -56,7 +56,14 @@ function bfHidden(ents) {
   const b = document.createElement("button"); b.type = "button"; b.className = "bfhid"; b.textContent = `${n} hidden`; b.title = `Not in the filter “${bfOn.name}”. Click to show everything.`; b.onclick = () => { bfSet(""); render(); };
   return b;
 }
+// Selected tasks a filter hides are let go, also when the filter switched on by itself: Move, Done and Delete never touch what you can't see.
+function bfUnpick() {
+  if (!bfOn || bfDim() || planMode || !sel.size) return;
+  let n = 0; for (const [id, s] of [...sel]) if (s.group ? bfEntryOut({ kind: "group", b: s.n, todos: ((nest[id] && nest[id].todos) || []).filter((t) => !t.completedAt) }) : bfOut(s.n, s.bullet)) { sel.delete(id); n++; }
+  if (n) { updateSelBar(); showToast(`${n} selected task${n === 1 ? " is" : "s are"} hidden by “${bfOn.name}”, so ${n === 1 ? "it isn't" : "they aren't"} selected any more`, false); }
+}
 function bfPaint() {
+  bfUnpick();
   const board = document.getElementById("board"); board.classList.toggle("bfhide", !!bfOn && !bfDim()); board.classList.toggle("bfdim", !!bfOn && bfDim());
   bfRowEl.hidden = !bfRowOn(); if (bfRowEl.hidden) return;
   const held = document.activeElement && bfRowEl.contains(document.activeElement) ? document.activeElement.dataset.f : null;

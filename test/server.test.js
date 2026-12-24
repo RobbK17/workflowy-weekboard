@@ -104,6 +104,14 @@ test("a repeating task gets its next copy once", async () => {
   } finally { w.stop(); }
 });
 
+test("a dropped repeating task: the next copy comes without the tag", async () => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), w = await world([{ in: today, name: "Stretch !every day #dropped", done: true }, { in: today, name: "Read !every day #droppedoff" }], { RECURRING: "1" });
+  try {
+    for (let i = 0; i < 2; i++) await w.api("POST", "/recurring/run"); const made = (await w.state()).nodes.filter((n) => n.parent_id !== today && /!every/.test(n.name)).map((n) => n.name).sort();
+    assert.deepEqual(made, ["Read !every day #droppedoff", "Stretch !every day"]);
+  } finally { w.stop(); }
+});
+
 withWorld("settings are saved to disk, and a damaged file is kept", [], {}, async (w) => {
   await w.api("POST", "/features", { tb: false });
   assert.equal((await w.json("/features")).body.tb, false);
@@ -119,6 +127,7 @@ withWorld("WorkFlowy's errors come through as errors", [{ in: DAY, name: "Task" 
 
 withWorld("moves to a later day are counted, and moving back takes one off", [{ in: DAY, name: "Task" }], {}, async (w) => {
   const id = (await w.line("Task")).id, go = (to) => w.api("POST", `/api/v1/nodes/${id}/move`, { parent_id: to, position: "bottom" }), n = async () => (await w.json("/moves")).body.moves[id];
+  await go(DAY); assert.equal(await n(), undefined, "a day it wasn't seen on: nothing to compare"); await w.json("/api/v1/nodes?parent_id=" + DAY); await go(DAY); assert.equal(await n(), undefined, "a new place on the same day");
   await go("2027-02-11"); await go("2027-02-12"); await go("2027-02-12"); assert.equal(await n(), 2, "the same day again doesn't count"); await go("2027-02-11"); assert.equal(await n(), 1);
   await w.fail("POST", 500, 1); await go("2027-02-20"); assert.equal(await n(), 1, "a move that failed doesn't count"); await w.api("DELETE", "/api/v1/nodes/" + id); assert.equal(await n(), undefined);
 });

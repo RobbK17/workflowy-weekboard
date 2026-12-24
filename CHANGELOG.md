@@ -19,7 +19,7 @@ Planning the week. Details are in `docs/GUIDE.md`, "Planning the week". There is
 
 - **Hours in a day** (off until you set it in Settings › Week board): how full today and later days are, and one task to move when a day is over.
 - **Review week,** next to Plan day: what got done, what slipped, and how full next week is. Choose Next week, Drop or Done for each open task and save them together, with one Undo.
-- **Board filters:** a row of buttons above the board that shows only some tasks (#work, P1–P2, 30 min or less, your own). A filter can turn on by itself at set hours. Hide the row in Settings › Week board.
+- **Board filters** (off until you turn them on in Settings › Week board): a row of buttons above the board that shows only some tasks (#work, P1–P2, 30 min or less, your own). A filter can turn on by itself at set hours.
 - **Capture:** a bookmark button (Settings › Features) that adds a task from any web page, and steps for an iPhone Shortcut.
 - **Upcoming means the 14 days after today everywhere.** The desktop counted from the end of the week on screen, so it showed fewer than the phone.
 - Removed `BETA.md`, which described a different, multi-user board.

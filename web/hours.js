@@ -7,6 +7,7 @@ function capFor(k) {                                         // null: no hours s
 }
 // What may move: open tasks right on the day with an estimate. Urgent ones, and any with a time, a date or a repeat, stay.
 const capMovable = (k) => (cache[k] || []).filter((n) => { const p = plain(n.name); return !n.completedAt && !n.pending && estOf(n) && prioOf(n) !== 1 && !timeBlockOf(n) && !parseTime(p) && !parseTag(n.name) && !parseRepeat(p) && !BLK_RE.test(p) && !isMirror(n); });
+const capGrouped = (k) => prefs.nested !== "off" && (dayBullets[k] || []).some((b) => ((nest[b.id] && nest[b.id].todos) || []).some((t) => !t.completedAt && estOf(t)));
 function capSuggest(k, over) {                               // the smallest task that brings the day back within its hours, to the shown day with most room
   const days = weekDays().map(key).filter((d) => d !== k).map((d) => ({ d, c: capFor(d) })).filter((x) => x.c && x.c.room > 0).sort((a, b) => b.c.room - a.c.room || (a.d < b.d ? -1 : 1));
   const fits = capMovable(k).map((n) => ({ n, est: estOf(n), to: (days.find((x) => x.c.room >= estOf(n)) || {}).d })).filter((x) => x.to);
@@ -26,7 +27,7 @@ function capEl(k) {
     if (s) {
       q.append("Move ", mk("b", "", shortName(s.n)), ` (${fmtMins(s.est)}) to ${dayLabel(s.to)}?`);
       const go = mk("button", "prim", "Move"); go.type = "button"; go.onclick = () => act(() => moveMany([{ id: s.n.id, from: k, name: shortName(s.n) }], s.to)); row.append(go);
-    } else q.append(all.length ? "No day shown has room for one of its tasks." : "What's left is urgent, has a set time or has no estimate.");
+    } else q.append(all.length ? "No day shown has room for one of its tasks." : capGrouped(k) ? "The time is in groups. Move a task from one, or the whole group." : "What's left is urgent, has a set time or has no estimate.");
     if (all.length) { const o = mk("button", "", "Choose…"); o.type = "button"; o.onclick = () => openRoll({ title: `Move tasks from ${dayLabel(k)}`, items: all.map((n) => ({ n, k })), dest: s ? s.to : addDayKey(k, 1) }); row.append(o); }
     const x = mk("button", "x", "✕"); x.type = "button"; x.title = "Don't suggest for this day"; x.setAttribute("aria-label", x.title);
     x.onclick = () => { capSkip.add(k); try { sessionStorage.setItem("capSkip", JSON.stringify([...capSkip].slice(-60))); } catch (e) {} render(); };

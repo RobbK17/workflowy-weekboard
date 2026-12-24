@@ -113,13 +113,15 @@ document.addEventListener("keydown", (e) => {
 }, true);
 setTimeout(() => { try { const w = sessionStorage.getItem("rvOn"); if (w && ISO_DAY.test(w) && !planMode && !kbIsOpen()) rvOpen(rvMon(w)); } catch (e) { /* the board opens instead */ } }, 0);
 async function rvTick(list, drop) {                          // completes them, a dropped one with its tag; words changed elsewhere meanwhile are kept
+  const untag = async (x) => { const now = await liveName(x.n); await patient(() => call("POST", `/nodes/${x.n.id}`, { name: now.replace(DROPPED, "") })); x.tagged = false; };
   const r = await eachItem(list, async (x) => {
-    if (drop && !x.tagged) { const now = await liveName(x.n); if (!DROPPED.test(plain(now))) await call("POST", `/nodes/${x.n.id}`, { name: `${now} #dropped` }); x.tagged = true; }
-    await call("POST", `/nodes/${x.n.id}/complete`);
-    }), done = r.done, par = (x) => (x.b ? x.b.id : x.k);
+    if (drop) { const now = await liveName(x.n); if (!DROPPED.test(plain(now))) { await patient(() => call("POST", `/nodes/${x.n.id}`, { name: `${now} #dropped` })); x.tagged = true; } }
+    try { await patient(() => call("POST", `/nodes/${x.n.id}/complete`)); }
+    catch (e) { if (x.tagged) try { await untag(x); } catch (e2) { e.message += ` (“${shortName(x.n)}” is still open, with the tag #dropped)`; } throw e; }      // not ticked off: not dropped either
+  }, (go) => go()), done = r.done, par = (x) => (x.b ? x.b.id : x.k);
   for (const x of done) rvJust.set(x.n.id, { id: x.n.id, name: x.n.name + (drop ? " #dropped" : ""), todo: true, completedAt: Date.now() / 1000, at: Date.now() });
   pushUndo("Review", async () => {
-    for (const x of done) if (!x.back) { await patient(() => call("POST", `/nodes/${x.n.id}/uncomplete`)); if (drop) { const now = await liveName(x.n); await patient(() => call("POST", `/nodes/${x.n.id}`, { name: now.replace(DROPPED, "") })); } x.back = true; rvJust.set(x.n.id, { id: x.n.id, name: "", todo: false, completedAt: 0, at: Date.now() }); }
+    for (const x of done) if (!x.back) { await patient(() => call("POST", `/nodes/${x.n.id}/uncomplete`)); if (x.tagged) await untag(x); x.back = true; rvJust.set(x.n.id, { id: x.n.id, name: "", todo: false, completedAt: 0, at: Date.now() }); }
     await reloadParents(done.map(par));
   });
   await reloadParents(list.map(par)); if (r.failed) throw partly(drop ? "Dropped" : "Completed", r, list.length);
@@ -149,7 +151,7 @@ rv$("rvGo").onclick = async () => {
     const what = [move.length && `${move.length} moved`, drop.length && `${drop.length} dropped`, done.length && `${done.length} done`, notes.length && (notes.length > 1 ? `${notes.length} notes added` : "note added")].filter(Boolean).join(", ");
     pushUndo(ok ? `Review saved: ${what}` : "Part of the review was saved", async () => { while (mine.length) { await mine[mine.length - 1].run(); mine.pop(); } if (rvIsOpen() && !rvBusy) await rvLoad(); });
   }
-  const why = ok ? "" : document.getElementById("error").textContent || "WorkFlowy didn't answer.";
+  const why = ok ? "" : (document.querySelector("#error .errt") || {}).textContent || "WorkFlowy didn't answer.";
   rvBusy = false; if (ok) { rvDec.clear(); rvPick.clear(); }
   await rvLoad();                                               // still here, for the next week
   if (!ok) { rvState = "Not everything was saved: " + why; rvDraw(); }
