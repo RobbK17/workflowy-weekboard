@@ -1434,6 +1434,7 @@
   let clickTimer = null;
   let editing = null;                  // { id | null (new line), col, row, input, pending, parentId, index, layout, timer }
   let wrote = false;                   // something was saved: the week board re-reads when Columns closes
+  store.onWrite = () => { wrote = true; };
   const fullIndex = (parentId, id) => { const e = store.peek(parentId); return e ? e.children.findIndex((c) => c.id === id) : -1; };
   /* Pressing the mouse somewhere else takes the focus out of an open editor. Saving then would redraw the lists between the
      press and the release, and the browser drops a click whose target is gone. So while the button is down the editor
@@ -2332,15 +2333,17 @@
   }
   function close() {
     if (panel.hidden) return;
-    if (pop) closePop(false);
+    const popDone = pop ? closePop(false) : null;                     // its children are saved a moment later
     if (mode === "writer" && W()) W().flush();
     if (editing) finish();
     if (noteEditing) finishNote();
-    if (wrote) {                                                    // the week board under the panel may be out of date
+    const boardAgain = () => {
+      if (!wrote) return;                                                    // the week board under the panel may be out of date
       wrote = false;
       const refresh = () => { const b = document.getElementById("refresh"); if (b) b.click(); };
       if (store.pending) { const off = store.on((ev) => { if (ev.type === "saved") { off(); refresh(); } }); } else refresh();
-    }
+    };
+    if (popDone) popDone.then(boardAgain, boardAgain); else boardAgain();
     panel.hidden = true; setSwitch(false); ssSet("open", false);
     restorePrev();
     (boardBtn || btn).focus();

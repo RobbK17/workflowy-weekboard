@@ -530,9 +530,9 @@
     const floor = g.mark - g.n;
     rebuild = true;                                                    // draw every block again, the one being typed in too
     let msg = "";
-    while (store.undoMark() > floor) msg = store.undo(floor) || msg;
+    while (store.undoMark() > floor) { const m = store.undo(floor); if (m && (!msg || !/^Undid .*\.$/.test(m) || /can't be undone/.test(m))) msg = m; }
     dv.wrote(); dv.draw();
-    dv.showMsg(msg && !msg.startsWith("Undid") ? msg : "Undid it.");
+    dv.showMsg(/can't be undone/.test(msg) || (msg && !msg.startsWith("Undid")) ? msg : "Undid it.");
     return true;
   }
   const goesOn = (n) => (["todo", "numbered"].includes(n.layoutMode) ? n.layoutMode : "bullets");   // a new line after a task is a task

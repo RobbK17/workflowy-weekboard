@@ -199,6 +199,7 @@
   let ownAt = 0;                      // when this page last wrote: the board's "something changed" message that follows is ours
   function send(op) {
     ownAt = Date.now(); writes++;
+    if (store.onWrite) store.onWrite();                                // the view: the week board has to read again
     store.pending++;
     ops.push(op);
     if (!sending) drain();
@@ -479,7 +480,7 @@
     if (!u) return "";
     if (!u.undo) return u.cant || "That can't be undone here.";
     u.undo();
-    return "Undid " + u.what + ".";
+    return u.partly ? "Undid the rest of " + u.what + ". " + u.partly : "Undid " + u.what + ".";
   };
   // A line seen only inside another answer (a table's cell): enough of a record to rename it. A real one is never replaced.
   store.know = (id, name) => { if (!nodes.has(real(id))) nodes.set(real(id), { id: real(id), name }); };
@@ -491,8 +492,9 @@
   store.squash = (mark, what) => {
     const parts = undoStack.splice(mark);
     if (parts.length < 2) { undoStack.push(...parts); return; }
-    const cant = parts.find((u) => !u.undo);
-    undoStack.push({ what, undo: () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: cant ? cant.cant : undefined });
+    const live = parts.filter((u) => !u.dead), stuck = live.find((u) => !u.undo || u.partly), can = live.some((u) => u.undo);
+    // partly: said after the undo, for a part that was too big to build again
+    undoStack.push({ what, partly: stuck ? stuck.partly || stuck.cant : "", undo: !can && stuck ? null : () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: stuck ? stuck.partly || stuck.cant : undefined });
   };
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;
@@ -1252,13 +1254,15 @@
   }
   function docx(g, title) {
     const rels = [];
-    const run = (r, extra = "") => {
+    const run = (r, grey = "") => {
       const p = [];
-      if (r.b) p.push("<w:b/>"); if (r.i) p.push("<w:i/>"); if (r.s) p.push("<w:strike/>"); if (r.u || r.href) p.push('<w:u w:val="single"/>');
+      const color = grey || (r.href ? "1565C0" : r.c && TEXT[r.c]);                 // one color only, and in the order Word's format asks for
       if (r.code) p.push('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>');
-      if (r.href) p.push('<w:color w:val="1565C0"/>'); else if (r.c && TEXT[r.c]) p.push(`<w:color w:val="${TEXT[r.c]}"/>`);
+      if (r.b) p.push("<w:b/>"); if (r.i) p.push("<w:i/>"); if (r.s) p.push("<w:strike/>");
+      if (color) p.push(`<w:color w:val="${color}"/>`);
+      if (r.u || r.href) p.push('<w:u w:val="single"/>');
       if (r.bc && BACK[r.bc]) p.push(`<w:shd w:val="clear" w:color="auto" w:fill="${BACK[r.bc]}"/>`);
-      const x = `<w:r>${p.length || extra ? `<w:rPr>${p.join("")}${extra}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlText(r.t)}</w:t></w:r>`;
+      const x = `<w:r>${p.length ? `<w:rPr>${p.join("")}</w:rPr>` : ""}<w:t xml:space="preserve">${xmlText(r.t)}</w:t></w:r>`;
       if (!r.href) return x;
       rels.push(r.href);
       return `<w:hyperlink r:id="rLink${rels.length}">${x}</w:hyperlink>`;
@@ -1271,7 +1275,7 @@
     if (title) { B.push(para("Title", runs(title).map((r) => run(r)).join(""))); if (g.root && g.root.note) for (const l of decode(String(g.root.note).replace(/<[^>]*>/g, "")).split(/\r?\n/)) B.push(para("Note", run({ t: l }))); }
     for (const { n, depth } of g.list) {
       const h = HEAD[n.layoutMode], done = !!n.completedAt;
-      const grey = done ? '<w:color w:val="888888"/>' : "";
+      const grey = done ? "888888" : "";
       let rs = runs(n.name).map((r) => run(done ? { ...r, s: true } : r, grey)).join("");
       if (n.layoutMode === "todo") rs = run({ t: done ? "\u2611 " : "\u2610 " }) + rs;
       if (h && depth === 0) B.push(para("Heading" + h, rs));
@@ -3697,6 +3701,7 @@
   let clickTimer = null;
   let editing = null;                  // { id | null (new line), col, row, input, pending, parentId, index, layout, timer }
   let wrote = false;                   // something was saved: the week board re-reads when Columns closes
+  store.onWrite = () => { wrote = true; };
   const fullIndex = (parentId, id) => { const e = store.peek(parentId); return e ? e.children.findIndex((c) => c.id === id) : -1; };
   /* Pressing the mouse somewhere else takes the focus out of an open editor. Saving then would redraw the lists between the
      press and the release, and the browser drops a click whose target is gone. So while the button is down the editor
@@ -4595,15 +4600,17 @@
   }
   function close() {
     if (panel.hidden) return;
-    if (pop) closePop(false);
+    const popDone = pop ? closePop(false) : null;                     // its children are saved a moment later
     if (mode === "writer" && W()) W().flush();
     if (editing) finish();
     if (noteEditing) finishNote();
-    if (wrote) {                                                    // the week board under the panel may be out of date
+    const boardAgain = () => {
+      if (!wrote) return;                                                    // the week board under the panel may be out of date
       wrote = false;
       const refresh = () => { const b = document.getElementById("refresh"); if (b) b.click(); };
       if (store.pending) { const off = store.on((ev) => { if (ev.type === "saved") { off(); refresh(); } }); } else refresh();
-    }
+    };
+    if (popDone) popDone.then(boardAgain, boardAgain); else boardAgain();
     panel.hidden = true; setSwitch(false); ssSet("open", false);
     restorePrev();
     (boardBtn || btn).focus();
@@ -5651,9 +5658,9 @@
     const floor = g.mark - g.n;
     rebuild = true;                                                    // draw every block again, the one being typed in too
     let msg = "";
-    while (store.undoMark() > floor) msg = store.undo(floor) || msg;
+    while (store.undoMark() > floor) { const m = store.undo(floor); if (m && (!msg || !/^Undid .*\.$/.test(m) || /can't be undone/.test(m))) msg = m; }
     dv.wrote(); dv.draw();
-    dv.showMsg(msg && !msg.startsWith("Undid") ? msg : "Undid it.");
+    dv.showMsg(/can't be undone/.test(msg) || (msg && !msg.startsWith("Undid")) ? msg : "Undid it.");
     return true;
   }
   const goesOn = (n) => (["todo", "numbered"].includes(n.layoutMode) ? n.layoutMode : "bullets");   // a new line after a task is a task

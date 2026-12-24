@@ -3,7 +3,7 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see README.md).
 
-const VERSION = "1.6.19";
+const VERSION = "1.6.20";
 
 const http = require("http");
 const https = require("https");
@@ -1109,16 +1109,21 @@ async function readJson(req, limit) {                       // a request's JSON 
   if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("expected a JSON object");
   return x;
 }
+const READ_PAST = 16 * 1024 * 1024;                       // how much more than the limit is read (and dropped) before the connection is cut
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    let size = 0;
+    let size = 0, over = false;
     req.on("data", (c) => {
       size += c.length;
-      if (limit && size > limit) { reject(new Error("body too large")); req.destroy(); return; }
+      if (limit && size > limit) {                           // read the rest without keeping it, so the sender gets the answer instead of a cut connection
+        over = true; chunks.length = 0;
+        if (size > limit + READ_PAST) { reject(new Error("body too large")); req.destroy(); }
+        return;
+      }
       chunks.push(c);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("end", () => (over ? reject(new Error("body too large")) : resolve(Buffer.concat(chunks))));
     req.on("error", reject);
   });
 }
@@ -1706,9 +1711,8 @@ function zonedParts(ts) {
 function zonedEpoch(key, h, mi) {                       // the moment key + h:mi happens in REMINDER_TZ
   const [y, m, d] = key.split("-").map(Number);
   const guess = Date.UTC(y, m - 1, d, h, mi);
-  let at = guess - (zonedParts(guess).utc - guess);
-  at = guess - (zonedParts(at).utc - at);
-  return at;
+  const first = guess - (zonedParts(guess).utc - guess), at = guess - (zonedParts(first).utc - first);
+  return zonedParts(at).utc === guess ? at : Math.max(first, at);      // an hour skipped by the clock change: just after it (2:30 becomes 3:30), not before
 }
 const rem = { key: "", items: [], scannedAt: 0, scanning: null, lastClient: 0, sent: {}, part: new Map(), error: "" };      // part: which services already got an alert that failed with another
 try { rem.sent = JSON.parse(fs.readFileSync(REMINDER_STATE, "utf8")) || {}; } catch (e) {}

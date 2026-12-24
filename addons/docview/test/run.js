@@ -115,6 +115,9 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
     check("tracking a line saves a first version in workflowy_version.py's format", r.status === 200 && snap && snap.format === "workflowy-node-snapshot" && snap.version === 1 && snap.root_id === ID(20) && snap.root.children.length === 1, JSON.stringify(r.json));
     r = await vpost("/docview/versions/check");
     check("no new version when nothing changed", r.json && r.json.result === "no changes", JSON.stringify(r.json));
+    for (const name of ["Something else", "Chapter one"]) await fetch(B + "/api/v1/nodes/" + ID(21), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+    r = await vpost("/docview/versions/check");
+    check("no new version when only WorkFlowy's own times differ (changed and changed back)", r.json && r.json.result === "no changes", JSON.stringify(r.json));
     await fetch(B + "/api/v1/nodes/" + ID(21), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Chapter one, revised" }) });
     r = await vpost("/docview/versions/check");
     const vl = await get("/docview/versions?id=" + ID(20));
