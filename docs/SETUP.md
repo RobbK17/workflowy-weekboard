@@ -9,6 +9,7 @@ The short version is in the [README](../README.md). This page has every way to r
 | `server.js` | A tiny Node server. It holds your API key, forwards requests to WorkFlowy, and serves the page. Your key never reaches the browser. |
 | `index.html` | The board itself (a single page, no build step, no dependencies). |
 | `mobile.html`, `m-sw.js`, `icon-180.png`, `icon-192.png`, `icon-512.png` | The phone page (served at `/m`), its offline copy (`m-sw.js` keeps the page so the home screen opens it with no connection) and the app icons. Optional: without them the board still works and `/m` says it isn't installed. |
+| `capture.html` | The small Add task page (served at `/capture`) for the bookmark button and the iPhone Shortcut. |
 | `workflowy-proxy/` | The recommended key proxy: a Cloudflare Worker (`worker.js`, `wrangler.toml`), its offline test (`test-proxy.mjs`) and setup steps (`QUICKSTART.md`). It runs on Cloudflare, not with the board. See "Keep your WorkFlowy key out of the board". |
 | `addons/` | Optional extras (see `addons/ADDONS.md`). Included: `crypt` (Encryption, see `addons/crypt/README.md`), `markdown` (Markdown notes, see `addons/markdown/README.md`) `assistant` (AI Assistant, beta, see `addons/assistant/ASSISTANT.md`) and `docview` (Document view, see `addons/docview/README.md`). Delete the folder and the board is the plain board. |
 | `CHANGELOG.md` | What changed in each version, with upgrade notes. |
@@ -148,7 +149,7 @@ The board runs as a service on a Linux VPS (these steps assume Ubuntu or Debian)
    ```
    sudo useradd --system --home /opt/weekboard --shell /usr/sbin/nologin weekboard
    sudo mkdir -p /opt/weekboard
-   sudo cp server.js index.html mobile.html m-sw.js icon-180.png icon-192.png icon-512.png /opt/weekboard/
+   sudo cp server.js index.html mobile.html capture.html m-sw.js icon-180.png icon-192.png icon-512.png /opt/weekboard/
    sudo cp -R addons /opt/weekboard/
    ```
    For the plain board without add-ons, skip the last line. The board only reads this folder: your settings, calendars and what reminders and repeats already did are kept in `/var/lib/weekboard`, which the service makes by itself.
@@ -188,7 +189,7 @@ Fly builds a small container from the `Dockerfile` and runs it with HTTPS and a 
 
 **You need:** a Fly.io account and the `flyctl` command (<https://fly.io/docs/flyctl/install/>).
 
-1. **Put these files in one folder:** `server.js`, `index.html`, `mobile.html`, `m-sw.js`, the three `icon-*.png` files, the `addons` folder, `Dockerfile`, `.dockerignore` (named `dockerignore` in the repository: rename it) and `fly.toml`. For a board without add-ons, leave out `addons` and delete the `COPY addons` line in the `Dockerfile`.
+1. **Put these files in one folder:** `server.js`, `index.html`, `mobile.html`, `capture.html`, `m-sw.js`, the three `icon-*.png` files, the `addons` folder, `Dockerfile`, `.dockerignore` (named `dockerignore` in the repository: rename it) and `fly.toml`. For a board without add-ons, leave out `addons` and delete the `COPY addons` line in the `Dockerfile`.
 2. **Sign in:** `fly auth login`
 3. **Edit `fly.toml`.** Change `app` to a unique name (for example `my-weekboard`), and change `PUBLIC_URL` to `https://my-weekboard.fly.dev` (the same name). Optionally change `primary_region`.
 4. **Create the app (without deploying yet):**
@@ -253,6 +254,7 @@ All settings are environment variables, set the same way as the key above.
 | `DESKTOP_SETTINGS_FILE` | No | `desktop-settings.json` next to `server.js` | Where the desktop board's shared settings are kept. |
 | `RECURRING` | No | on | Set to `0` to stop the server making copies of repeating tasks. |
 | `RECURRING_STATE` | No | a file in the system temp folder | Where the server remembers which repeating tasks it already copied. |
+| `MOVES_STATE` | No | `weekboard-moves.json` next to `server.js` | Where the server counts how often a task was moved to a later day, for Review week. |
 | `FEATURES_STATE` | No | `weekboard-features.json` next to `server.js` | Where the server keeps the feature switches. |
 | `TIMEBLOCKS_STATE` | No | `weekboard-timeblocks.json` next to `server.js` | Where the server keeps the Day template, the quick blocks list, the "show my template" setting, left-out planned blocks and the automatic template schedule. |
 | `MOBILE_SYNC` | No | on | Set to `off` to remove the sharing switches for everyone: the phone page's "Share settings across my devices" and the desktop's "Share these settings between browsers" are hidden. |

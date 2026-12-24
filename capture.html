@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Add to Week Board</title>
+<link rel="icon" href="/icon-192.png">
+<style>
+  :root { --bg: #f4f5f7; --card: #fff; --text: #172b4d; --muted: #5e6c84; --accent: #2f6fed; --on: #e3edff; --border: #cfd4dc; --bad: #c5280c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14161a; --card: #2a2e35; --text: #e6e8eb; --muted: #9aa4b2; --accent: #6a9bff; --on: #202c42; --border: #434a55; --bad: #ff8a70; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 460px; margin: 0 auto; } h1 { font-size: 18px; margin: 0 0 12px; }
+  textarea { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); resize: vertical; }
+  textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { min-height: 22px; margin: 5px 2px; font-size: 14px; color: var(--accent); }
+  .link { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--muted); margin: 0 2px 10px; overflow-wrap: anywhere; } .link input { margin-top: 3px; }
+  .days { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, input[type=date] { font: inherit; min-height: 40px; padding: 6px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
+  .days button[aria-pressed=true] { background: var(--on); border-color: var(--accent); font-weight: 600; }
+  .go { width: 100%; margin-top: 16px; background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; } .go:disabled { opacity: .55; cursor: default; }
+  #msg { margin-top: 12px; } #msg.bad { color: var(--bad); } #msg a { color: var(--accent); } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Add to Week Board</h1>
+  <form id="form">
+    <textarea id="name" rows="3" aria-label="Task" placeholder="Task, e.g. Reply to Dana fri 10am ~15m"></textarea>
+    <div class="hint" id="hint" aria-live="polite"></div>
+    <label class="link" id="linkRow" hidden><input type="checkbox" id="keep" checked><span id="linkText"></span></label>
+    <div class="days" id="days" role="group" aria-label="Day"></div>
+    <button class="go" id="go" type="submit">Add</button>
+  </form>
+  <div id="msg" role="status"></div>
+</main>
+<script>
+"use strict";
+/* The small Add task page for the browser's bookmark button and for an iPhone Shortcut (docs/GUIDE.md, "Capture").
+   What to add comes after the # in the address (title, url, text), which browsers don't send to the server, so it isn't in
+   any log. Nothing is added until you press Add. The page holds no data itself, so it opens before you sign in. */
+const $ = (id) => document.getElementById(id), pad = (n) => String(n).padStart(2, "0");
+const key = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const dayText = (k) => new Date(k + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...(k.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: "numeric" }) });      // another year is said
+const wf = { mark: true, rep: true };
+const DOW_PAT = "mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?";
+const REPEAT_RE = new RegExp(`(^|\\s)!every\\s+(weekdays|month-end|(?:\\d+\\s*)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:\\s*,\\s*(?:${DOW_PAT}))*)(?:\\s+until\\s+(\\d{4}-\\d{2}-\\d{2}))?(?:\\s+x(\\d+))?(?=$|[\\s.,;!?)<])`, "i");
+const DOW3 = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+function parseRepeat(text) {
+  const m = REPEAT_RE.exec(String(text || ""));
+  if (!m) return null;
+  const spec = m[2].toLowerCase().replace(/\s+/g, " ");
+  let kind, nn = 1, days = null;
+  if (spec === "weekdays") kind = "weekdays";
+  else if (spec === "month-end") kind = "month-end";
+  else if (/^(\d+)?\s*(day|week|month|year)s?$/.test(spec)) { const q = /^(\d+)?\s*(day|week|month|year)s?$/.exec(spec); nn = Math.max(1, Number(q[1] || 1)); kind = q[2]; }
+  else { kind = "dows"; days = [...new Set(spec.split(/\s*,\s*/).map((d) => DOW3.indexOf(d.slice(0, 3))))].sort((x, y) => x - y); }
+  return { kind, n: nn, days, spec: m[2], until: m[3] || null, count: m[4] ? Number(m[4]) : null, token: m[0] };
+}
+function repeatLabel(r) {
+  let t;
+  if (r.kind === "weekdays") t = "weekdays";
+  else if (r.kind === "month-end") t = "last day of the month";
+  else if (r.kind === "dows") t = "every " + r.days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(", ");
+  else if (r.n === 1) t = { day: "daily", week: "weekly", month: "monthly", year: "yearly" }[r.kind];
+  else t = `every ${r.n} ${r.kind}s`;
+  if (r.until) t += ", until " + r.until;
+  if (r.count) t += `, ${r.count} left`;
+  return t;
+}
+const MONTH_NUM = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+  january: 1, february: 2, march: 3, april: 4, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+const WEEKDAY_NUM = { sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2, wed: 3, weds: 3, wednesday: 3,
+  thu: 4, thur: 4, thurs: 4, thursday: 4, fri: 5, friday: 5, sat: 6, saturday: 6 };
+function nextMonday(base) { return addDays(base, ((8 - base.getDay()) % 7) || 7); }
+function realDate(y, m, d) { const x = new Date(y, m - 1, d); return x.getFullYear() === y && x.getMonth() === m - 1 && x.getDate() === d ? x : null; }
+function upcoming(m, d, base) {       // this year, or next year if that day has already passed
+  const a = realDate(base.getFullYear(), m, d);
+  if (a && a >= base) return a;
+  return realDate(base.getFullYear() + 1, m, d);
+}
+const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const DATE_RULES = [
+  [/\s(today)$/i, () => 0],
+  [/\s(?:tomorrow|tmrw|tmr)$/i, () => 1],
+  [/\sin\s+(\d{1,3})\s+(day|days|week|weeks)$/i, (m, base) => addDays(base, Number(m[1]) * (/^w/i.test(m[2]) ? 7 : 1))],
+  [/\snext\s+week$/i, (m, base) => nextMonday(base)],
+  [/\s(next\s+)?(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)$/i, (m, base) => {
+    const wd = WEEKDAY_NUM[m[2].toLowerCase()];
+    if (m[1]) return addDays(nextMonday(base), (wd + 6) % 7);          // "next fri" = the Friday of next week
+    return addDays(base, ((wd - base.getDay() + 7) % 7) || 7);         // "fri" = the next Friday coming up
+  }],
+  [/\s(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/, (m, base) => {
+    const mo = Number(m[1]), d = Number(m[2]);
+    if (m[3]) return realDate(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), mo, d);
+    return upcoming(mo, d, base);
+  }],
+  [new RegExp("\\s" + MONTH_RE + "\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?$", "i"), (m, base) => {
+    const mo = MONTH_NUM[m[1].toLowerCase()], d = Number(m[2]);
+    return m[3] ? realDate(Number(m[3]), mo, d) : upcoming(mo, d, base);
+  }],
+  [new RegExp("\\s(\\d{1,2})(?:st|nd|rd|th)?\\s+" + MONTH_RE + "(?:,?\\s+(\\d{4}))?$", "i"), (m, base) => {
+    const mo = MONTH_NUM[m[2].toLowerCase()], d = Number(m[1]);
+    return m[3] ? realDate(Number(m[3]), mo, d) : upcoming(mo, d, base);
+  }],
+];
+// What a new task's text says about when: the last words are read as a day ("fri", "Nov 5"), a day and a time ("fri 3pm" sets a
+// reminder, @3pm), or a repeat ("every monday" becomes !every monday, on the first Monday). Tags after them (!p1, ~30m) are kept.
+// base: today. col: the day the box belongs to (not a day for the Inbox). Returns { name, k, rep, time }, or null: add it as typed.
+// The same code is in index.html and mobile.html; test/quickadd.js checks both.
+const QA_TAG = /\s+(!p[1-4]|!1[hdw]|~\d[\d.]*(?:h\d*m?|m)|@\d{1,2}(?::\d{2}(?:[ap]m)?|[ap]m)|\^\d{1,2}(?::\d{2})?(?:[ap]m)?)$/i;
+const QA_TIME = /(?:\s+at)?\s+(?:(\d{1,2})(?::(\d{2}))?\s?([ap]m)|(\d{1,2}):(\d{2}))$/i;
+const QA_EVERY = new RegExp(`\\s!?every\\s+(other\\s+)?(weekdays?|month-end|(?:\\d{1,3}\\s+)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)(?:${DOW_PAT}))*)((?:\\s+until\\s+\\d{4}-\\d{2}-\\d{2})?(?:\\s+x\\d+)?)$`, "i");
+function qaTime(m) {
+  const h = Number(m[1] || m[4]), mi = Number(m[2] || m[5] || 0);
+  if (mi > 59 || (m[3] ? h < 1 || h > 12 : h > 23)) return "";
+  return "@" + h + (mi || !m[3] ? ":" + String(mi).padStart(2, "0") : "") + (m[3] || "").toLowerCase();
+}
+function parseDateWords(text, base, col) {
+  let body = " " + text.trim(), m;
+  const tags = [];
+  while ((m = QA_TAG.exec(body))) { tags.unshift(m[1]); body = body.slice(0, m.index); }
+  const t = wf.mark !== false && !/\s@\d/.test(body + " " + tags.join(" ")) ? QA_TIME.exec(body) : null, time = t ? qaTime(t) : "";
+  const r = (time && parseWhen(body.slice(0, t.index), base, col, time)) || parseWhen(body, base, col, "");
+  return r && { ...r, name: [r.name, r.time, r.rep, ...tags].filter(Boolean).join(" ") };
+}
+function parseWhen(body, base, col, time) {
+  const m = QA_EVERY.exec(body);
+  if (!m) { const d = parseDay(body, base); return d && { ...d, rep: "", time }; }
+  let spec = m[2].toLowerCase().replace(/\s*(?:,\s*and|,|&|\band\b)\s*/g, ",").replace(/\s+/g, " ").replace(/^weekday$/, "weekdays"), days = null;
+  const first = WEEKDAY_NUM[spec.split(",")[0]];
+  if (first !== undefined) days = spec.split(",").map((x) => WEEKDAY_NUM[x]);
+  else if (spec === "weekdays") days = [1, 2, 3, 4, 5];
+  if (m[1]) {                                             // "every other monday" is every 2 weeks, from a Monday
+    if (days && days.length === 1) spec = "2 weeks"; else if (/^(day|week|month|year)$/.test(spec)) spec = "2 " + spec + "s"; else return null;
+  }
+  let name = body.slice(0, m.index).trim();
+  const t = time || wf.mark === false || /(^|\s)@\d/.test(name) ? null : QA_TIME.exec(name), at = t ? qaTime(t) : "";
+  if (at) { time = at; name = name.slice(0, t.index).trim(); }              // "7am every monday"
+  if (!name || wf.rep === false) return null;            // Repeating tasks are off in Settings: the words stay as they are
+  const rep = "!every " + spec + m[3].toLowerCase(), said = parseDay(" " + name, base);
+  if (said) return { ...said, rep, time };               // "Pay rent 1/1 every month"
+  const own = /^\d{4}-\d{2}-\d{2}$/.test(col || "") ? new Date(col + "T00:00:00") : base;
+  let d = days && own < base ? base : own;
+  if (days) while (!days.includes(d.getDay())) d = addDays(d, 1);
+  return { name, k: key(d), rep, time };
+}
+function parseDay(t, base) {                              // t starts with a space, so every pattern can ask for a word break
+  for (const [re, f] of DATE_RULES) {
+    const m = t.match(re);
+    if (!m) continue;
+    let d = f(m, base);
+    if (typeof d === "number") d = addDays(base, d);
+    if (!d) continue;
+    const name = t.slice(1, m.index).replace(/\s+(on|by|due)$/i, "").trim();
+    if (!name) return null;              // "tomorrow" on its own is just a task called tomorrow
+    if (/(^|\s)!?every(\s+(other|last|first|second|third|fourth|\d+(st|nd|rd|th)?))?$/i.test(name)) return null;      // "every 1st monday": a repeat the board doesn't know, so nothing is taken out
+    return { name, k: key(d) };
+  }
+  return null;
+}
+function qaSays(p) {                                      // for the hint: " · repeats every Mon · 🔔 3pm"
+  return (p.rep ? " · 🔁 " + repeatLabel(parseRepeat(p.rep)) : "") + (p.time ? " · 🔔 " + p.time.slice(1) : "");
+}
+
+const given = new URLSearchParams(location.hash.slice(1)), one = (k, n) => String(given.get(k) || "").replace(/\s+/g, " ").trim().slice(0, n);
+const link = /^(https?|mailto|message):/i.test(one("url", 2000)) ? one("url", 2000) : "", picked = one("text", 1000), title = one("title", 300);
+$("name").value = title || picked || (link ? link.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 120) : "");
+const quote = title && picked && picked !== title ? picked : "";                  // text you had selected goes into the note
+if (link || quote) { $("linkRow").hidden = false; $("linkText").textContent = "Keep in the note: " + [quote && "“" + (quote.length > 80 ? quote.slice(0, 79) + "…" : quote) + "”", link && (link.length > 90 ? link.slice(0, 89) + "…" : link)].filter(Boolean).join(" · "); }
+
+let inbox = null; try { const v = JSON.parse(localStorage.getItem("inboxNode") || "null"); if (v && /^[A-Za-z0-9_-]{8,40}$/.test(v.id)) inbox = v; } catch (e) { /* no Inbox chosen in this browser */ }
+let day = key(today()), byHand = false;
+// Only words you typed say when. A date in the page's own title ("Results - Nov 3, 2025") is part of the title and sets nothing.
+const filled = $("name").value.replace(/\s+/g, " ").trim(), lastWord = (s) => s.slice(s.lastIndexOf(" ") + 1);
+function said() {
+  const text = $("name").value.replace(/\s+/g, " ").trim(), parse = (s) => parseDateWords(s, today(), day === "inbox" ? "" : day), stand = "\uE000";
+  if (!filled) return parse(text);
+  if (text.startsWith(filled)) { const p = parse(stand + text.slice(filled.length)); return p && { ...p, name: p.name.replace(stand, () => filled) }; }      // read what comes after the title, with one character in its place
+  return lastWord(text) === lastWord(filled) ? null : parse(text);          // you changed the start: the end is still the title's
+}
+function paint() {
+  const p = said(), t = today(), mon = nextMonday(t), to = p && !byHand ? p.k : day;
+  $("days").textContent = "";
+  const chip = (label, k) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.setAttribute("aria-pressed", String(to === k)); b.onclick = () => { day = k; byHand = true; paint(); }; $("days").appendChild(b); };
+  const list = [["Today", key(t)], ["Tomorrow", key(addDays(t, 1))]];
+  if (!list.some((x) => x[1] === key(mon))) list.push([mon.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }), key(mon)]);
+  if (inbox) list.push([inbox.name || "Inbox", "inbox"]);
+  if (!list.some((x) => x[1] === to) && to !== "inbox") list.push([dayText(to), to]);
+  for (const [l, k] of list) chip(l, k);
+  const d = document.createElement("input"); d.type = "date"; d.setAttribute("aria-label", "Another date"); d.value = to === "inbox" ? "" : to; d.onchange = () => { if (d.value) { day = d.value; byHand = true; paint(); } }; $("days").appendChild(d);
+  $("hint").textContent = p ? "→ " + (to === "inbox" ? (inbox.name || "Inbox") : dayText(to)) + qaSays(p) : "";
+  $("go").disabled = !$("name").value.trim();
+}
+$("name").addEventListener("input", () => { byHand = false; paint(); });
+$("name").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("form").requestSubmit(); } });
+const say = (t, bad) => { $("msg").className = bad ? "bad" : ""; $("msg").textContent = t; };
+// Text that looks like formatting is sent escaped, so it reads in the outline as it does here (the board does the same)
+const typed = (s) => (/<|&(?:#|(?:lt|gt|amp|quot|nbsp|copy|reg)\b)/i.test(s) ? s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : s);
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const p = said(), name = p ? p.name : $("name").value.replace(/\s+/g, " ").trim(), to = p && !byHand ? p.k : day;
+  if (!name || $("go").disabled) return;
+  const body = { parent_id: to === "inbox" ? inbox.id : to, name: typed(name), layoutMode: "todo", position: "bottom" };
+  if ($("keep").checked && (quote || link)) body.note = [quote && typed(quote), link && typed(link)].filter(Boolean).join("\n");
+  $("go").disabled = true; say("Adding…");
+  try {
+    const r = await fetch("/api/v1/nodes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (r.status === 401) { say("Sign in first, then press Add again. ", true); const a = document.createElement("a"); a.href = "/login"; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open sign-in"; $("msg").appendChild(a); $("go").disabled = false; return; }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status);
+    $("form").hidden = true; say("Added to " + (to === "inbox" ? inbox.name || "Inbox" : to === key(today()) ? "today" : dayText(to)) + ". You can close this window.");
+    setTimeout(() => window.close(), 1200);
+  } catch (err) { say("Couldn't add it: " + err.message + ". Your text is still here.", true); $("go").disabled = false; }
+});
+fetch("/features").then((r) => (r.ok ? r.json() : null)).then((f) => { if (f) { for (const k of ["mark", "rep"]) if (typeof f[k] === "boolean") wf[k] = f[k]; paint(); } }).catch(() => {});
+paint(); $("name").focus(); $("name").setSelectionRange($("name").value.length, $("name").value.length);
+</script>
+</body>
+</html>

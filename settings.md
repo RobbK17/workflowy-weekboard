@@ -50,7 +50,7 @@ A few phone labels stay different on purpose. See [Phone and desktop differences
 | Past day alerts | Mark a past day that still has open tasks. |
 | Alert with count | Show “⚠ 3 open” at the top of the day. |
 | Highlight left edge | Draw a red edge on the day's column. |
-| Show upcoming | Tasks in the 14 days after the days shown. |
+| Show upcoming | Tasks in the 14 days after today, whichever week you look at. |
 
 **Editing** — How you change a line.
 
@@ -206,7 +206,6 @@ These stay different because the phone and desktop controls are not the same:
 | Days shown, Hide weekends, Week starts on | Week length | The phone combines day count and week start in one list. |
 | Hide estimates on cards | Hide estimates | The phone has no cards. |
 | Show past due, with a range | Show past due, last 14 days | The phone always looks back 14 days. |
-| Show upcoming, 14 days after the days shown | Show upcoming, next 14 days | The phone always looks ahead 14 days. |
 | Pages | Pages | Same node. Desktop still says “phone's Pages location” in one help line; the phone setting is now **Pages**. |
 | — | Show calendar agenda, Make changes offline, Checklists | Phone-only. |
 

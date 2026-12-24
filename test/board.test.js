@@ -61,6 +61,11 @@ board("today's open count is the same on the board, in the Today list and on the
   const m = await phone();
   await until("the phone's day", async () => /10\D*4/.test((await m.locator("body").innerText()).replace(/\s+/g, " ")));
 });
+board("Upcoming is the same on the desktop, in any week, and on the phone", [...WEEK, { in: "2027-02-24", name: "In 14 days" }, { in: "2027-02-25", name: "In 15 days" }], async ({ p, phone }) => {
+  const soon = () => p.locator("#counters").textContent().then((t) => Number(/Upcoming (\d+)/.exec(t)[1]));
+  await until("3 upcoming", async () => (await soon()) === 3); await p.locator("#next").click(); await sleep(600); await until("the same next week", async () => (await soon()) === 3);
+  const m = await phone(); await m.evaluate(() => 0); await until("the phone", async () => /Upcoming 3/.test(await m.locator("#extras").innerText()));
+});
 board("Past due is the same in the sidebar, Plan day, the phone, and in another week", WEEK, async ({ p, past, phone }) => {
   await until("4 past due (tasks under bullets included)", async () => (await past()) === 4);
   await p.locator("#next").click(); await sleep(600); await until("the same next week", async () => (await past()) === 4);
@@ -200,4 +205,102 @@ board("the phone page: add with words, tick, and Undo", WEEK, async ({ w, phone,
   await stored("2027-03-01", ["Pay rent @9am !every month"]);
   const row = m.locator("#list .card", { hasText: "Call dentist" }).first(); await row.locator("input[type=checkbox], .cb, [role=checkbox]").first().click(); await until("done", async () => (await w.line("Call dentist")).completed);
   await m.getByRole("button", { name: "Undo" }).first().click(); await until("open again", async () => !(await w.line("Call dentist")).completed);
+});
+
+/* ---------- hours in a day ---------- */
+const BUSY = [{ in: THU, name: "Report !p1 ~4h" }, { in: THU, name: "Deck ~3h" }, { in: THU, name: "Clean up ~2h !p4" }, { in: THU, name: "Call ^2pm ~30m" }, { in: THU, name: "No idea" }, { in: FRI, name: "Dry run ~5h30m" }, { in: WED, name: "Review ~2h" }, { in: MON, name: "Old ~9h" }];
+board("hours in a day: how full each day is, and one task to move when it's over", BUSY, async ({ p, col, stored, undo, count }) => {
+  const cap = (d) => col(d).locator(".cap"); await until("the bars", async () => (await cap(THU).count()) === 1);
+  assert.match(await cap(THU).innerText(), /9h 30m of 6h/); assert.match(await cap(THU).innerText(), /1 no est\./); assert.match(await cap(WED).innerText(), /2h of 6h/);
+  assert.equal(await cap(MON).count(), 0, "not on a day gone by"); assert.equal(await count(THU), "5");
+  assert.match(await cap(THU).innerText(), /3h 30m over\. Move Deck \(3h\) to Wed, Feb 10\?/, "not the urgent one or the one with a time; to the day with room");
+  await cap(THU).getByRole("button", { name: "Move", exact: true }).click(); await stored(WED, ["Review ~2h", "Deck ~3h"]); await undo(); await stored(WED, ["Review ~2h"]);
+  await cap(THU).getByRole("button", { name: "Don't suggest for this day" }).click(); await until("no suggestion", async () => (await cap(THU).locator(".capsug").count()) === 0); assert.match(await cap(THU).innerText(), /9h 30m of 6h/);
+  await p.locator("#settingsBtn").click(); await p.locator("#optHours2").fill("0"); await p.locator("#optHours2").press("Tab"); await p.keyboard.press("Escape"); await until("turned off", async () => (await p.locator("#board .cap").count()) === 0);
+}, { storage: { planHours: "6" } });
+
+/* ---------- board filters ---------- */
+const TAGS = [{ in: WED, name: "Budget #work" }, { in: WED, name: "Workshop #workshop" }, { in: WED, name: "Gym" }, { in: WED, name: "Alpha", type: "bullets" }, { in: "Alpha", name: "Release #work" }, { in: "Alpha", name: "Order cake" }, { in: THU, name: "Pay rent !p1 ~10m" }];
+const seen = (p, day) => p.evaluate((k) => [...document.querySelectorAll(`#board [data-key="${k}"] textarea.cd-live`)].filter((t) => t.checkVisibility()).map((t) => t.value), day);
+board("a board filter shows only its tasks, says what it hides, and never picks hidden ones", TAGS, async ({ p, col, count, add, stored }) => {
+  await p.locator("#bfRow").getByText("+ Filter").click(); await p.locator("#bfSug").getByText("#work", { exact: true }).click(); await p.locator("#bfSave").click();
+  await until("only #work", async () => JSON.stringify(await seen(p, WED)) === JSON.stringify(["Budget #work", "Release #work"])); assert.equal(await count(WED), "2 of 5"); assert.match(await col(WED).innerText(), /3 hidden/); assert.match(await p.locator("#bfRow").innerText(), /2 open shown, 4 hidden/);
+  await add(WED, "Buy milk"); await until("it says so", async () => /not in the filter “#work”/.test(await p.locator("body").innerText())); await p.keyboard.press("Escape");
+  await p.evaluate(() => { document.getElementById("toast").hidden = true; setSelMode(true); }); await p.locator("#selAll").click(); assert.deepEqual(await p.evaluate(() => [...sel.values()].map((s) => plain(s.n.name)).sort()), ["Budget #work", "Release #work"]); await p.locator("#selCancel").click();
+  await p.reload(); await until("still on after a reload", async () => (await seen(p, WED)).length === 2);
+  await col(WED).locator(".bfhid").click(); await until("all back", async () => (await seen(p, WED)).length === 6); await stored(THU, ["Pay rent !p1 ~10m"]);
+  await p.locator("#bfRow").getByText("P1–P2").click(); await until("by priority", async () => (await seen(p, THU)).length === 1 && (await seen(p, WED)).length === 0);
+}, { storage: { bfRow: "true" } });
+board("a filter turns on and off by itself at its hours, and yours holds until then", TAGS, async ({ p, later }) => {
+  const on = () => p.locator("#bfRow [aria-pressed=true]").innerText(); assert.equal(await on(), "Work", "10:20 is inside 9 to 10:25");
+  await p.locator("#bfRow").getByText("All", { exact: true }).click(); await later(60); assert.equal(await on(), "All");
+  await p.locator("#bfRow").getByText("P1–P2").click(); await later(300); assert.equal(await on(), "All", "its hours are over");
+}, { storage: { bfRow: "true", boardFilters: JSON.stringify([{ name: "Work", q: "#work", auto: { days: [1, 2, 3, 4, 5], from: "09:00", to: "10:25" } }, { name: "P1–P2", q: "p:1-2" }]) } });
+board("a filter it doesn't understand isn't saved", TAGS, async ({ p }) => {
+  await p.locator("#bfRow").getByText("+ Filter").click(); for (const q of ["p:9", "due:week", "est:soon", ""]) { await p.locator("#bfQ").fill(q); await p.locator("#bfSave").click(); assert.match(await p.locator("#bfMsg").innerText(), q ? /Didn't understand/ : /Type what to show/); }
+  assert.equal(await p.evaluate(() => localStorage.getItem("boardFilters")), null);
+}, { storage: { bfRow: "true" } });
+board("the filter row is off until you turn it on in Settings", TAGS, async ({ p }) => {
+  assert.ok(await p.locator("#bfRow").isHidden()); await p.locator("#settingsBtn").click(); await p.locator("#optBf").check(); await p.keyboard.press("Escape"); await until("the row", async () => p.locator("#bfRow").isVisible());
+});
+board("a filter lets go of the selected tasks it hides, so Done can't tick them", TAGS, async ({ p, w }) => {
+  const pick = (n) => p.evaluate((x) => { const k = "2027-02-10", t = cache[k].find((y) => y.name === x); sel.set(t.id, { n: t, k, bullet: null }); }, n);
+  await p.evaluate(() => setSelMode(true)); await pick("Gym"); await pick("Budget #work"); await p.evaluate(() => updateSelBar()); assert.equal(await p.locator("#selCount").innerText(), "2 selected");
+  await p.locator("#bfRow").getByText("Work", { exact: true }).click(); await until("one is let go", async () => (await p.locator("#selCount").innerText()) === "1 selected"); assert.match(await p.locator("#toast").innerText(), /1 selected task is hidden by “Work”/);
+  await p.locator("#selDone").click(); await until("done", async () => (await w.line("Budget #work")).completed); assert.equal((await w.line("Gym")).completed, false);
+}, { storage: { bfRow: "true", boardFilters: JSON.stringify([{ name: "Work", q: "#work" }]) } });
+
+/* ---------- Review week ---------- */
+const SLIP = [{ in: "2027-02-02", name: "Passport" }, { in: MON, name: "Expenses ~1h" }, { in: MON, name: "Subscriptions" }, { in: TUE, name: "Old idea <b>big</b>" }, { in: TUE, name: "Really done" }, { in: TUE, name: "Undecided" }, { in: TUE, name: "Alpha", type: "bullets" }, { in: "Alpha", name: "Inside" }, { in: "2027-02-15", name: "Full day ~6h" }];
+const rvRow = (p, t) => p.locator("#rvSlip .rvli", { hasText: t });
+board("Review week: nothing is saved before Finish, then all of it, with one Undo", SLIP, async ({ p, w, stored, undo }) => {
+  await p.locator("#rvBtn").click(); await until("the list", async () => (await p.locator("#rvSlip [data-rv]").count()) === 7); assert.match(await rvRow(p, "Passport").innerText(), /8 days late/);
+  await rvRow(p, "Expenses").getByText("Next week").click(); assert.equal(await rvRow(p, "Expenses").locator("select").inputValue(), "2027-02-16", "Monday is full");
+  await rvRow(p, "Inside").getByText("Next week").click(); await rvRow(p, "Inside").locator("select").selectOption(THU);
+  await rvRow(p, "Old idea").getByText("Drop").click(); await rvRow(p, "Really done").getByText("Done", { exact: true }).click(); await p.locator("#rvNote").fill("Too many <meetings>");
+  assert.match(await p.locator("#rvCount").innerText(), /4 of 7/); assert.deepEqual(await w.writes(), []);
+  await p.locator("#rvGo").click(); await until("it closes", async () => p.locator("#rvModal").isHidden());
+  await stored("2027-02-16", ["Expenses ~1h"]); await stored(THU, ["Inside"]); await stored("Alpha", []); assert.deepEqual(await w.names(MON), ["Subscriptions"]);
+  const dropped = await w.line("Old idea <b>big</b> #dropped"); assert.ok(dropped && dropped.completed); assert.ok((await w.line("Really done")).completed); assert.equal((await w.line("Undecided")).completed, false); assert.ok((await w.names(WED)).some((n) => /^Week review: Too many .*meetings.* !alld$/.test(n)));
+  await undo(); await stored(MON, ["Expenses ~1h", "Subscriptions"]); await stored("Alpha", ["Inside"]); await until("undropped", async () => { const n = await w.line("Old idea <b>big</b>"); return n && !n.completed; }); await until("not done", async () => !(await w.line("Really done")).completed); await until("no note", async () => (await w.names(WED)).length === 0);
+}, { storage: { planHours: "6" } });
+board("Review week: what was done, by day, without dropped tasks", [{ in: MON, name: "Sent notes ~30m", done: "2027-02-08T15:00:00-05:00" }, { in: TUE, name: "Fixed <b>login</b> ~1h", done: "2027-02-09T23:30:00-05:00" }, { in: TUE, name: "Gave up #dropped", done: "2027-02-09T10:00:00-05:00" }, { in: TUE, name: "Last week", done: "2027-02-05T10:00:00-05:00" }], async ({ p }) => {
+  await p.locator("#rvBtn").click(); await until("the total", async () => /2 tasks · 1h 30m/.test(await p.locator("#rvDoneSum").innerText())); assert.match((await p.locator("#rvDays").innerText()).replace(/\s+/g, " "), /Mon 1 Tue 1 Wed 0/); assert.match(await p.locator("#rvDone").innerText(), /Fixed login/); assert.match(await p.locator("#rvSlip").innerText(), /Nothing slipped/);
+});
+board("Review week: closing with choices asks, and a save that fails keeps the rest", SLIP, async ({ p, w }) => {
+  let asked = 0; p.on("dialog", (d) => { asked++; return d.dismiss(); });
+  await p.locator("#rvBtn").click(); await until("the list", async () => (await p.locator("#rvSlip [data-rv]").count()) === 7); await rvRow(p, "Subscriptions").getByText("Done", { exact: true }).click(); await rvRow(p, "Undecided").getByText("Done", { exact: true }).click();
+  await p.keyboard.press("Escape"); assert.equal(asked, 1); assert.ok(await p.locator("#rvModal").isVisible());
+  await w.fail("POST", 500, 1); await p.locator("#rvGo").click(); await until("it says so", async () => /Not everything was saved/.test(await p.locator("#rvInfo").innerText())); assert.equal(await p.locator("#rvSlip [aria-pressed=true]").count(), 2, "the choices are still there");
+  await p.locator("#rvGo").click(); await until("saved", async () => (await w.line("Subscriptions")).completed && (await w.line("Undecided")).completed);
+});
+
+board("Review week: a drop that can't be ticked off doesn't keep its tag", [{ in: MON, name: "Old idea" }], async ({ p, w, undo }) => {
+  let refuse = true; await p.route("**/complete", (r) => (refuse ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }) : r.continue()));
+  await p.locator("#rvBtn").click(); await until("the list", async () => (await p.locator("#rvSlip [data-rv]").count()) === 1); await rvRow(p, "Old idea").getByText("Drop").click(); await p.locator("#rvGo").click();
+  await until("it says so", async () => /Not everything was saved/.test(await p.locator("#rvInfo").innerText())); assert.ok(!/Dismiss/.test(await p.locator("#rvInfo").innerText())); const n = await w.line("Old idea"); assert.ok(n && !n.completed, "as it was");
+  refuse = false; await p.locator("#rvGo").click(); await until("dropped", async () => { const d = await w.line("Old idea #dropped"); return d && d.completed; }); await undo(); await until("back", async () => { const b = await w.line("Old idea"); return b && !b.completed; });
+});
+board("Review week: open tasks never go to a week that is over", [{ in: "2027-01-19", name: "Way back" }], async ({ p }) => {
+  const head = () => p.locator("#rvNextHead").innerText(); await p.locator("#rvBtn").click(); assert.equal(await head(), "Next week"); for (let i = 0; i < 3; i++) await p.locator("#rvPrev").click(); await until("the task", async () => (await p.locator("#rvSlip [data-rv]").count()) === 1);
+  assert.equal(await head(), "This week"); await rvRow(p, "Way back").getByText("This week").click(); assert.equal(await rvRow(p, "Way back").locator("select").inputValue(), WED);
+});
+board("hours in a day: says so when the time is in a group", [{ in: WED, name: "Alpha", type: "bullets" }, { in: "Alpha", name: "Write ~5h" }, { in: "Alpha", name: "Test ~4h" }], async ({ col }) => {
+  await until("over", async () => /3h over\. The time is in groups/.test(await col(WED).innerText()));
+}, { storage: { planHours: "6" } });
+
+/* ---------- Capture ---------- */
+board("the capture page leaves a date in the page's title alone, and reads the words you type", WEEK, async ({ p, w }) => {
+  const open = async (title) => { const q = await p.context().newPage(); await q.clock.install({ time: NOW }); await q.goto(w.url + "/capture#" + new URLSearchParams({ title })); return q; }, hint = (q) => q.locator("#hint").innerText(), type = async (q, t) => { await q.locator("#name").press("End"); await q.keyboard.type(t); };
+  const a = await open("Results - Nov 3, 2025"); assert.equal(await hint(a), ""); await a.locator("#go").click(); await until("added to today", async () => (await w.names(WED)).includes("Results - Nov 3, 2025"));
+  const b = await open("Agenda for Friday"); await b.locator("#name").press("Home"); await b.keyboard.type("Read: "); assert.equal(await hint(b), "", "still the title's Friday"); await type(b, " thu 3pm ~15m"); assert.match(await hint(b), /Thu, Feb 11 · 🔔 3pm/);
+  const c = await open("Agenda for Friday"); await type(c, " thu 3pm ~15m"); assert.match(await hint(c), /Thu, Feb 11 · 🔔 3pm/); await c.keyboard.press("Enter"); await until("added on Thursday", async () => (await w.names(THU)).includes("Agenda for Friday @3pm ~15m"));
+  const d = await open("Agenda"); await type(d, " Nov 3, 2025"); assert.match(await hint(d), /2025/, "another year is said");
+});
+board("the capture page adds a page's title, day words and link, and only when you press Add", WEEK, async ({ p, w, stored }) => {
+  const mark = await p.locator("#capMark").getAttribute("href"); assert.match(mark, /^javascript:.*\/capture#title=/);
+  const q = await p.context().newPage(); await q.clock.install({ time: NOW }); await q.goto(w.url + "/capture#" + new URLSearchParams({ title: "Contract <renewal> & co", url: "https://mail.example.com/m?a=1&copy=2", text: "please confirm" })); assert.deepEqual(await w.writes(), []);
+  assert.equal(await q.locator("#name").inputValue(), "Contract <renewal> & co"); await q.locator("#name").press("End"); await q.keyboard.type(" fri 10am ~15m"); assert.match(await q.locator("#hint").innerText(), /Fri, Feb 12 · 🔔 10am/); await q.keyboard.press("Enter");
+  await until("added", async () => (await w.names(FRI)).length === 2); const n = (await w.state()).nodes.find((x) => /^Contract/.test(x.name)); assert.match(n.name, /@10am ~15m$/); assert.ok(!/<renewal>/.test(n.name), "kept as text, not as a tag"); assert.match(n.note, /please confirm\nhttps:\/\/mail\.example\.com/);
+  const r = await p.context().newPage(); await r.goto(w.url + "/capture#url=" + encodeURIComponent("javascript:alert(1)")); assert.equal(await r.locator("#name").inputValue(), ""); assert.ok(await r.locator("#linkRow").isHidden());
 });

@@ -42,6 +42,8 @@ test("hosted mode: password, session cookie, sign-out and lockout", async () => 
     assert.equal((await raw(w.url + "/", { headers: { ...H, "X-Forwarded-Proto": "http" } })).status, 308, "http goes to https");
     assert.equal((await raw(w.url + "/", { headers: H })).status, 302, "the page asks to sign in");
     for (const p of ["/api/v1/nodes?parent_id=" + DAY, "/search?q=task", "/done", "/filter?q=x", "/features", "/outline/export"]) assert.equal((await raw(w.url + p, { headers: H })).status, 401, p);
+    const cp = await raw(w.url + "/capture", { headers: H }); assert.equal(cp.status, 200, "the capture form opens"); assert.ok(!cp.text.includes("test-key"));
+    assert.equal((await raw(w.url + "/moves", { headers: H })).status, 401);
     for (const p of ["/widgets", "/subcounts"]) assert.equal((await raw(w.url + p, { method: "POST", headers: H, body: "{}" })).status, 401, p);
     const ok = await login("correct horse battery"), cookie = String(ok.headers["set-cookie"]);
     assert.equal(ok.status, 303); assert.match(cookie, /HttpOnly/i); assert.match(cookie, /Secure/i); assert.match(cookie, /SameSite=(Lax|Strict)/i);
@@ -99,6 +101,14 @@ test("a repeating task gets its next copy once", async () => {
   } finally { w.stop(); }
 });
 
+test("a dropped repeating task: the next copy comes without the tag", async () => {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), w = await world([{ in: today, name: "Stretch !every day #dropped", done: true }, { in: today, name: "Read !every day #droppedoff" }], { RECURRING: "1" });
+  try {
+    for (let i = 0; i < 2; i++) await w.api("POST", "/recurring/run"); const made = (await w.state()).nodes.filter((n) => n.parent_id !== today && /!every/.test(n.name)).map((n) => n.name).sort();
+    assert.deepEqual(made, ["Read !every day #droppedoff", "Stretch !every day"]);
+  } finally { w.stop(); }
+});
+
 withWorld("settings are saved to disk, and a damaged file is kept", [], {}, async (w) => {
   await w.api("POST", "/features", { tb: false });
   assert.equal((await w.json("/features")).body.tb, false);
@@ -110,4 +120,11 @@ withWorld("WorkFlowy's errors come through as errors", [{ in: DAY, name: "Task" 
   await w.fail("GET", 429, 1);
   const r = await w.json("/api/v1/nodes?parent_id=" + DAY); assert.equal(r.status, 429); assert.equal(r.body.retry_after, 1);
   assert.equal((await w.json("/api/v1/nodes?parent_id=" + DAY)).status, 200, "and the next one works");
+});
+
+withWorld("moves to a later day are counted, and moving back takes one off", [{ in: DAY, name: "Task" }], {}, async (w) => {
+  const id = (await w.line("Task")).id, go = (to) => w.api("POST", `/api/v1/nodes/${id}/move`, { parent_id: to, position: "bottom" }), n = async () => (await w.json("/moves")).body.moves[id];
+  await go(DAY); assert.equal(await n(), undefined, "a day it wasn't seen on: nothing to compare"); await w.json("/api/v1/nodes?parent_id=" + DAY); await go(DAY); assert.equal(await n(), undefined, "a new place on the same day");
+  await go("2027-02-11"); await go("2027-02-12"); await go("2027-02-12"); assert.equal(await n(), 2, "the same day again doesn't count"); await go("2027-02-11"); assert.equal(await n(), 1);
+  await w.fail("POST", 500, 1); await go("2027-02-20"); assert.equal(await n(), 1, "a move that failed doesn't count"); await w.api("DELETE", "/api/v1/nodes/" + id); assert.equal(await n(), undefined);
 });
