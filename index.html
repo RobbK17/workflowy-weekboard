@@ -3218,6 +3218,7 @@ function addResizeHandle(block, n, tb, dur) {
   const h = document.createElement("div"); h.className = "tbRz"; h.title = "Drag to change the length"; h.setAttribute("aria-hidden", "true");
   h.addEventListener("click", (e) => e.stopPropagation());
   h.addEventListener("dragstart", (e) => e.preventDefault());
+  h.addEventListener("pointerdown", (e) => { try { h.setPointerCapture(e.pointerId); } catch (x) { /* the drag works without it */ } });      // so letting go over a greyed-out button (which gets no mouse events) still ends the drag
   h.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
@@ -4737,7 +4738,7 @@ async function cardSettle(ta) {                          // before 🔔 / 📅: 
 }
 function cardField(n, k, el, bullet, group) {      // group: the task sits in a group card (el is the whole group)
   const ta = document.createElement("textarea");
-  ta.className = "cd-live"; ta.rows = 1; ta.value = n.pending ? "" : visibleText(n.name); ta.setAttribute("aria-label", "Task");
+  ta.className = "cd-live"; kbHoldKeys(ta); ta.rows = 1; ta.value = n.pending ? "" : visibleText(n.name); ta.setAttribute("aria-label", "Task");
   const rev = cardRevealed.get(n.id); if (rev) { ta._enc = rev; ta.value = rev.text; }      // a locked card you opened: shown readable, sealed again whenever it is saved
   else if (!n.pending) { const lk = lockChips(visibleText(n.name)); if (lk.tokens.length) { ta._lock = lk; ta.value = lk.text; ta.title = LOCK_TIP; } }      // locked words stay locked: edit around them
   if (n.pending) ta.placeholder = "New task"; else ta.dataset.id = n.id;
@@ -4827,13 +4828,14 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
       const all = cards().filter((x) => x.classList.contains("cd-live")), i = all.indexOf(ta), nx = all[i + 1];
       if (nx) { nx.focus(); nx.setSelectionRange(0, 0); return; }
       if (bullet || n.pending && !cardClean(ta)) return;                    // nothing below, and no new card from a sub-task or an empty new card
-      ta._flush().then(() => cardAddAfter(el, k));
+      ta._enter();
       return;
     }
     const lh = parseFloat(getComputedStyle(ta).lineHeight) || 18, one = ta.scrollHeight < lh * 1.8;
     if (e.key === "ArrowDown" && plain1 && !e.shiftKey && (one || ta.selectionEnd === ta.value.length)) { const all = cards(), nx = all[all.indexOf(ta) + 1]; if (nx) { e.preventDefault(); nx.focus(); } }
     else if (e.key === "ArrowUp" && plain1 && !e.shiftKey && (one || ta.selectionStart === 0)) { const all = cards(), pv = all[all.indexOf(ta) - 1]; if (pv) { e.preventDefault(); pv.focus(); } }
   });
+  ta._enter = (more) => { if (ta._hold == null) kbHoldFlush(ta, more).then((held) => giveTyped(cardAddAfter(el, k), held)).catch(() => {}); };
   const cardMenu = (ev) => {                                   // right-click on a card: the same few actions as in the Panes
     if (n.pending || selMode) return;
     ev.preventDefault(); ev.stopPropagation();
@@ -4940,6 +4942,8 @@ function adLine(k, n) {                                       // n: a note node,
       if (saved || (!n && !adPending.has(k))) { saved = false; if (!deferRedraw("render", render)) render(); } else flushRedraws();
     }, 30));
   });
+  kbHoldKeys(ta);
+  ta._enter = (more) => { if (ta._hold == null) kbHoldFlush(ta, more).then((held) => { adPending.add(k); adOpen.add(k); adFocus = k; ta.blur(); render(); const a = document.activeElement; if (a && a.classList.contains("ad-line")) giveTyped(a, held); }).catch(() => {}); };
   ta.addEventListener("keydown", (e) => {
     if (e.isComposing) return;
     const p1 = !e.ctrlKey && !e.metaKey && !e.altKey;
@@ -4950,7 +4954,7 @@ function adLine(k, n) {                                       // n: a note node,
       const all = lines(), nx = all[all.indexOf(ta) + 1];
       if (nx) { nx.focus(); nx.setSelectionRange(0, 0); return; }
       if (!n && !ta.value.trim()) return;
-      ta._flush().then(() => { adPending.add(k); adOpen.add(k); adFocus = k; ta.blur(); render(); });
+      ta._enter();
     } else if (e.key === "Backspace" && p1 && !ta.value && n) {              // Backspace on an empty saved line removes it
       e.preventDefault();
       const all = lines(), pv = all[all.indexOf(ta) - 1];
@@ -5084,6 +5088,7 @@ function cardAddAfter(prevEl, k) {
   const c = card(n, k, false);
   prevEl.after(c);
   const ta = c.querySelector("textarea.cd-live"); if (ta) { ta.focus(); c.scrollIntoView({ block: "nearest" }); }
+  return ta;
 }
 let cardSeq = 0;
 
@@ -8256,7 +8261,8 @@ function kbRenderKeep() {
 }
 function kbRefreshIfOpen() { if (kbIsOpen()) kbLoadAll(true); }
 function kbCount(col) {
-  const cards = kbView(col) === "kanban" ? kbLaneCards(col, kbSelLane(col)) : ((kbData[col.id] || {}).cards || []);
+  const st = kbData[col.id] || {}, view = kbView(col), lines = st.tree && !kbZoomPath(col).length && (view === "outline" || (view === "cards" && kbEditOn(col)));      // count what is on screen: the outline and Edit mode draw st.tree
+  const cards = view === "kanban" ? kbLaneCards(col, kbSelLane(col)) : ((lines ? st.tree : st.cards) || []).filter((c) => !c.pending);
   const tasks = cards.filter((c) => kbType(c) === "todo");
   return { n: cards.length, done: tasks.filter((c) => c.completedAt).length, tasks: tasks.length };
 }
@@ -8573,10 +8579,12 @@ function kbAddRow(ctx, parentId, level) {
   sel.onclick = () => { ki = (ki + 1) % kinds.length; try { localStorage.setItem("kbAddType", kinds[ki][0]); } catch (e) {} paint(); inp.focus(); };
   const calRow = ctx.col.kind === "calendar"; if (calRow) ki = 1;                       // calendar lines are tasks
   paint();
+  let held = null;                                            // what is typed while the line before it is being saved: it becomes the next line
   inp.addEventListener("keydown", async (e) => {
+    if (held != null && !e.isComposing) { if (e.key === "Enter") { e.preventDefault(); if (inp.value.trim()) held.push(inp.value.trim()); inp.value = ""; } return; }
     if (e.key === "Escape") { e.stopPropagation(); if (level) { kbAddingFor = null; kbRender(); } else inp.blur(); return; }
     if (e.key !== "Enter" || e.isComposing || !inp.value.trim()) return;
-    const name = inp.value.trim(), kind = sel.value; inp.value = ""; inp.disabled = true;
+    let name = inp.value.trim(); const kind = sel.value; inp.value = ""; if (kind === "list") inp.disabled = true; else held = [];
     try {
       if (kind === "list") {
         if (!wfGate("notes")) { inp.disabled = false; inp.value = name; return; }
@@ -8590,13 +8598,21 @@ function kbAddRow(ctx, parentId, level) {
         return;
       }
       const req = { parent_id: parentId, name: typedText(name), position: "bottom" }; if (kind !== "bullets") req.layoutMode = kind;
-      const res = await call("POST", "/nodes", req); const id = res && res.item_id;
+      const made = [];
+      for (;;) {                                                // this line, then the ones typed while it was being saved
+        const res = await call("POST", "/nodes", req); if (res && res.item_id) made.push([res.item_id, name]);
+        if (!held.length) break;
+        name = held.shift(); req.name = typedText(name);
+      }
       if (level) kbSetOpen(parentId, true);          // a line you add under stays visible
+      if (inp.value.trim() && document.activeElement === inp) inp.blur();      // a redraw waits for a box with text in it; its text moves to the new box below
       await ctx.reload();
       if (kbHostOn() && kbHost.kind === "page") pageBoardSync(parentId);      // a task added on the Daily page shows on the board at once
-      const again = kbRoot().querySelector(`.kaddin[data-col="${ctx.col.id}"][data-parent="${parentId}"]`); if (again) again.focus();
-      if (id) pushUndo(`Added “${name.slice(0, 40)}”`, async () => { await call("DELETE", `/nodes/${id}`); await ctx.reload(); });
-    } catch (x) { showError(x.message); inp.disabled = false; inp.value = name; }
+      const again = kbRoot().querySelector(`.kaddin[data-col="${ctx.col.id}"][data-parent="${parentId}"]`);
+      if (again) { if (again !== inp) { again.value = [...held, inp.value].filter((x) => x.trim()).join(" "); inp.value = ""; } again.focus(); }
+      if (made.length) pushUndo(made.length > 1 ? `Added ${made.length} lines` : `Added “${made[0][1].slice(0, 40)}”`, async () => { for (const [id] of made) await call("DELETE", `/nodes/${id}`); await ctx.reload(); });
+      held = null;
+    } catch (x) { showError(x.message); inp.disabled = false; inp.value = [name, ...(held || []), inp.value].filter((y) => y && y.trim()).join(" "); held = null; }
   });
   if (calRow) row.append(inp); else row.append(inp, sel);
   return row;
@@ -8950,6 +8966,7 @@ function kbLiveField(n, ctx, sib, prev, out) {
       if (!deferRedraw("kbRender", kbRender)) kbRender();
     }).catch(() => {});
     setTimeout(() => { if (n.pending && !ta.value.trim() && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.id === n.id)) kbDropPending(n, sib); else if (n._made && !(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("pe-live"))) { n._made = false; if (!deferRedraw("kbRender", kbRender)) kbRender(); } else flushRedraws(); }, 40); });
+  ta._enter = (more) => kbEnter(n, ta, sib, ctx, more); kbHoldKeys(ta);
   const lines = () => [...ta.closest(".kcol").querySelectorAll("textarea.pe-live, textarea.pe-nt, .t.klocked")];
   const hop = (d, caret) => { const l = lines(), t = l[l.indexOf(ta) + d]; if (!t) return false; t.focus(); if (t.tagName === "TEXTAREA") { const c = caret < 0 ? t.value.length : Math.min(caret, t.value.length); t.setSelectionRange(c, c); } t.scrollIntoView({ block: "nearest" }); return true; };
   ta.addEventListener("keydown", (e) => {
@@ -9172,13 +9189,41 @@ async function kbPaste(e, n, ta, sib, ctx) {
     await ctx.reload();
   } catch (x) { kbDirty = true; ta.blur(); try { await ctx.reload(); } catch (y) { /* shown */ } }
 }
-async function kbEnter(n, ta, sib, ctx) {
-  try { await ta._flush(); } catch (e) { return; }
-  if (kbIsRootLine(n)) { kbAddInside(n, ta, ctx); return; }                // Enter on the item itself starts a line inside it
+// Enter first saves the line, and only then opens the next one. What is typed in the meantime is held, and goes into the new line
+// (on a slow connection it used to end up at the end of the line above).
+async function kbHoldFlush(ta, more) {
+  ta._hold = more || "";
+  try { await ta._flush(); return ta._hold; }
+  catch (e) {                                                   // not saved: nothing that was typed is lost, it stays in this line
+    const rest = ta._hold.trim().replace(/\s*\n\s*/g, " "); if (rest && ta.isConnected) { ta._hold = null; ta.value = ta.value.replace(/\s+$/, "") + " " + rest; ta.dispatchEvent(new Event("input", { bubbles: true })); }
+    throw e;
+  } finally { ta._hold = null; }
+}
+function kbGiveHeld(id, held) {
+  giveTyped(kbFindLive(id), held);
+}
+function giveTyped(ta, held) {                                  // the held text goes into the line that has just opened; more lines go on from there
+  const t = held.replace(/^\n+/, ""); if (!t || !ta) return;
+  const i = t.indexOf("\n"); ta.value = i < 0 ? t : t.slice(0, i); ta.setSelectionRange(ta.value.length, ta.value.length); ta.dispatchEvent(new Event("input", { bubbles: true }));
+  if (i >= 0) ta._enter(t.slice(i + 1));
+}
+function kbHoldKeys(ta) {                                       // while a line is being saved after Enter: keep the keys instead of typing them into it
+  ta.addEventListener("keydown", (e) => {
+    if (ta._hold == null || e.isComposing) return;
+    if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) ta._hold += "\n"; else if (e.key === "Backspace") ta._hold = ta._hold.slice(0, -1); else if (e.key.length === 1 || e.key === "Escape") return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  });
+  ta.addEventListener("beforeinput", (e) => { if (ta._hold == null || e.isComposing) return; e.preventDefault(); ta._hold += e.data || ""; });
+  ta.addEventListener("paste", (e) => { if (ta._hold == null) return; e.preventDefault(); e.stopImmediatePropagation(); ta._hold += e.clipboardData.getData("text/plain").replace(/\r/g, ""); });
+}
+async function kbEnter(n, ta, sib, ctx, more) {
+  if (ta._hold != null) return;
+  let held; try { held = await kbHoldFlush(ta, more); } catch (e) { return; }
+  if (kbIsRootLine(n)) { kbAddInside(n, ta, ctx, held); return; }          // Enter on the item itself starts a line inside it
   if (n.pending && !ta.value.trim()) return;                    // an empty new line: nothing to add after it
   if (ctx.col.kind === "calendar" && !n.pending) {                   // like the week-board cards: Enter goes to the next line, and only the last line of the day starts a new one
     const all = [...ta.closest(".kcol").querySelectorAll("textarea.pe-live")], nx = all[all.indexOf(ta) + 1];
-    if (nx) { nx.focus(); nx.setSelectionRange(0, 0); nx.scrollIntoView({ block: "nearest" }); return; }
+    if (nx) { nx.focus(); nx.setSelectionRange(0, 0); nx.scrollIntoView({ block: "nearest" }); const h = held.trim().replace(/\s*\n\s*/g, " "); if (h) { nx.setRangeText(h, 0, 0, "end"); nx.dispatchEvent(new Event("input", { bubbles: true })); } return; }
   }
   const list = sib.real, last = list[list.length - 1];
   if (last && last.id !== n.id && ctx.col.kind !== "calendar") kbStat("New lines are added at the end of the list: WorkFlowy can't insert a line in the middle.", "note", 7000);
@@ -9186,7 +9231,7 @@ async function kbEnter(n, ta, sib, ctx) {
   const nn = { id: "new" + (++kbNewSeq), pending: true, name: "", note: "", children: [], data: { layoutMode: nextType } };
   list.push(nn);
   if (sib.virt) { const hs = list.filter((x) => kbType(x) === "h1"); if (hs.length) { kbHeadShut.delete(hs[hs.length - 1].id); kbSaveHeadShut(); } }     // make sure the group it lands in is open
-  kbPendingFocus = { id: nn.id, caret: 0 }; ta.blur(); kbRender();
+  kbPendingFocus = { id: nn.id, caret: 0 }; ta.blur(); kbRender(); kbGiveHeld(nn.id, held);
 }
 async function kbTab(n, ta, ctx, prev, out, shift, sib) {
   if (kbIsNotesLine(n) || kbIsRootLine(n)) return;
@@ -9233,12 +9278,13 @@ async function kbDeleteLine(n, ta, sib, ctx) {
   ta.blur();
   try { await kbDeleteNodes(ctx, [kbFindNode(ctx.top, n.id) || n]); kbDirty = true; await ctx.reload(); } catch (e) { /* already shown */ }
 }
-async function kbAddInside(n, ta, ctx) {
-  try { await ta._flush(); } catch (e) { return; }
+async function kbAddInside(n, ta, ctx, more) {
+  if (ta._hold != null) return;
+  let held; try { held = await kbHoldFlush(ta, more); } catch (e) { return; }
   const base = kbFindNode(ctx.top, n.id) || n, nn = { id: "new" + (++kbNewSeq), pending: true, name: "", note: "", children: [], data: { layoutMode: ctx.col.kind === "calendar" ? "todo" : "bullets" } };
   (base.children = base.children || []).push(nn);
   if (n._g) { kbHeadShut.delete(n.id); kbSaveHeadShut(); } else kbSetOpen(n.id, true);
-  kbPendingFocus = { id: nn.id, caret: 0 }; ta.blur(); kbRender();
+  kbPendingFocus = { id: nn.id, caret: 0 }; ta.blur(); kbRender(); kbGiveHeld(nn.id, held);
 }
 function kbFoldLine(n, ta, open) {
   const kids = (n.children || []).concat(n._g || []); if (!kids.length) return;
