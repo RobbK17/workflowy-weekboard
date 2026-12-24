@@ -4,6 +4,7 @@
 
 module.exports = function (core) {
 const { REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex, readBody, sendJson, getIndex, crypto, runFilter } = core;
+const sentBody = core.sentBody || ((method, p, body) => body), storedBody = core.storedBody || ((body) => body);      // board 1.6.19: how text goes to WorkFlowy
 
 /* ---------- AI assistant (local mode; in vps/fly mode only with AI_ALLOW_REMOTE=1) ----------
    A chat panel that can search your outline, read days, and (after you approve each one) add, tick, move or rename items.
@@ -126,6 +127,7 @@ const oneLine = (s) => hideEnc(stripHtml(String(s || ""))).replace(/\s+/g, " ").
 // New text from the model may not contain encrypted text or the placeholder (it would be junk, or look like a secret that isn't one).
 // Text the model writes into a name: kept as typed (a "<" is a "<", not markup) and escaped, since WorkFlowy names are HTML.
 const asTyped = (s) => String(s == null ? "" : s).replace(/\s+/g, " ").trim();
+const noteHtml = (s) => (/<|&(?:#|[a-z][a-z0-9]*;)/i.test(s) ? escName(s) : s);      // notes are HTML too
 const escName = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function noEnc(s, what) {
   if (/wbenc1\./.test(s) || s.includes(SECRET)) throw new Error(`${what} can't contain encrypted text (‹secret›); encrypt words on the board instead`);
@@ -144,10 +146,11 @@ function restoreEnc(oldRaw, newText, what = "name") {
 }
 
 async function wfCall(method, p, body) {
+  if (body) { const kept = storedBody(body); for (const f of ["name", "note"]) if (typeof body[f] === "string") body[f] = kept[f]; }      // the board's copy gets this body too
   const r = await fetch(BASE + p, {
     method,
     headers: { Authorization: `Bearer ${KEY}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? JSON.stringify(sentBody(method, p, body)) : undefined,
     signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
   });
   const text = await r.text();
@@ -541,7 +544,7 @@ async function doWrite(name, a, ctx) {
   }
   if (name === "create_note") {
     const home = notesHome(ctx);
-    const body = { parent_id: home.id, name: noEnc(checkText(a.title, "title"), "a title").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), note: a.text ? noEnc(clip(String(a.text), 20000), "a note") : "", position: "top" };
+    const body = { parent_id: home.id, name: noEnc(checkText(a.title, "title"), "a title").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), note: a.text ? noteHtml(noEnc(clip(String(a.text), 20000), "a note")) : "", position: "top" };
     const res = await wfCall("POST", "/nodes", body);
     patchIndex("POST", "/api/v1/nodes", body, res);
     const id = res && res.item_id;
@@ -549,7 +552,7 @@ async function doWrite(name, a, ctx) {
   }
   if (name === "append_to_note") {
     const id = checkId(a.id), n = await noteNode(id, ctx);
-    const add = noEnc(clip(checkText(a.text, "text"), 20000), "a note"), old = n.note || "";
+    const add = noteHtml(noEnc(clip(checkText(a.text, "text"), 20000), "a note")), old = n.note || "";
     const body = { note: old ? old.replace(/\s+$/, "") + "\n" + add : add };
     await wfCall("POST", `/nodes/${id}`, body);
     patchIndex("POST", `/api/v1/nodes/${id}`, body, null);
@@ -563,7 +566,7 @@ async function doWrite(name, a, ctx) {
     if (x.prio) tname += ` !p${x.prio}`;
     if (x.rem != null) tname += ` @${hhmm({ h: Math.floor(x.rem / 60), mi: x.rem % 60 })}`;
     const body = { parent_id: checkParent(a.parent, ctx), name: tname, layoutMode: "todo", position: "bottom" };
-    if (a.note) body.note = noEnc(clip(String(a.note), 2000), "a note");
+    if (a.note) body.note = noteHtml(noEnc(clip(String(a.note), 2000), "a note"));
     const res = await wfCall("POST", "/nodes", body);
     patchIndex("POST", "/api/v1/nodes", body, res);
     const id = res && res.item_id;
@@ -652,7 +655,7 @@ async function doWrite(name, a, ctx) {
     const oldNote = curNode && typeof curNode.note === "string" ? curNode.note : "";
     const txt = checkText(a.text, "note text");
     // Added text can't hold encrypted parts; a replacement has to keep each ‹secret›, which is put back as the original encrypted text.
-    const newText = mode === "append" ? noEnc(txt, "a note") : restoreEnc(oldNote, txt, "note");
+    const newText = mode === "append" ? noEnc(noteHtml(txt), "a note") : restoreEnc(oldNote, noteHtml(txt), "note");
     const body = { note: mode === "append" && oldNote ? oldNote.replace(/\s+$/, "") + "\n" + newText : newText };
     await wfCall("POST", `/nodes/${nid}`, body);
     patchIndex("POST", `/api/v1/nodes/${nid}`, body, null);

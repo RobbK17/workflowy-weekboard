@@ -2,6 +2,7 @@
 // a group with two tasks, a notes node with two notes (one with encrypted text). Records writes (/__log) and reads (/__gets),
 // and can answer "busy" (429) to day reads after a number of them (/__busy?after=N).
 const http = require("http");
+const decodeOnce = (s) => String(s == null ? "" : s).replace(/&(lt|gt|amp|quot|#39);/g, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'" })[e]);      // what WorkFlowy does to a new line's name
 const pad = (n) => String(n).padStart(2, "0");
 const d = new Date(), today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const t = (id, name) => ({ id, name, note: "", parent_id: today, priority: 0, completedAt: null, data: { layoutMode: "todo" } });
@@ -61,7 +62,7 @@ http.createServer((req, res) => {
     /* AI test additions */ if (u.pathname === "/nodes-export" && noExport) return send({ error: "busy" }, 429);
     if (u.pathname === "/nodes-export") return send({ nodes: nodes.concat(notes, kidsOf[GRP], extra, [{ id: NL, name: "Notes", note: "", parent_id: null, priority: 5, completedAt: null, data: {} }]) });
     if (u.pathname === "/nodes" && req.method === "POST" && failAfter >= 0 && failAfter-- === 0) return send({ retry_after: 2 }, 429);
-    if (u.pathname === "/nodes" && req.method === "POST") { const b = JSON.parse(body || "{}"); const id = "cccccccc-0000-4000-8000-0000000000" + (nextId++); log.push({ create: id, ...b }); if (b.parent_id === NL) notes.unshift({ id, name: b.name, note: b.note || "", parent_id: NL, priority: -1, completedAt: null, data: {} }); return send({ item_id: id }); }
+    if (u.pathname === "/nodes" && req.method === "POST") { const b = JSON.parse(body || "{}"); b.name = decodeOnce(b.name); const id = "cccccccc-0000-4000-8000-0000000000" + (nextId++); log.push({ create: id, ...b }); if (b.parent_id === NL) notes.unshift({ id, name: b.name, note: b.note || "", parent_id: NL, priority: -1, completedAt: null, data: {} }); return send({ item_id: id }); }
     if (u.pathname === "/targets") return send({ targets: [] });
     const m = u.pathname.match(/^\/nodes\/([^/]+)$/);
     if (m && req.method === "GET") { const n = nodes.concat(notes, kidsOf[GRP], extra, [{ id: NL, name: "Notes", note: "", parent_id: null, data: {} }]).find((x) => x.id === m[1]); return n ? send(n) : send({ error: "nf" }, 404); }
