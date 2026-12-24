@@ -3,7 +3,11 @@
 // Open: http://localhost:3000
 // DEPLOY_MODE is required: local, vps or fly (see docs/SETUP.md).
 
-const VERSION = "1.6.23";
+const pages = (() => {                                    // puts the pieces in web/ into the pages
+  try { return require("./web/pages.js"); }
+  catch (e) { console.error("The web folder is missing next to server.js. Since 1.6.24 it holds parts of the board: copy it here too, then start again."); process.exit(1); }
+})();
+const VERSION = "1.6.24";
 
 const http = require("http");
 const https = require("https");
@@ -2554,14 +2558,13 @@ async function serveReminderTest(res) {
 // The two pages are filled in once (add-ons, the notes-bullet name, the mode) and kept until the file on disk changes.
 // Only the script nonce differs per request, so each <script> gets a placeholder that is swapped for it.
 const NONCE_SLOT = "__WB_NONCE__";
-const pageCache = new Map();                              // file -> { mtime, text }
+const pageCache = new Map();                              // file -> { parts, stamp, text }
 function cachedPage(file, addons) {
-  const full = path.join(__dirname, file), c = pageCache.get(file);
-  let mtime, text;
+  const c = pageCache.get(file);
+  let made, stamp, text;
   try {
-    mtime = fs.statSync(full).mtimeMs;
-    if (c && c.mtime === mtime) return c.text;
-    text = fs.readFileSync(full, "utf8");
+    if (c && c.stamp === pages.stamp(c.parts)) return c.text;
+    made = pages.assemble(file); stamp = pages.stamp(made.parts); text = made.text;
   } catch (e) { if (c) return c.text; throw e; }           // being replaced right now: keep serving the last good copy
   if (c && !/<\/html>\s*$/.test(text)) return c.text;       // only half written so far
   if (addons === "mobile") text = withMobileAddons(text);
@@ -2571,7 +2574,7 @@ function cachedPage(file, addons) {
     .replace(/(<meta name="remote" content=")[^"]*(")/, (_, a, b) => a + (REMOTE ? "1" : "0") + b)
     .replace(/(<meta name="server-version" content=")[^"]*(")/, (_, a, b) => a + VERSION + b)   // the page keeps its own version; this is the running server, shown only when the two differ
     .replace(/<script>/g, `<script nonce="${NONCE_SLOT}">`);
-  pageCache.set(file, { mtime, text });
+  pageCache.set(file, { parts: made.parts, stamp, text });
   return text;
 }
 
@@ -2680,7 +2683,7 @@ async function handleRequest(req, res) {
 
   if (url.pathname === "/" || url.pathname === "/index.html") {
     let page;
-    try { page = cachedPage("index.html", true); } catch (e) { res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("The board page (index.html) can't be read. If it is being updated, reload in a moment."); }
+    try { page = cachedPage("index.html", true); } catch (e) { res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" }); return res.end("The board page (index.html, or a file in the web folder) can't be read. If it is being updated, reload in a moment."); }
     return sendText(res, 200, { "Content-Type": "text/html; charset=utf-8" }, page.split(NONCE_SLOT).join(res.nonce));
   }
 

@@ -2,7 +2,7 @@
    against a small fake of the board's api()/call(). Used by run.js: module.exports = async (check) => {} */
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const SRC = path.resolve(__dirname, "../src"), BOARD = path.resolve(__dirname, "../../../index.html");
+const SRC = path.resolve(__dirname, "../src"), BOARD = path.resolve(__dirname, "../../../web/pages.js");
 const later = () => { let ok; const p = new Promise((r) => (ok = r)); return { p, ok }; };
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
 
@@ -10,7 +10,7 @@ function sandbox(files, globals) {
   const box = vm.createContext(Object.assign({ console, setTimeout, clearTimeout }, globals));
   box.window = box;
   // the board's own editing helpers, taken from index.html as they are
-  const html = fs.readFileSync(BOARD, "utf8"), a = html.indexOf("const entityCache = {};"), b = html.indexOf("// Replaces the line's text with editing boxes");
+  const html = require(BOARD).assemble("index.html").text, a = html.indexOf("const entityCache = {};"), b = html.indexOf("// Replaces the line's text with editing boxes");
   if (a < 0 || b < a) throw new Error("the board's editing helpers weren't found in index.html");
   const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": "\u00a0", "&quot;": '"' };
   box.DOMParser = class { parseFromString(e) { return { body: { textContent: ENT[e] || e } }; } };

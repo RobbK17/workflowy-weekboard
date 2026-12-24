@@ -1,6 +1,7 @@
 /* The files agree with each other: one version number, scripts that parse, and links that lead somewhere. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path"), vm = require("vm");
+const os = require("os"), { spawnSync } = require("child_process"), { assemble } = require("../web/pages.js");
 const ROOT = path.resolve(__dirname, ".."), read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 
 test("the version is the same everywhere", () => {
@@ -11,8 +12,21 @@ test("the version is the same everywhere", () => {
 });
 
 test("the pages' scripts parse, and no conflict markers are left", () => {
-  for (const f of ["index.html", "mobile.html", "capture.html"]) for (const m of read(f).matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1], { filename: f });
+  for (const f of ["index.html", "mobile.html", "capture.html"]) for (const m of assemble(f).text.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1], { filename: f });
   for (const f of ["index.html", "mobile.html", "server.js", "README.md", "CHANGELOG.md"]) assert.doesNotMatch(read(f), /^(<{7}|>{7}) /m, f);
+});
+
+test("every file in web/ is used, and none is left out of a page", () => {
+  const pages = ["index.html", "mobile.html", "capture.html"].map(assemble), used = new Set(pages.flatMap((p) => p.parts));
+  for (const f of fs.readdirSync(path.join(ROOT, "web"))) if (f !== "pages.js") assert.ok(used.has("web/" + f), f + " is in no page");
+  for (const p of pages) { assert.doesNotMatch(p.text, /@include/, p.parts[0]); assert.match(p.text, /<\/html>\s*$/); }
+  for (const f of ["Dockerfile", "dockerignore"]) assert.match(read(f), /\bweb\b/, f);
+});
+
+test("without the web folder the server says what is missing", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wb-")); fs.copyFileSync(path.join(ROOT, "server.js"), path.join(dir, "server.js"));
+  const r = spawnSync(process.execPath, ["server.js"], { cwd: dir, env: { ...process.env, WORKFLOWY_API_KEY: "x", PORT: "0" }, timeout: 10000, encoding: "utf8" }); fs.rmSync(dir, { recursive: true });
+  assert.equal(r.status, 1); assert.match(r.stderr, /web folder is missing/);
 });
 
 test("links in the README and docs lead somewhere", () => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/* Tests for the words the Add task box understands ("fri 3pm", "every monday"). The code is taken from index.html,
-   mobile.html and capture.html as it is, so all three are checked. No network, no key:   node test/quickadd.js */
+/* Tests for the words the Add task box understands ("fri 3pm", "every monday"). The code is web/words.js, checked
+   inside each page that includes it: index.html, mobile.html and capture.html. No network, no key:   node test/quickadd.js */
 "use strict";
-const fs = require("fs"), path = require("path"), vm = require("vm");
+const vm = require("vm"), { assemble } = require("../web/pages.js");
 const cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) throw new Error("not found: " + a); return s.slice(i, j); };
 const QA = ["// What a new task's text says about when", "function qaSays(p)"];
 const base = new Date(2026, 11, 23), WED = "2026-12-23", MON = "2026-12-21";      // today is Wednesday, Dec 23, 2026
@@ -37,7 +37,7 @@ let bad = 0, n = 0;
 const check = (name, ok, got) => { n++; if (!ok) { bad++; console.log("  FAIL " + name + "  got " + got); } };
 const code = {};
 for (const file of ["index.html", "mobile.html", "capture.html"]) {
-  const s = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+  const s = assemble(file).text;
   code[file] = cut(s, QA[0], QA[1]);
   const dow = /const DOW_PAT = .*;/.exec(s)[0], rep = /const REPEAT_RE = .*;/.exec(s)[0];
   const box = vm.createContext({ pad: (x) => String(x).padStart(2, "0") });

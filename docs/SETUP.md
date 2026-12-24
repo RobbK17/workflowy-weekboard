@@ -7,7 +7,7 @@ The short version is in the [README](../README.md). This page has every way to r
 | File | What it does |
 |------|--------------|
 | `server.js` | A tiny Node server. It holds your API key, forwards requests to WorkFlowy, and serves the page. Your key never reaches the browser. |
-| `index.html` | The board itself (a single page, no build step, no dependencies). |
+| `index.html`, `web/` | The board itself (a single page, no build step, no dependencies). The files in `web/` are parts of the page: the server puts them in as it serves it, so keep the folder next to `server.js`. |
 | `mobile.html`, `m-sw.js`, `icon-180.png`, `icon-192.png`, `icon-512.png` | The phone page (served at `/m`), its offline copy (`m-sw.js` keeps the page so the home screen opens it with no connection) and the app icons. Optional: without them the board still works and `/m` says it isn't installed. |
 | `capture.html` | The small Add task page (served at `/capture`) for the bookmark button and the iPhone Shortcut. |
 | `workflowy-proxy/` | The recommended key proxy: a Cloudflare Worker (`worker.js`, `wrangler.toml`), its offline test (`test-proxy.mjs`) and setup steps (`QUICKSTART.md`). It runs on Cloudflare, not with the board. See "Keep your WorkFlowy key out of the board". |
@@ -79,7 +79,7 @@ All modes also check the address in the browser's request, which blocks "DNS reb
 
 ## Option 1: Localhost (`DEPLOY_MODE=local`)
 
-1. Put `server.js` and `index.html` in the same folder.
+1. Put `server.js`, `index.html` and the `web` folder in the same folder.
 2. Get your API key from <https://workflowy.com/api-key>.
 3. Open a terminal in that folder and start the server with your key.
 
@@ -150,9 +150,9 @@ The board runs as a service on a Linux VPS (these steps assume Ubuntu or Debian)
    sudo useradd --system --home /opt/weekboard --shell /usr/sbin/nologin weekboard
    sudo mkdir -p /opt/weekboard
    sudo cp server.js index.html mobile.html capture.html m-sw.js icon-180.png icon-192.png icon-512.png /opt/weekboard/
-   sudo cp -R addons /opt/weekboard/
+   sudo cp -R web addons /opt/weekboard/
    ```
-   For the plain board without add-ons, skip the last line. The board only reads this folder: your settings, calendars and what reminders and repeats already did are kept in `/var/lib/weekboard`, which the service makes by itself.
+   For the plain board without add-ons, leave `addons` out of the last line. The board only reads this folder: your settings, calendars and what reminders and repeats already did are kept in `/var/lib/weekboard`, which the service makes by itself.
 5. **Store the secrets** outside the project folder, readable only by root. Make a password first with `openssl rand -base64 24` and save it in your password manager.
    ```
    sudo cp weekboard.env.example /etc/weekboard.env
@@ -189,7 +189,7 @@ Fly builds a small container from the `Dockerfile` and runs it with HTTPS and a 
 
 **You need:** a Fly.io account and the `flyctl` command (<https://fly.io/docs/flyctl/install/>).
 
-1. **Put these files in one folder:** `server.js`, `index.html`, `mobile.html`, `capture.html`, `m-sw.js`, the three `icon-*.png` files, the `addons` folder, `Dockerfile`, `.dockerignore` (named `dockerignore` in the repository: rename it) and `fly.toml`. For a board without add-ons, leave out `addons` and delete the `COPY addons` line in the `Dockerfile`.
+1. **Put these files in one folder:** `server.js`, `index.html`, `mobile.html`, `capture.html`, `m-sw.js`, the three `icon-*.png` files, the `web` and `addons` folders, `Dockerfile`, `.dockerignore` (named `dockerignore` in the repository: rename it) and `fly.toml`. For a board without add-ons, leave out `addons` and delete the `COPY addons` line in the `Dockerfile`.
 2. **Sign in:** `fly auth login`
 3. **Edit `fly.toml`.** Change `app` to a unique name (for example `my-weekboard`), and change `PUBLIC_URL` to `https://my-weekboard.fly.dev` (the same name). Optionally change `primary_region`.
 4. **Create the app (without deploying yet):**
@@ -222,7 +222,7 @@ Fly builds a small container from the `Dockerfile` and runs it with HTTPS and a 
 
 **Memory:** `fly.toml` asks for 512 MB because your outline is held in memory while search is in use. Raise it with `fly scale memory 1024` if search fails on a very large outline.
 **Your own domain:** `fly certs add board.example.com`, point DNS where it says, then change `PUBLIC_URL` in `fly.toml` and run `fly deploy`.
-**Updating:** replace the same files (and the `addons` folder), then `fly deploy`.
+**Updating:** replace the same files (and the `web` and `addons` folders), then `fly deploy`.
 **Changing a secret:** run `fly secrets set ...` again. The app restarts.
 **Never commit** secrets or put them in `fly.toml`.
 

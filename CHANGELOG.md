@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.24 (2026-12-24)
+
+Fixes found while writing tests for Panes, Daily notes, time blocking and the phone page.
+
+**There is a new folder to copy, `web`,** next to `server.js`. With `git pull` it comes by itself.
+
+- **Text typed after Enter goes to the new line.** On a slow connection, "Car, Enter, Bike, Enter" typed quickly became one line, "CarBike", because the new line only opens once the one above is saved. What you type meanwhile is now kept for the new line. This was so in Panes, Daily notes, cards you edit in place and all-day notes; the add box in Panes lost the text.
+- **Time blocking:** letting go of a block's lower edge over the greyed-out Cancel or Save button left the drag stuck and ignored the new length.
+- **Panes:** "0 of 3 tasks done" at the top of a column now changes when you tick a line.
+- **Smaller pieces:** time blocking, Daily notes, Panes, hours, filters and Review week moved out of `index.html` into `web/`. The server puts them back as it serves the page, so nothing changes in the browser. The date words of the Add task box are now one file for the board, the phone page and `/capture`.
+
 ## 1.6.23 (2026-12-24)
 
 Planning the week. Details are in `docs/GUIDE.md`, "Planning the week". There is a new file to copy, `capture.html`, with `index.html`, `mobile.html` and `server.js`.

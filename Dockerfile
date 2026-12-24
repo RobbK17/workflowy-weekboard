@@ -2,6 +2,7 @@
 FROM node:22-slim
 WORKDIR /app
 COPY server.js index.html mobile.html capture.html m-sw.js icon-180.png icon-192.png icon-512.png ./
+COPY web ./web
 # The add-ons. For the plain board, delete this line (and the addons folder).
 COPY addons ./addons
 ENV NODE_ENV=production DEPLOY_MODE=fly PORT=8080

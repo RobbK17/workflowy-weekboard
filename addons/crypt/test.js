@@ -185,7 +185,7 @@ async function pageTests(parts) {
     ok(JSON.stringify(got) === JSON.stringify(cases.map((c) => c[1])), "encrypted text is never joined to the letters after it: " + got.join(" | "));
     const tg = live.toggle("pin 12345678 end", 4, 8);
     ok(tg.next === "pin ⟦12345678⟧ end" && tg.next.slice(tg.b) === " end", "encrypting part of a word takes the rest of the word: " + tg.next);
-    const m = fs.readFileSync(here("../../mobile.html"), "utf8"), src = m.slice(m.indexOf("const RAW_TOK"), m.indexOf("async function sealNote"));
+    const m = require(here("../../web/pages.js")).assemble("mobile.html").text, src = m.slice(m.indexOf("const RAW_TOK"), m.indexOf("async function sealNote"));
     const phone = new Function("N_OPEN", "N_CLOSE", src + "; return joinWords;")("⟦", "⟧");
     ok(phone("pin ⟦1234⟧5678 end") === "pin ⟦12345678⟧ end" && phone("⟦a⟧⟦b⟧c, d") === "⟦abc⟧, d" && phone(`⟦a⟧${raw}⟦b⟧`) === `⟦a⟧ ${raw} ⟦b⟧`, "the phone page does the same");
   }
