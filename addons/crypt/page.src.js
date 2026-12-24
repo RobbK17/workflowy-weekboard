@@ -129,8 +129,29 @@
     touch();
   }
 
+  /* Encrypted text ends where its letters, digits, - and _ end, so nothing of that kind may follow it directly: the two couldn't be told
+     apart again and the text couldn't be decrypted. The rest of the word is encrypted too. (mobile.html does the same.) */
+  var RAW_TOK = /^wbenc1\.[A-Za-z0-9_-]{59}/;
+  function wordEnd(v, b) { while (b < v.length && /[A-Za-z0-9_-]/.test(v[b]) && !RAW_TOK.test(v.slice(b, b + 70))) b++; return b; }
+  function joinWords(text) {
+    var out = "", i = 0, v = text.replace(/⟦⟧/g, "");
+    while (i < v.length) {
+      var end = v[i] === OPEN ? v.indexOf(CLOSE, i) : -1;
+      if (end < 0) { out += v[i++]; continue; }
+      var inner = v.slice(i + 1, end); i = end + 1;
+      for (;;) {                                               // the rest of the word, and encrypted parts right after it
+        var w = wordEnd(v, i); inner += v.slice(i, w); i = w;
+        var e2 = v[i] === OPEN ? v.indexOf(CLOSE, i) : -1; if (e2 < 0) break;
+        inner += v.slice(i + 1, e2); i = e2 + 1;
+      }
+      out += (/wbenc1\.[A-Za-z0-9_-]{59,}$/.test(out) ? " " : "") + OPEN + inner + CLOSE + (RAW_TOK.test(v.slice(i, i + 70)) ? " " : "");
+    }
+    return out;
+  }
+
   // Turns every ⟦…⟧ into encrypted text. A part you didn't change keeps its old encrypted text (so saving doesn't churn it).
   async function seal(text, ed) {
+    text = joinWords(text);
     var originals = ed && ed.originals ? ed.originals.slice() : [];
     var re = new RegExp(REGION_RE.source, "g"), out = "", last = 0, m;
     while ((m = re.exec(text)) !== null) {
@@ -192,7 +213,8 @@
   function applyWrap(ed) {
     var t = ed.ctx.title, v = t.value, a = t.selectionStart, b = t.selectionEnd, next;
     if (a !== b) {
-      var inner = v.slice(a, b);
+      var b0 = b; if (/\S/.test(v[b - 1])) b = wordEnd(v, b);
+      var inner = v.slice(a, b), more = b !== b0;
       if (!inner.trim()) return say(ed, "Select some text first, or press the button with nothing selected to protect the whole name.", true);
       if (BRACKET_RE.test(inner) || overlaps(v, a, b)) return say(ed, "That part is already protected.", true);
       var lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0];
@@ -203,7 +225,7 @@
     }
     if (next === v) return say(ed, "Nothing to protect: the name has no text outside @times and #tags.", true);
     t.value = next; fire(t); t.focus();
-    say(ed, "Protected text is shown between ⟦ ⟧ and is encrypted when you save.");
+    say(ed, (more ? "The rest of the word is protected too. " : "") + "Protected text is shown between ⟦ ⟧ and is encrypted when you save.");
     touch();
   }
 
@@ -378,7 +400,7 @@
     var parts = text.split(PLACEHOLDER);
     if (parts.length - 1 !== tokens.length) throw new Error("This text holds " + tokens.length + " encrypted part" + (tokens.length === 1 ? "" : "s") + ", shown as " + PLACEHOLDER + ". Keep each " + PLACEHOLDER + " exactly as it is (the text around them can be changed), or turn off the placeholder in Settings > Encryption to work with the raw text.");
     var out = parts[0];
-    for (var i = 0; i < tokens.length; i++) out += tokens[i] + parts[i + 1];
+    for (var i = 0; i < tokens.length; i++) out += tokens[i] + (/^[A-Za-z0-9_-]/.test(parts[i + 1]) || (!parts[i + 1] && i + 1 < tokens.length) ? " " : "") + parts[i + 1];     // see joinWords
     return out;
   }
 
@@ -415,6 +437,7 @@
     if (r) return { mode: "remove", next: v.slice(0, r.start) + r.inner + v.slice(r.end), a: r.start, b: r.start + r.inner.length };
     var next;
     if (a !== b) {
+      if (/\S/.test(v[b - 1])) b = wordEnd(v, b);
       var inner = v.slice(a, b);
       if (!inner.trim()) return { error: "Select some text first, or press the shortcut with nothing selected to protect the whole line." };
       if (BRACKET_RE.test(inner) || overlaps(v, a, b)) return { error: "That part is already protected." };
@@ -448,6 +471,7 @@
   async function sealText(text, originals) {
     if (BRACKET_RE.test(text.replace(REGION_RE, ""))) throw new Error("This line has a ⟦ or ⟧ without its matching one, so it was not saved. Delete the stray bracket, or select the words you want protected and press " + (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "") ? "Option+Shift+E (or Cmd+Shift+E)" : "Alt+Shift+E (or Ctrl+Shift+E)") + ".");
     if (!pass) throw new Error("Enter your passphrase to save the encrypted text.");
+    text = joinWords(text);
     var left = (originals || []).slice(), re = new RegExp(REGION_RE.source, "g"), out = "", last = 0, m, parts = [];
     while ((m = re.exec(text)) !== null) {
       out += text.slice(last, m.index);
@@ -630,6 +654,7 @@
       hintFor(n1, strength);
       var go = btn("Scan and review", async function () {
         msg.textContent = "";
+        if (!pass) { msg.textContent = "Encryption was locked meanwhile. Close this, unlock, and try again."; return; }
         if (!n1.value) { msg.textContent = "Enter the new passphrase."; return; }
         if (n1.value !== n2.value) { msg.textContent = "The two entries do not match."; return; }
         if (n1.value === pass) { msg.textContent = "That is the passphrase you are already using."; return; }
@@ -644,6 +669,7 @@
     }
 
     async function scanStep(newP) {
+      var oldP = pass;                                     // kept until this is done: hiding the tab or the idle timer locks the page meanwhile
       dlg.textContent = "";
       var status = el("p", "", "Searching your outline for encrypted text…"), btns = el("div", "crypt-dbtns");
       dlg.append(el("h2", "", "🔑 Change passphrase"), status, btns);
@@ -657,7 +683,7 @@
           var one = await call("GET", "/nodes/" + r.ids[i]);
           var nd = one && (one.node || one);
           if (!nd) continue;
-          var body = {}, nn = await reencryptText(nd.name, pass, newP, stats), no = await reencryptText(nd.note, pass, newP, stats);
+          var body = {}, nn = await reencryptText(nd.name, oldP, newP, stats), no = await reencryptText(nd.note, oldP, newP, stats);
           if (nn !== (nd.name || "")) body.name = nn;
           if (no !== (nd.note || "")) body.note = no;
           if (Object.keys(body).length) plan.push({ id: r.ids[i], body: body });
@@ -676,10 +702,10 @@
         btns.append(btn("Close", close)); return;
       }
       status.append(el("div", "crypt-warn", "Do not edit your outline from anywhere else while this runs. If it is interrupted, open Change passphrase again with the same old passphrase: finished items are skipped and it carries on."));
-      btns.append(btn("Cancel", close), btn("Re-encrypt " + plan.length + " item" + (plan.length === 1 ? "" : "s"), async function () { runStep(plan, newP); }));
+      btns.append(btn("Cancel", close), btn("Re-encrypt " + plan.length + " item" + (plan.length === 1 ? "" : "s"), async function () { runStep(plan, newP, stats.skipped); }));
     }
 
-    async function runStep(plan, newP) {
+    async function runStep(plan, newP, skipped) {
       dlg.textContent = "";
       var status = el("p", "", ""), btns = el("div", "crypt-dbtns");
       dlg.append(el("h2", "", "🔑 Re-encrypting…"), status, btns);
@@ -692,13 +718,15 @@
         }
       } catch (e) {
         working = false;
-        status.textContent = "Stopped after " + i + " of " + plan.length + ": " + e.message + ". Your current passphrase is still active. Open Change passphrase again with the same new passphrase to finish: finished items are skipped.";
+        status.textContent = "Stopped after " + i + " of " + plan.length + ": " + e.message + ". Your old passphrase still opens the rest. Open Change passphrase again with the same new passphrase to finish: finished items are skipped.";
         btns.append(btn("Close", close)); return;
       }
       working = false;
-      unlockWith(newP);                                 // the session now uses the new passphrase
+      var open = !!pass;
+      if (open) unlockWith(newP);                       // the session now uses the new passphrase (locked meanwhile: it stays locked)
       await saveCheck(newP);
-      status.textContent = "Done. " + plan.length + " item" + (plan.length === 1 ? "" : "s") + " re-encrypted. You are unlocked with the new passphrase. Use it from now on, on every device.";
+      status.textContent = "Done. " + plan.length + " item" + (plan.length === 1 ? "" : "s") + " re-encrypted. " + (skipped ? skipped + " encrypted part" + (skipped === 1 ? "" : "s") + " made with another passphrase " + (skipped === 1 ? "was" : "were") + " left as " + (skipped === 1 ? "it was" : "they were") + ". " : "") +
+        (open ? "You are unlocked with the new passphrase. Use it from now on, on every device." : "Encryption was locked meanwhile: unlock with the new passphrase, here and on every device.");
       btns.append(btn("Close", function () { close(); var rf = document.getElementById("refresh"); if (rf) rf.click(); }));     // reload so the board holds the new text
     }
     formStep();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.15">
+<meta name="version" content="1.6.16">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -1396,7 +1396,7 @@ const dayText = (k) => keyToDate(k).toLocaleDateString(undefined, { weekday: "sh
 /* ---------- drawing ---------- */
 const openCount = (k) => (cache[k] || []).filter((n) => !n.completedAt).length +
   (mode === "off" ? 0 : (bullets[k] || []).reduce((a, b) => a + ((nest[b.id] && nest[b.id].todos) || []).filter((n) => !n.completedAt).length, 0));
-function draw() { drawView(); updateTodayBtn(); updateUnlockBar(); paintOffNote(); if (pass !== null && pendingTok.size) runDecrypt(); }
+function draw() { const at = addFocus(); drawView(); if (at) at(); updateTodayBtn(); updateUnlockBar(); paintOffNote(); if (pass !== null && pendingTok.size) runDecrypt(); }
 function updateTodayBtn() {
   const t = today(), btn = $("today");
   const mon = t.toLocaleDateString(undefined, { month: "short" }).slice(0, 3).toUpperCase();
@@ -1631,6 +1631,7 @@ function openListDay(n) {
   });
 }
 function openRenameList(n) {
+  if (!plainEditable(n)) return;                               // the box would show, and save, something else than the encrypted text
   openSheet((s) => {
     head(s, "Rename checklist");
     const ta = document.createElement("textarea"); ta.rows = 1; ta.value = dropMeta(shown(n.name)); s.appendChild(ta);
@@ -1653,7 +1654,8 @@ function openListMenu(n) {
   openSheet((s) => {
     head(s, dropMeta(shown(n.name)) || "Checklist", listDay(n) ? "On " + dayText(listDay(n)) : "Not on a day");
     sbtn(s, "Show on a day…", () => openListDay(n));
-    sbtn(s, "✎ Rename", () => openRenameList(n));
+    if (plainEditable(n)) sbtn(s, "✎ Rename", () => openRenameList(n));
+    else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); }
     sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
     sbtn(s, "Close", closeSheet, "cancel");
   });
@@ -2124,8 +2126,29 @@ async function revealNote(v, p) {                        // tokens -> ⟦readabl
   }
   return { text: out + v.slice(last), originals };
 }
+/* Encrypted text ends where its letters, digits, - and _ end, so nothing of that kind may follow it directly: the two couldn't be told
+   apart again and the text couldn't be decrypted. The rest of the word is encrypted too. (The Encrypt add-on does the same.) */
+const RAW_TOK = /^wbenc1\.[A-Za-z0-9_-]{59}/;
+function wordEnd(v, b) { while (b < v.length && /[A-Za-z0-9_-]/.test(v[b]) && !RAW_TOK.test(v.slice(b, b + 70))) b++; return b; }
+function joinWords(text) {
+  let out = "", i = 0;
+  const v = text.replace(/⟦⟧/g, "");
+  while (i < v.length) {
+    const end = v[i] === N_OPEN ? v.indexOf(N_CLOSE, i) : -1;
+    if (end < 0) { out += v[i++]; continue; }
+    let inner = v.slice(i + 1, end); i = end + 1;
+    for (;;) {                                               // the rest of the word, and encrypted parts right after it
+      const w = wordEnd(v, i); inner += v.slice(i, w); i = w;
+      const e2 = v[i] === N_OPEN ? v.indexOf(N_CLOSE, i) : -1; if (e2 < 0) break;
+      inner += v.slice(i + 1, e2); i = e2 + 1;
+    }
+    out += (/wbenc1\.[A-Za-z0-9_-]{59,}$/.test(out) ? " " : "") + N_OPEN + inner + N_CLOSE + (RAW_TOK.test(v.slice(i, i + 70)) ? " " : "");
+  }
+  return out;
+}
 async function sealNote(text, enc) {                     // ⟦readable⟧ -> tokens; throws on a stray ⟦ or ⟧ so nothing readable is saved by mistake
   if (N_BRACKET.test(text.replace(N_REGION, ""))) throw new Error("A ⟦ or ⟧ is missing its partner, so the note wasn't saved");
+  text = joinWords(text);
   const left = enc.originals.slice(), parts = [], re = new RegExp(N_REGION.source, "g");
   let out = "", last = 0, m;
   while ((m = re.exec(text)) !== null) {
@@ -2211,9 +2234,11 @@ async function noteCryptTap() {
     if (pass !== null && passOk) return open(pass);
     return askNotePass(open);
   }
-  const v = ta.value, a = ta.selectionStart, b = ta.selectionEnd, hit = noteRegionAt(v, a, b);
+  const v = ta.value, a = ta.selectionStart, hit = noteRegionAt(v, a, ta.selectionEnd);
+  let b = ta.selectionEnd;
   const put = (next, c1, c2) => { ta.value = next; ta.focus(); ta.setSelectionRange(c1, c2); ta.dispatchEvent(new Event("input")); noteLockUi(); };
   if (hit && noteEnc) { put(v.slice(0, hit.s) + hit.inner + v.slice(hit.e), hit.s, hit.s + hit.inner.length); toast("Decrypted: those words will be saved as plain text"); return; }
+  if (a !== b && /\S/.test(v[b - 1])) { const w = wordEnd(v, b); if (w !== b) toast("The rest of the word is encrypted too"); b = w; }
   const inner = v.slice(a, b);
   if (a === b || !inner.trim()) { toast("Select words, then tap Encrypt"); return; }
   if (N_BRACKET.test(inner)) { toast("Part of that is already encrypted"); return; }
@@ -2275,7 +2300,8 @@ async function doSaveNote() {
   // If new and untouched, don't create yet
   if (cur.isNew && noteUntouched) return;
   if (!noteDirty) return;
-  noteDirty = false;
+  const titled = noteTitleEdited;
+  noteDirty = noteTitleEdited = false;                       // set again by anything typed while this save runs
   status.textContent = "Saving…"; status.classList.add("saving");
   try {
     let text = typed;
@@ -2294,17 +2320,17 @@ async function doSaveNote() {
     } else {
       // Update existing note
       const body = { note: text };
-      if (noteTitleEdited) { const nm = noteNameFromInput(); if (nm) { body.name = nm; cur.name = nm; } }
+      if (titled) { const nm = noteNameFromInput(); if (nm) body.name = nm; }
       await call("POST", `/nodes/${cur.id}`, body);
+      if (body.name) cur.name = body.name;
       if (notesCache[cur.id]) { notesCache[cur.id].note = text; notesCache[cur.id].enc = HAS_TOK.test(text); if (body.name) notesCache[cur.id].name = body.name; }
     }
     cur.note = text;                                       // what WorkFlowy now holds (sealed), so a later lock shows the right 🔒s
-    noteTitleEdited = false;
     const okText = offQueue.some((op) => (op.id || op.tmp) === cur.id) ? "Saved on this phone" : "Saved ✓";      // offline: waiting to be sent
     status.textContent = okText; status.classList.remove("saving");
     setTimeout(() => { if (status.textContent === okText) status.textContent = ""; }, 2000);     // gone again, so the title gets the room back
   } catch (e) {
-    noteDirty = true;
+    if (currentNote === cur) { noteDirty = true; if (titled) noteTitleEdited = true; }
     status.textContent = "Error: " + e.message; status.classList.remove("saving");
   }
 }
@@ -2393,8 +2419,16 @@ function redrawKeepingAdd() {
   draw();
   if (gid) { const again = document.querySelector(`.grp[data-id="${gid}"] .gadd`); if (again) again.focus(); }
 }
+// What is typed in an add box but not added yet, by the line it adds to: a redraw makes the box again and puts the text back.
+const addDrafts = new Map();
+const addBoxOf = (id) => [...document.querySelectorAll("#list .gadd")].find((x) => x.dataset.add === id);
+function addFocus() {                                        // before a redraw; what it returns puts the cursor back in the box you were typing in
+  const a = document.activeElement; if (!a || !a.classList || !a.classList.contains("gadd") || !a.value) return null;
+  const id = a.dataset.add, s = a.selectionStart, e = a.selectionEnd;
+  return () => { const b = addBoxOf(id); if (b && b !== document.activeElement) { b.focus({ preventScroll: true }); b.setSelectionRange(s, e); } };
+}
 // The row under a group or section: [type] [text] [Add]. Enter and the Add button do the same; submit(name, kind) does the saving.
-function addRowEl(placeholder, label, withType, submit) {
+function addRowEl(id, placeholder, label, withType, submit) {
   const row = document.createElement("div"); row.className = "gaddrow";
   let ty = null;
   if (withType) {
@@ -2409,13 +2443,19 @@ function addRowEl(placeholder, label, withType, submit) {
     wrap.append(glyph, ty); row.appendChild(wrap);
   }
   const add = document.createElement("input"); add.type = "text"; add.className = "gadd"; add.placeholder = placeholder; add.enterKeyHint = "done"; add.setAttribute("aria-label", label);
-  const btn = document.createElement("button"); btn.type = "button"; btn.className = "gaddbtn"; btn.textContent = "Add"; btn.disabled = true;
-  add.oninput = () => { btn.disabled = !add.value.trim(); };
+  const btn = document.createElement("button"); btn.type = "button"; btn.className = "gaddbtn"; btn.textContent = "Add";
+  add.dataset.add = id; add.value = addDrafts.get(id) || ""; btn.disabled = !add.value.trim();
+  add.oninput = () => { btn.disabled = !add.value.trim(); if (add.value) addDrafts.set(id, add.value); else addDrafts.delete(id); };
   const go = async () => {
     const name = add.value.trim(); if (!name) return;
     add.disabled = btn.disabled = true; if (ty) ty.disabled = true;
+    addDrafts.delete(id);
     try { await submit(name, ty ? ty.value : "todo"); }
-    catch (x) { err(x.message); add.disabled = false; btn.disabled = !add.value.trim(); if (ty) ty.disabled = false; }
+    catch (x) {
+      err(x.message); add.disabled = false; btn.disabled = !add.value.trim(); if (ty) ty.disabled = false;
+      const now = add.isConnected ? add : addBoxOf(id);           // redrawn meanwhile: the text goes back into the new box
+      if (now && now !== add) { now.value = now.value ? name + " " + now.value : name; now.oninput(); } else addDrafts.set(id, name);
+    }
   };
   add.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); go(); } };
   btn.onclick = go;
@@ -2436,7 +2476,7 @@ function groupEl(e) {
   h.onclick = () => { g.classList.toggle("shut"); if (g.classList.contains("shut")) shut.add(e.b.id); else shut.delete(e.b.id); saveShut(); h.setAttribute("aria-expanded", String(!g.classList.contains("shut"))); };
   const body = document.createElement("div"); body.className = "gbody";
   for (const t of e.todos) body.appendChild(cardEl(t));
-  body.appendChild(addRowEl("+ Add task", "Add task to " + shown(e.b.name), false, async (name) => {
+  body.appendChild(addRowEl(e.b.id, "+ Add task", "Add task to " + shown(e.b.name), false, async (name) => {
     const res = await call("POST", "/nodes", { parent_id: e.b.id, name, layoutMode: "todo", position: "bottom" });
     const id = res && (res.item_id || res.id || (res.node && res.node.id));
     (nest[e.b.id] = nest[e.b.id] || { todos: [] }).todos.push({ id: id || "tmp" + Date.now(), name, note: "", priority: 1e9, completedAt: null, data: { layoutMode: "todo" } });
@@ -2463,7 +2503,7 @@ function sectionEl(e) {
   const body = document.createElement("div"); body.className = "gbody";
   let num = 0;
   for (const c of items) { if (typeOf(c) === "numbered") { num++; c._num = num; } else num = 0; body.appendChild(cardEl(c)); }
-  body.appendChild(addRowEl("+ Add item", "Add an item to " + shown(b.name), true, async (name, kind) => {
+  body.appendChild(addRowEl(b.id, "+ Add item", "Add an item to " + shown(b.name), true, async (name, kind) => {
     const req = { parent_id: b.id, name, position: "bottom" }; if (kind !== "bullets") req.layoutMode = kind;
     const res = await call("POST", "/nodes", req);
     const id = res && (res.item_id || res.id || (res.node && res.node.id));
@@ -2618,7 +2658,7 @@ function drawZoom(list) {
   let num = 0;
   for (const c of kids) { if (typeOf(c) === "numbered") { num++; c._num = num; } else num = 0; list.appendChild(cardEl(c, null, true)); }
   const wrap = document.createElement("div"); wrap.className = "zadd";
-  wrap.appendChild(addRowEl("+ Add item", "Add an item to " + (shown(top.name) || "this item"), true, async (name, kind) => {
+  wrap.appendChild(addRowEl(top.id, "+ Add item", "Add an item to " + (shown(top.name) || "this item"), true, async (name, kind) => {
     const req = { parent_id: top.id, name, position: "bottom" }; if (kind !== "bullets") req.layoutMode = kind;
     const res = await call("POST", "/nodes", req);
     const id = res && (res.item_id || res.id || (res.node && res.node.id));

@@ -176,6 +176,19 @@ async function pageTests(parts) {
 
   type("cryptPass", "page pass"); type("cryptPass2", "page pass"); type("cryptText", "x"); await runEnc();
   ok($("cryptState").textContent.includes("Unlocked"), "unlocked again");
+  {
+    // encrypted text has no end mark: a letter right after it would become part of it (part of a word, words typed after ⟦ ⟧)
+    const live = w.wbcryptLive, open = async (t) => { let out = t; for (const f of core.findTokens(t)) out = out.replace(f.token, "[" + await core.decrypt(f.token, "page pass").catch(() => "BROKEN") + "]"); return out; };
+    const seal = async (t) => open((await live.seal(t, [])).text), raw = await core.encrypt("other", "page pass");
+    const cases = [["pin ⟦1234⟧5678 end", "pin [12345678] end"], ["⟦a⟧⟦b⟧c, d", "[abc], d"], ["⟦a⟧ b", "[a] b"], ["x⟦a⟧.", "x[a]."], ["⟦⟧abc", "abc"], [`⟦a⟧${raw}⟦b⟧`, "[a] [other] [b]"]];
+    const got = []; for (const [t] of cases) got.push(await seal(t));
+    ok(JSON.stringify(got) === JSON.stringify(cases.map((c) => c[1])), "encrypted text is never joined to the letters after it: " + got.join(" | "));
+    const tg = live.toggle("pin 12345678 end", 4, 8);
+    ok(tg.next === "pin ⟦12345678⟧ end" && tg.next.slice(tg.b) === " end", "encrypting part of a word takes the rest of the word: " + tg.next);
+    const m = fs.readFileSync(here("../../mobile.html"), "utf8"), src = m.slice(m.indexOf("const RAW_TOK"), m.indexOf("async function sealNote"));
+    const phone = new Function("N_OPEN", "N_CLOSE", src + "; return joinWords;")("⟦", "⟧");
+    ok(phone("pin ⟦1234⟧5678 end") === "pin ⟦12345678⟧ end" && phone("⟦a⟧⟦b⟧c, d") === "⟦abc⟧, d" && phone(`⟦a⟧${raw}⟦b⟧`) === `⟦a⟧ ${raw} ⟦b⟧`, "the phone page does the same");
+  }
   Object.defineProperty(d, "hidden", { value: true, configurable: true }); d.dispatchEvent(new w.Event("visibilitychange")); await settle(() => $("cryptState").textContent.includes("Locked"));
   ok($("cryptState").textContent.includes("Locked") && /tab was hidden/.test($("cryptMsg").textContent), "hiding the tab locks");
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.15">
+<meta name="version" content="1.6.16">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -184,6 +184,7 @@
   .card.done .txt { text-decoration: line-through; color: var(--muted); }
   .cd-live { display: block; width: 100%; box-sizing: border-box; border: none; background: transparent; color: inherit; font: inherit; line-height: inherit; padding: 0; margin: 0; resize: none; overflow: hidden; outline: none; border-radius: 3px; text-decoration: inherit; cursor: text; }
   .cd-live:focus { background: rgba(127,127,127,.14); }
+  textarea.notsaved { outline: 1px dashed var(--danger); outline-offset: 1px; }
   .clocked { cursor: pointer; border-radius: 3px; color: var(--muted); }
   .clocked:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .pe-live, .pe-nt, .cd-live, .cd-note { caret-color: var(--accent); }      /* an easy-to-see cursor, so a typed space at the end shows as the cursor moving */
@@ -4250,7 +4251,7 @@ function groupCard(e, showDate) {
 function makeGroupAdd(b, k, card) {
   const add = document.createElement("input");
   add.className = "gadd"; add.placeholder = "+ Add task"; add.enterKeyHint = "done";
-  add.dataset.gid = b.id;
+  add.dataset.gid = b.id; addDrafted(add, "in:" + b.id);
   add.addEventListener("focus", () => { card.draggable = false; });
   add.addEventListener("blur", () => { card.draggable = !selMode; });
   add.addEventListener("keydown", async (e) => {
@@ -4260,7 +4261,7 @@ function makeGroupAdd(b, k, card) {
     add.value = "";
     const gname = (shownVisible(b.name) || "group").slice(0, 30);
     await act(async () => {
-      const res = await call("POST", "/nodes", { parent_id: b.id, name, layoutMode: "todo", position: "bottom" });
+      const res = await addOrKeep(add, "in:" + b.id, name, () => call("POST", "/nodes", { parent_id: b.id, name, layoutMode: "todo", position: "bottom" }));
       await reloadBullet(b.id);
       emptyGroups.delete(b.id); saveEmptyGroups();
       loadPage();                         // the Daily page shows the group's lines too
@@ -4280,19 +4281,19 @@ function makeAddGroup(k) {
   const wrap = document.createElement("div"); wrap.className = "dtgrp";
   {
     const inp = document.createElement("input");
-    inp.className = "gname"; inp.placeholder = "Group name, then Enter"; inp.maxLength = 200;
+    inp.className = "gname"; inp.placeholder = "Group name, then Enter"; inp.maxLength = 200; addDrafted(inp, "group:" + k);
     wrap.replaceChildren(inp);
     if (dayFocus === k) { dayFocus = null; requestAnimationFrame(() => inp.focus()); }
     let busy = false;
     const close = () => { if (!busy) { dayOpen[k] = null; render(); } };
     inp.addEventListener("blur", close);
     inp.addEventListener("keydown", async (e) => {
-      if (e.key === "Escape") { dayOpen[k] = null; render(); return; }
+      if (e.key === "Escape") { addDraft.delete("group:" + k); dayOpen[k] = null; render(); return; }
       if (e.key !== "Enter" || !inp.value.trim() || busy) return;
       busy = true;
       const name = inp.value.trim();
       await act(async () => {
-        const res = await call("POST", "/nodes", { parent_id: k, name, layoutMode: "bullets", position: "bottom" });
+        const res = await addOrKeep(inp, "group:" + k, name, () => call("POST", "/nodes", { parent_id: k, name, layoutMode: "bullets", position: "bottom" }));
         const id = res && res.item_id;
         await loadDay(k);
         loadPage();
@@ -4577,9 +4578,11 @@ function lockChips(raw) {
 }
 function lockRestore(text, tokens) {
   const n = tokens.length, seen = new Set();
+  // a letter, digit, - or _ right after encrypted text would become part of it and make it unreadable: a space goes between
+  const gap = (end) => (/^(?:[A-Za-z0-9_-]|🔒)/.test(text.slice(end)) ? " " : "");
   const out = n === 1
-    ? text.replace(/🔒/g, () => { seen.add(0); return tokens[0]; })
-    : text.replace(/🔒([₀-₉]+)/g, (m, d) => { const i = +[...d].map((c) => SUB_DIG.indexOf(c)).join("") - 1; if (i >= 0 && i < n) { seen.add(i); return tokens[i]; } return m; });
+    ? text.replace(/🔒/g, (m, at) => { seen.add(0); return tokens[0] + gap(at + m.length); })
+    : text.replace(/🔒([₀-₉]+)/g, (m, d, at) => { const i = +[...d].map((c) => SUB_DIG.indexOf(c)).join("") - 1; if (i >= 0 && i < n) { seen.add(i); return tokens[i] + gap(at + m.length); } return m; });
   const lost = []; for (let i = 0; i < n; i++) if (!seen.has(i)) lost.push(i);
   return { text: out, lost };
 }
@@ -4620,16 +4623,19 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
   else if (!n.pending) { const lk = lockChips(visibleText(n.name)); if (lk.tokens.length) { ta._lock = lk; ta.value = lk.text; ta.title = LOCK_TIP; } }      // locked words stay locked: edit around them
   if (n.pending) ta.placeholder = "New task"; else ta.dataset.id = n.id;
   ta.readOnly = selMode; ta.spellcheck = true;
-  let base = ta.value, timer = null, saved = false, busy = null;
+  if (rev && rev.saved == null) rev.saved = rev.text;
+  let base = rev ? rev.saved : ta.value, timer = null, saved = false, busy = null;
   const fit = autoFit(ta);
   // !p1, ~30m and ^9am are hidden while the card is at rest (badges show them) and come back when you click in. While hidden, nothing is ever saved from the box.
   const hideText = () => { if (n.pending || ta._enc || ta._lock) return null; const h = dropMeta(base); return h && h !== base ? h : null; };
   { const h0 = hideText(); if (h0 != null) { ta.value = h0; ta._hid = true; } }
+  if (rev && ta.value !== base) ta.classList.add("notsaved");
+  putUnsaved(ta, n, "name");
   ta._flush = () => {
     clearTimeout(timer); timer = null; kbUnsaved.delete(ta);
     if (ta._hid) return busy || Promise.resolve();
-    const shown = cardClean(ta);
-    if (!shown || shown === base.trim()) return busy || Promise.resolve();
+    const shown = cardClean(ta), nid = n.id;
+    if (!shown || shown === base.trim()) { if (!busy) saveWorked(ta, nid, "name"); return busy || Promise.resolve(); }
     const lp = lockPrepare(ta, shown); if (!lp) return busy || Promise.resolve();
     const next = lp.text;
     busy = (async () => {
@@ -4641,6 +4647,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
           const had = TIME_RE.test(n.name || "") || !!parseTag(n.name || "") || parseLeads(n.name || "").length > 0;
           if (n.pending) {
             const r = await call("POST", "/nodes", { parent_id: k, name: t2, layoutMode: "todo", position: "bottom" });
+            if (addDraft.has("day:" + k)) { addDraft.delete("day:" + k); dayOpen[k] = null; }
             n.id = r.item_id; n.pending = false; n.name = t2; el.dataset.id = n.id; ta.dataset.id = n.id; ta.placeholder = "";
             (cache[k] || (cache[k] = [])).push(n);
           } else {
@@ -4649,10 +4656,15 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
             else { const name = applyEdit(n.name, t2); await call("POST", `/nodes/${n.id}`, { name }); n.name = name; n._chk = Date.now(); }
           }
           base = ta._enc ? next : ta._lock ? shown : visibleText(n.name); saved = true;
+          if (ta._enc) ta._enc.saved = next;
+          saveWorked(ta, nid, "name");
           const re = lockAfterSave(ta, n); if (re != null) base = re;
           if (had || TIME_RE.test(n.name) || parseTag(n.name) || parseLeads(n.name).length) remPoll(true);
         });
-      } catch (e) { /* kbQueued showed it */ }
+      } catch (e) {                                              // kbQueued showed it
+        if (!n.pending) saveFailed(ta, n, "name", shown);
+        else if (!ta._enc) { ta.classList.add("notsaved"); addDraft.set("day:" + k, shown); dayOpen[k] = "task"; }     // a new card isn't drawn again: its text goes to the day's add box
+      }
     })();
     return busy;
   };
@@ -4762,7 +4774,7 @@ async function cardCryptKey(n, ta) {
   if (res.error) { showError(res.error); return; }
   ta.value = res.next; ta.dispatchEvent(new Event("input"));
   if (res.mode === "remove") return;
-  if (!ta._enc) ta._enc = { text: ta.value, originals: [] };
+  if (!ta._enc) { ta._enc = { text: ta.value, originals: [], saved: visibleText(n.name) }; unsavedText.delete(n.id + "|name"); }
   ta._enc.text = ta.value; cardRevealed.set(n.id, ta._enc);
   ta.setSelectionRange(res.b, res.b);                        // stay in the card, cursor after the protected words: keep typing; it is saved sealed after a pause, and locks when you leave it
 }
@@ -4774,10 +4786,11 @@ function adLine(k, n) {                                       // n: a note node,
   if (n) ta.dataset.id = n.id; else ta.placeholder = "All-day note";
   if (n) { const lk = lockChips(adText(n)); if (lk.tokens.length) { ta._lock = lk; ta.value = lk.text; ta.title = LOCK_TIP; } else ta.value = adText(n); }
   let base = ta.value, timer = null, busy = null, saved = false; const fit = autoFit(ta);
+  if (n) putUnsaved(ta, n, "name"); else if (addDraft.has("ad:" + k)) { ta.value = addDraft.get("ad:" + k); ta.classList.add("notsaved"); }
   ta._flush = () => {
     clearTimeout(timer); timer = null; kbUnsaved.delete(ta);
     const shown = ta.value.replace(/\s*\n\s*/g, " ").trim();
-    if (!shown || shown === base.trim()) return busy || Promise.resolve();
+    if (!shown || shown === base.trim()) { if (!busy) { if (n) saveWorked(ta, n.id, "name"); else addDraft.delete("ad:" + k); } return busy || Promise.resolve(); }
     const lp = lockPrepare(ta, shown); if (!lp) return busy || Promise.resolve();
     busy = (async () => {
       try {
@@ -4787,11 +4800,16 @@ function adLine(k, n) {                                       // n: a note node,
             const nm = `${t2} !alld`;
             const r = await call("POST", "/nodes", { parent_id: k, name: nm, layoutMode: "bullets", position: "bottom" });
             n = { id: r.item_id, name: nm, priority: 1e9, parent_id: k }; ta.dataset.id = n.id; ta.placeholder = ""; (dayNotes[k] = dayNotes[k] || []).push(n); (dayAll[k] = dayAll[k] || []).push(n); adPending.delete(k);
-          } else { const mk = alldMark(n), name = applyEdit(n.name, mk ? `${t2} ${mk.text}` : t2); await call("POST", `/nodes/${n.id}`, { name }); n.name = name; }
-          base = ta._lock ? shown : adText(n); saved = true;
+          } else {
+            const theirs = await guardFresh(n, "name");
+            if (theirs != null) { base = adText(n); ta.value = base; saved = true; saveWorked(ta, n.id, "name"); return; }
+            const mk = alldMark(n), name = applyEdit(n.name, mk ? `${t2} ${mk.text}` : t2); await call("POST", `/nodes/${n.id}`, { name }); n.name = name; }
+          base = ta._lock ? shown : adText(n); saved = true; n._chk = Date.now(); addDraft.delete("ad:" + k); saveWorked(ta, n.id, "name");
           const re = lockAfterSave(ta, n); if (re != null) base = re;
         });
-      } catch (e) { /* kbQueued showed it */ }
+      } catch (e) {                                              // kbQueued showed it
+        if (n) saveFailed(ta, n, "name", shown); else { ta.classList.add("notsaved"); addDraft.set("ad:" + k, shown); }
+      }
     })();
     return busy;
   };
@@ -4901,20 +4919,21 @@ function cardNoteField(n, k, el, nameTa) {
   ta.className = "cd-note"; ta.rows = 1; ta.placeholder = "Note"; ta.setAttribute("aria-label", "Note"); ta.value = visibleText(n.note || ""); ta.readOnly = selMode;
   let base = ta.value, timer = null, saved = false, busy = null;
   const fit = autoFit(ta);
+  putUnsaved(ta, n, "note");
   ta._flush = () => {
     clearTimeout(timer); timer = null; kbUnsaved.delete(ta);
     const next = ta.value.replace(/\s+$/, "");
-    if (next === base.replace(/\s+$/, "")) return busy || Promise.resolve();
+    if (next === base.replace(/\s+$/, "")) { if (!busy) saveWorked(ta, n.id, "note"); return busy || Promise.resolve(); }
     busy = (async () => {
       try {
         await kbQueued(async () => {
           const t2 = await boardHooks.pipe("beforeSave", next, { node: n, field: "note" });
           const theirs = await guardFresh(n, "note");
-          if (theirs != null) { base = visibleText(theirs); ta.value = base; saved = true; return; }
+          if (theirs != null) { base = visibleText(theirs); ta.value = base; saved = true; saveWorked(ta, n.id, "note"); return; }
           const note = t2 === "" ? "" : applyEdit(n.note || "", t2);
-          await call("POST", `/nodes/${n.id}`, { note }); n.note = note; n._chk = Date.now(); base = next; saved = true;
+          await call("POST", `/nodes/${n.id}`, { note }); n.note = note; n._chk = Date.now(); base = next; saved = true; saveWorked(ta, n.id, "note");
         });
-      } catch (e) { /* kbQueued showed it */ }
+      } catch (e) { saveFailed(ta, n, "note", next); }           // kbQueued showed it
     })();
     return busy;
   };
@@ -6848,7 +6867,7 @@ async function eachItem(items, fn, wait = patient) {
   return { done, failed: null };
 }
 const SKIPPED = {};
-const deleteItem = (id) => call("DELETE", `/nodes/${id}`).catch((e) => { if (/\(404\)/.test(e.message || "")) return SKIPPED; throw e; });      // already gone: nothing to delete, or to bring back
+const deleteItem = (id) => call("DELETE", `/nodes/${id}`).then((r) => { unsavedText.delete(id + "|name"); unsavedText.delete(id + "|note"); return r; }).catch((e) => { if (/\(404\)/.test(e.message || "")) return SKIPPED; throw e; });      // already gone: nothing to delete, or to bring back
 const partly = (verb, r, total) => new Error(`${verb} ${r.done.length} of ${total}, then stopped: ${r.failed.message}`);
 
 // Move tasks (or a group's bullet) to the bottom of a day. items: [{ id, from, name }]. Remembered for Undo.
@@ -6992,6 +7011,7 @@ function makeAddBox(k) {
   add.title = "Date words work: tomorrow, fri, next mon, 11/5, Nov 5, in 3 days, next week. Shift+Enter adds it exactly as typed.";
   const hint = document.createElement("div");
   hint.className = "addhint"; hint.hidden = true;
+  addDrafted(add, "day:" + k);
   add.addEventListener("input", () => {
     const p = parseDateWords(add.value, todayDate());
     hint.hidden = !p;
@@ -6999,14 +7019,14 @@ function makeAddBox(k) {
   });
   if (dayFocus === k) { dayFocus = null; requestAnimationFrame(() => add.focus()); }
   add.addEventListener("keydown", async (e) => {
-    if (e.key === "Escape") { dayOpen[k] = null; render(); return; }
+    if (e.key === "Escape") { addDraft.delete("day:" + k); dayOpen[k] = null; render(); return; }
     if (e.key !== "Enter" || !add.value.trim()) return;
     dayFocus = k;
-    let name = add.value.trim(), target = k;
+    const typed = add.value.trim(); let name = typed, target = k;
     if (!e.shiftKey) { const p = parseDateWords(name, todayDate()); if (p) { name = p.name; target = p.k; } }
     add.value = ""; hint.hidden = true;
     await act(async () => {
-      const res = await call("POST", "/nodes", { parent_id: target, name, layoutMode: "todo", position: "bottom" });
+      const res = await addOrKeep(add, "day:" + k, typed, () => call("POST", "/nodes", { parent_id: target, name, layoutMode: "todo", position: "bottom" }));
       await loadDay(target);
       const id = res && res.item_id;
       const short = name.length > 40 ? name.slice(0, 39) + "…" : name;
@@ -8619,19 +8639,42 @@ function kbStat(msg, cls, ms) {
   el.textContent = msg; el.className = "kbsave" + (cls ? " " + cls : "");
   clearTimeout(kbStatTimer); if (ms) kbStatTimer = setTimeout(() => { el.textContent = ""; el.className = "kbsave"; }, ms);
 }
+/* Text whose save failed. A redraw makes the box again from what WorkFlowy has, so what you typed is kept here (in this tab only) and
+   put back, with a dashed outline, until a save works: leaving the box after clicking in it, or typing, sends it again. */
+const unsavedText = new Map();                                  // "id|field" -> { text: what the box showed, raw: the text it was typed over }
+function saveFailed(ta, n, field, text) {
+  ta.classList.add("notsaved");
+  if (n && n.id && !ta._enc) unsavedText.set(n.id + "|" + field, { text, raw: n[field] == null ? "" : String(n[field]) });     // (opened encrypted text is kept with its own box, and goes when you lock)
+}
+function saveWorked(ta, id, field) { ta.classList.remove("notsaved"); unsavedText.delete(id + "|" + field); }
+function putUnsaved(ta, n, field) {
+  const u = n && unsavedText.get(n.id + "|" + field); if (!u || ta._enc) return;
+  ta.value = u.text; ta._hid = false; ta.classList.add("notsaved"); ta.title = "Not saved yet. Click in and out of the text to try again.";
+}
+const addDraft = new Map();                                     // text of an add box whose task couldn't be added, by box
+function addDrafted(inp, key) {
+  if (addDraft.has(key)) inp.value = addDraft.get(key);
+  inp.addEventListener("input", () => { if (addDraft.has(key)) addDraft.set(key, inp.value); });
+}
+async function addOrKeep(inp, key, typed, fn) {                 // on failure the box gets its text back, in front of anything typed since
+  addDraft.delete(key);
+  try { return await fn(); }
+  catch (e) { const more = inp.isConnected && inp.value.trim() !== typed ? inp.value.trim() : ""; addDraft.set(key, more ? typed + " " + more : typed); throw e; }
+}
 // One write at a time, in order. If WorkFlowy says it is busy, wait the time it asks for and try again.
 // Save check: before overwriting a card/note, see whether WorkFlowy changed it since we loaded it.
 // Returns null to go ahead, or the WorkFlowy text when the user chose to keep WorkFlowy's version.
 async function guardFresh(n, field) {
   try {
     if (!n || n.pending || !n.id) return null;
-    if (n._chk && Date.now() - n._chk < 45000) return null;
+    const kept = unsavedText.get(n.id + "|" + field), moved = !!kept && kept.raw !== (n[field] == null ? "" : String(n[field]));    // typed over an older text: the board has read a newer one since
+    if (!moved && n._chk && Date.now() - n._chk < 45000) return null;
     const one = await call("GET", `/nodes/${n.id}`);
     n._chk = Date.now();
     const srv = one && (one.node || one);
     if (!srv || typeof srv !== "object") return null;
     const theirs = srv[field] == null ? "" : String(srv[field]);
-    const mine = n[field] == null ? "" : String(n[field]);
+    const mine = moved ? kept.raw : n[field] == null ? "" : String(n[field]);
     if (theirs === mine) return null;
     const keep = window.confirm("This " + (field === "note" ? "note" : "card") + " was changed in WorkFlowy (or another tab) since you opened it.\n\nOK = replace it with your version\nCancel = keep the WorkFlowy version and drop your edit");
     if (keep) return null;
@@ -8652,13 +8695,16 @@ function kbLiveField(n, ctx, sib, prev, out) {
   const rev = kbRevealed.get(n.id); if (rev) ta._enc = rev;      // an encrypted line you opened: shown as ⟦readable⟧, sealed again whenever it is saved
   const lk = rev ? null : lockChips(visibleText(n.name));
   if (lk && lk.tokens.length) { ta._lock = lk; ta.value = lk.text; ta.title = LOCK_TIP; } else ta.value = rev ? rev.text : visibleText(n.name);
-  let base = ta.value, timer = null;
+  if (rev && rev.saved == null) rev.saved = rev.text;
+  let base = rev ? rev.saved : ta.value, timer = null;
   const fit = autoFit(ta);
+  if (rev && ta.value !== base) ta.classList.add("notsaved");
+  putUnsaved(ta, n, "name");
   const clean = () => ta.value.replace(/\s*\n\s*/g, " ").trim();
   ta._flush = async () => {
     clearTimeout(timer); timer = null; kbUnsaved.delete(ta);
-    const shown = clean();
-    if (!shown || shown === base.trim()) return;                    // an empty line is never saved over a real one: Backspace on it deletes it
+    const shown = clean(), nid = n.id;
+    if (!shown || shown === base.trim()) { saveWorked(ta, nid, "name"); return; }                    // an empty line is never saved over a real one: Backspace on it deletes it
     const lp = lockPrepare(ta, shown); if (!lp) return;
     const next = lp.text;
     await kbQueued(async () => {
@@ -8670,12 +8716,14 @@ function kbLiveField(n, ctx, sib, prev, out) {
         n.id = r.item_id; n.pending = false; n._made = true; n.name = t2; ta.dataset.id = n.id; const row = ta.closest(".pl"); if (row) row.dataset.id = n.id;
       } else {
         const theirs = await guardFresh(n, "name");
-        if (theirs != null) { const o = kbFindNode(ctx.top, n.id); if (o) o.name = theirs; base = visibleText(theirs); ta.value = base; return; }
+        if (theirs != null) { const o = kbFindNode(ctx.top, n.id); if (o) o.name = theirs; base = visibleText(theirs); ta.value = base; saveWorked(ta, nid, "name"); return; }
         const name = applyEdit(n.name, t2); await call("POST", `/nodes/${n.id}`, { name }); n.name = name; n._chk = Date.now(); const o = kbFindNode(ctx.top, n.id); if (o) o.name = name;
       }
       base = ta._enc ? next : ta._lock ? shown : visibleText(n.name); kbDirty = true;
+      if (ta._enc) ta._enc.saved = next;
+      saveWorked(ta, nid, "name");
       const re = lockAfterSave(ta, n); if (re != null) base = re;
-    });
+    }).catch((e) => { saveFailed(ta, n, "name", shown); throw e; });
   };
   ta.addEventListener("input", () => { fit(); if (ta._enc) ta._enc.text = ta.value; kbUnsaved.add(ta); kbStat("Unsaved…"); clearTimeout(timer); timer = setTimeout(() => ta._flush().catch(() => {}), KB_PAUSE); });
   ta.addEventListener("blur", () => {
@@ -8873,7 +8921,7 @@ async function kbCryptKey(n, ta, ctx) {
   if (res.error) { kbStat(res.error, "note", 6000); return; }
   ta.value = res.next; ta.setSelectionRange(res.a, res.b); ta.dispatchEvent(new Event("input"));
   if (res.mode === "remove") { kbStat("That part will be saved as plain, readable text.", "note", 6000); return; }
-  if (!ta._enc) { const rv = { text: ta.value, originals: [] }; ta._enc = rv; kbRevealed.set(n.id, rv); }
+  if (!ta._enc) { const rv = { text: ta.value, originals: [], saved: visibleText(n.name) }; unsavedText.delete(n.id + "|name"); ta._enc = rv; kbRevealed.set(n.id, rv); }
   ta.setSelectionRange(res.b, res.b);                         // stay in the line, with the cursor after the protected words: keep typing; it is saved sealed after a pause, and the line closes when you leave it
 }
 // Several lines pasted into a line: the first goes in at the cursor, the rest become new lines at the end of the list, indented as pasted.
@@ -9010,18 +9058,19 @@ function kbNoteField(n, ctx) {
   const ta = document.createElement("textarea"); ta.className = "pe-nt"; ta.rows = 1; ta.dataset.for = n.id; ta.placeholder = "Note"; ta.setAttribute("aria-label", "Note"); ta.value = visibleText(n.note || "");
   let base = ta.value, timer = null;
   const fit = autoFit(ta);
+  putUnsaved(ta, n, "note");
   ta._flush = async () => {
     clearTimeout(timer); timer = null; kbUnsaved.delete(ta);
     const next = ta.value.replace(/\s+$/, "");
-    if (next === base.replace(/\s+$/, "")) return;
+    if (next === base.replace(/\s+$/, "")) { saveWorked(ta, n.id, "note"); return; }
     await kbQueued(async () => {
       const t2 = await boardHooks.pipe("beforeSave", next, { node: n, field: "note" });
       const theirs = await guardFresh(n, "note");
-      if (theirs != null) { const o2 = kbFindNode(ctx.top, n.id); if (o2) o2.note = theirs; base = visibleText(theirs); ta.value = base; return; }
+      if (theirs != null) { const o2 = kbFindNode(ctx.top, n.id); if (o2) o2.note = theirs; base = visibleText(theirs); ta.value = base; saveWorked(ta, n.id, "note"); return; }
       const note = t2 === "" ? "" : applyEdit(n.note || "", t2);
       await call("POST", `/nodes/${n.id}`, { note }); n.note = note; n._chk = Date.now(); const o = kbFindNode(ctx.top, n.id); if (o) o.note = note;
-      base = next; kbDirty = true;
-    });
+      base = next; kbDirty = true; saveWorked(ta, n.id, "note");
+    }).catch((e) => { saveFailed(ta, n, "note", next); throw e; });
   };
   ta.addEventListener("input", () => { fit(); kbUnsaved.add(ta); kbStat("Unsaved…"); clearTimeout(timer); timer = setTimeout(() => ta._flush().catch(() => {}), KB_PAUSE); });
   ta.addEventListener("blur", () => { ta._flush().then(() => { if (!ta.value.trim()) { if (kbNoteOpen === n.id) kbNoteOpen = null; if (!(n.note || "").trim() && !deferRedraw("kbRender", kbRender)) kbRender(); } }).catch(() => {}); setTimeout(flushRedraws, 40); });
@@ -9127,7 +9176,7 @@ function kbToggleKeys() {
 }
 document.getElementById("kbKeysBtn").onclick = (e) => { e.stopPropagation(); kbToggleKeys(); };
 document.addEventListener("click", (e) => { if (!kbKeysEl.hidden && !kbKeysEl.contains(e.target) && e.target.id !== "kbKeysBtn") kbKeysEl.hidden = true; });
-window.addEventListener("beforeunload", (e) => { if ([...kbUnsaved].some((t) => t.isConnected) || kbSaving) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if ([...kbUnsaved].some((t) => t.isConnected) || kbSaving || unsavedText.size) { e.preventDefault(); e.returnValue = ""; } });
 async function kbMoveToTitle(n, ta, ctx, t) {
   try { await ta._flush(); } catch (e) { return; }
   ta.blur();
@@ -10302,8 +10351,9 @@ async function ntDoSave() {
   const cur = ntCur;
   if (!cur || !ntDirty || ntText.readOnly) return;
   if (cur.isNew && ntUntouched) return;
-  const typed = ntText.value, nm = ntTitleEdited ? ntNameFromInput() : "";
-  ntDirty = false; ntSetStatus("Saving…", "busy");
+  const typed = ntText.value, titled = ntTitleEdited, nm = titled ? ntNameFromInput() : "";
+  ntDirty = ntTitleEdited = false;                        // set again by anything typed while this save runs
+  ntSetStatus("Saving…", "busy");
   try {
     let body = typed;
     if (ntEnc && NT_BR.test(typed)) {                      // ⟦readable⟧ parts go to WorkFlowy encrypted, never as they are
@@ -10322,11 +10372,12 @@ async function ntDoSave() {
       if (nm) cur.name = nm;
       const x = ntNotes.find((y) => y.id === cur.id); if (x) { x.note = body; if (nm) x.name = nm; }
     }
-    cur.note = body; ntTitleEdited = false;
+    cur.note = body;
     if (ntCur === cur) { ntSavedAt = new Date(); ntSetStatus(ntDirty ? "Unsaved changes" : "Saved " + ntSavedAt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })); ntFoot(); }
     ntRenderList(); refreshNotesCount();
   } catch (e) {
-    ntDirty = true; ntSetStatus("Not saved: " + e.message, "bad");
+    if (ntCur === cur) { ntDirty = true; if (titled) ntTitleEdited = true; }
+    ntSetStatus("Not saved: " + e.message, "bad");
   }
 }
 const ntLater = () => { clearTimeout(ntTimer); ntTimer = setTimeout(ntSave, 1000); ntSetStatus("Unsaved changes"); };

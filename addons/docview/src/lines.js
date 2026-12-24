@@ -395,7 +395,6 @@
           const at = entry ? entry.children.findIndex((c) => c.id === id) : -1;
           if (at !== i) store.move(id, rootId, i);
         }
-        kids = kids.filter((it) => it.id || it.md.trim() || it.note.trim());
         kids.forEach((it) => { if (it.id) it.id = store.realId(it.id); });
         baseline();
         store.touch([rootId]);
