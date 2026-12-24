@@ -245,3 +245,17 @@ board("the capture page adds a page's title, day words and link, and only when y
   await until("added", async () => (await w.names(FRI)).length === 2); const n = (await w.state()).nodes.find((x) => /^Contract/.test(x.name)); assert.match(n.name, /@10am ~15m$/); assert.ok(!/<renewal>/.test(n.name), "kept as text, not as a tag"); assert.match(n.note, /please confirm\nhttps:\/\/mail\.example\.com/);
   const r = await p.context().newPage(); await r.goto(w.url + "/capture#url=" + encodeURIComponent("javascript:alert(1)")); assert.equal(await r.locator("#name").inputValue(), ""); assert.ok(await r.locator("#linkRow").isHidden());
 });
+board("Android's Share menu: the text fills the form, a link inside it goes to the note", WEEK, async ({ p, w }) => {
+  const man = (await w.json("/manifest.webmanifest")).body.share_target; assert.equal(man.action, "/share");
+  const share = async (given) => {                              // as Android does it: another app posts the fields the manifest names
+    const q = await p.context().newPage(); await q.clock.install({ time: NOW }); await q.goto("about:blank");
+    await q.evaluate(([to, m, given]) => { const f = document.createElement("form"); f.method = m.method; f.action = to + m.action; f.enctype = m.enctype; for (const k of Object.keys(given)) { const i = document.createElement("textarea"); i.name = m.params[k]; i.value = given[k]; f.append(i); } document.body.append(f); f.submit(); }, [w.url, man, given]);
+    await q.waitForURL("**/capture*"); return { q, name: await q.locator("#name").inputValue(), link: await q.locator("#linkText").textContent() };
+  };
+  let s = await share({ title: "", text: "Standing desks: a buyer's guide https://example.com/desks?a=1&b=2" }); assert.equal(s.name, "Standing desks: a buyer's guide"); assert.match(s.link, /https:\/\/example\.com\/desks\?a=1&b=2$/);
+  assert.deepEqual(await w.writes(), []); await s.q.locator("#days").getByText("Tomorrow").click(); await s.q.locator("#go").click(); await until("added", async () => (await w.names(THU)).some((n) => n.startsWith("Standing desks"))); assert.match((await w.state()).nodes.find((n) => n.name.startsWith("Standing desks")).note, /example\.com\/desks/);
+  s = await share({ text: "https://example.com/a_(b)" }); assert.equal(s.name, "example.com/a_(b)"); assert.match(s.link, /a_\(b\)$/);
+  s = await share({ text: "See https://example.com/x." }); assert.equal(s.name, "See"); assert.match(s.link, /\/x$/);
+  s = await share({ text: "Buy <milk> & eggs" }); assert.equal(s.name, "Buy <milk> & eggs"); assert.ok(await s.q.locator("#linkRow").isHidden());
+  s = await share({ text: "word ".repeat(100) }); assert.ok(s.name.length < 130 && s.name.endsWith("…")); assert.match(s.link, /word word/);
+});

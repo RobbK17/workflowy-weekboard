@@ -6,6 +6,7 @@ Fixes found while writing tests for Panes, Daily notes, time blocking and the ph
 
 **There is a new folder to copy, `web`,** next to `server.js`. With `git pull` it comes by itself.
 
+- **Share from Android:** with the phone page installed on your home screen, **Week Board** is in the Share menu of other apps. The Add task form opens with the text filled in and the link in the note. Steps are in `docs/GUIDE.md`, "Capture".
 - **Text typed after Enter goes to the new line.** On a slow connection, "Car, Enter, Bike, Enter" typed quickly became one line, "CarBike", because the new line only opens once the one above is saved. What you type meanwhile is now kept for the new line. This was so in Panes, Daily notes, cards you edit in place and all-day notes; the add box in Panes lost the text.
 - **Time blocking:** letting go of a block's lower edge over the greyed-out Cancel or Save button left the drag stuck and ignored the new length.
 - **Review week fills the page,** like Plan day and Panes, with **← Week board** at the top left and its button highlighted. Go through several weeks with ‹ and ›: your choices and notes are kept, **Save 5 changes** saves them all, and you stay in the review. Under older weeks, open tasks go to this week, not to a week that is over.

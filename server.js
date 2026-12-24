@@ -1048,7 +1048,7 @@ async function guard(req, res, url) {
     return false;
   }
   const writes = !["GET", "HEAD", "OPTIONS"].includes(req.method);
-  if (writes && !originAllowed(req)) {
+  if (writes && url.pathname !== "/share" && !originAllowed(req)) {      // /share comes from another app; it saves nothing, it only opens the capture form
     const seen = `origin ${req.headers.origin || "(none)"}, sec-fetch-site ${req.headers["sec-fetch-site"] || "(none)"}, host ${req.headers.host || "(none)"}`;
     console.error(`Blocked a ${req.method} to ${url.pathname}: ${seen}; this board expects ${REMOTE ? PUBLIC.host : "localhost"}`);
     res.writeHead(403, { "Content-Type": "application/json" });
@@ -1071,6 +1071,7 @@ async function guard(req, res, url) {
     res.end();
     return false;
   }
+  if (url.pathname === "/share") return true;             // goes on to that form
   if (url.pathname === "/capture" && req.method === "GET") return true;      // only a form, with no data in it: it asks you to sign in when you press Add
   if (APP_ASSETS.has(url.pathname)) return true;          // the manifest and icons are fetched without the sign-in cookie
   if (sessionValid(req)) return true;
@@ -1142,10 +1143,12 @@ const APP_MANIFEST = {
   name: "Workflowy Week Board", short_name: "Week Board", description: "Your WorkFlowy tasks by day",
   start_url: "/m", scope: "/", display: "standalone", orientation: "any", background_color: "#f4f5f7", theme_color: "#2f6fed",
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" }, { src: "/icon-180.png", sizes: "180x180", type: "image/png" }],
+  // Android: once the board is on the home screen, "Week Board" is in the Share menu of other apps. The text comes in the body, so it isn't in any log.
+  share_target: { action: "/share", method: "POST", enctype: "application/x-www-form-urlencoded", params: { title: "title", text: "text", url: "url" } },
 };
 // The board's JSON routes: signed out, these answer 401 instead of redirecting to the sign-in page.
 const DATA_PATHS = new Set(["/moves", "/widgets", "/digest-auto", "/search", "/mirrors", "/calendar/counts", "/subcounts", "/filelines", "/groups/all", "/outline/export", "/item", "/done", "/filter", "/encrypted", "/resolve", "/update-check", "/addons", "/reminders", "/reminders/test", "/recurring/run", "/features", "/timeblocks", "/m/settings", "/d/settings", "/colors", "/sort-order", "/targets", "/resolve-target", "/calendar", "/calendar/config"]);
-const CORE_PATHS = new Set(["/", "/capture", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
+const CORE_PATHS = new Set(["/", "/capture", "/share", "/index.html", "/m", "/mobile.html", ...APP_ASSETS, "/login", "/logout", "/healthz", ...DATA_PATHS]);
 /* ---------- Phone page settings shared between devices ----------
    Off unless a device turns on "Share settings across my devices" on the phone page. Only a few known choices are kept
    (week length, Past due, Upcoming, completed tasks, tasks under bullets, Inbox), in one small file next to server.js.
@@ -2578,6 +2581,15 @@ function cachedPage(file, addons) {
   return text;
 }
 
+// What another app shares (Android's Share menu) goes to the capture form, after the # like the bookmark button's. Nothing is saved here.
+async function serveShare(req, res) {
+  let given = new URLSearchParams();
+  if (req.method === "POST") { try { given = new URLSearchParams(String(await readBody(req, 256 * 1024))); } catch (e) { /* far too long: the empty form */ } }
+  const out = new URLSearchParams();
+  for (const [k, n] of [["title", 300], ["text", 1000], ["url", 2000]]) { const v = (given.get(k) || "").slice(0, n); if (v) out.set(k, v); }
+  res.writeHead(303, { Location: "/capture" + (String(out) ? "#" + out : ""), "Cache-Control": "no-store" }); res.end();
+}
+
 async function handleRequest(req, res) {
   let url;
   try { url = new URL(req.url, "http://localhost"); } catch (e) { res.writeHead(400); return res.end(); }
@@ -2670,6 +2682,7 @@ async function handleRequest(req, res) {
       return res.end(body);
     } catch (e) { res.writeHead(404); return res.end("not found"); }
   }
+  if (url.pathname === "/share") return serveShare(req, res);
   if (url.pathname === "/capture") {
     let page;
     try { page = cachedPage("capture.html"); } catch (e) { res.writeHead(404); return res.end("The capture page (capture.html) is not installed."); }

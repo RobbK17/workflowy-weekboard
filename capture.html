@@ -37,7 +37,7 @@
 </main>
 <script>
 "use strict";
-/* The small Add task page for the browser's bookmark button and for an iPhone Shortcut (docs/GUIDE.md, "Capture").
+/* The small Add task page for the browser's bookmark button, Android's Share menu (through /share) and an iPhone Shortcut (docs/GUIDE.md, "Capture").
    What to add comes after the # in the address (title, url, text), which browsers don't send to the server, so it isn't in
    any log. Nothing is added until you press Add. The page holds no data itself, so it opens before you sign in. */
 const $ = (id) => document.getElementById(id), pad = (n) => String(n).padStart(2, "0");
@@ -50,9 +50,15 @@ const wf = { mark: true, rep: true };
 /*@include web/words.js*/
 
 const given = new URLSearchParams(location.hash.slice(1)), one = (k, n) => String(given.get(k) || "").replace(/\s+/g, " ").trim().slice(0, n);
-const link = /^(https?|mailto|message):/i.test(one("url", 2000)) ? one("url", 2000) : "", picked = one("text", 1000), title = one("title", 300);
-$("name").value = title || picked || (link ? link.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 120) : "");
-const quote = title && picked && picked !== title ? picked : "";                  // text you had selected goes into the note
+let link = one("url", 2000), picked = one("text", 1000); const title = one("title", 300);
+if (!/^(https?|mailto|message):/i.test(link)) { if (!picked && !/^[a-z][a-z0-9+.-]*:\S/i.test(link)) picked = link.slice(0, 1000); link = ""; }      // plain text shared as the address
+if (!link) {                                                 // most Android apps put the address inside the text: "Title https://…"
+  const m = /https?:\/\/[^\s<>"]+/i.exec(picked);
+  if (m) { link = m[0].replace(m[0].includes("(") ? /[.,;:!?'\]]+$/ : /[.,;:!?'\])]+$/, ""); picked = (picked.slice(0, m.index) + " " + picked.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim().replace(/^[.,;:|–—-]+\s*|\s*[|:–—-]+$/g, "").replace(/^[^\p{L}\p{N}]+$/u, ""); }
+}
+const long = !title && picked.length > 160;                  // a long text: its start is the task, all of it goes into the note
+$("name").value = title || (long ? picked.slice(0, 120).replace(/\s+\S*$/, "") + "…" : picked) || (link ? link.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 120) : "");
+const quote = (title && picked && picked !== title) || long ? picked : "";       // text you had selected goes into the note
 if (link || quote) { $("linkRow").hidden = false; $("linkText").textContent = "Keep in the note: " + [quote && "“" + (quote.length > 80 ? quote.slice(0, 79) + "…" : quote) + "”", link && (link.length > 90 ? link.slice(0, 89) + "…" : link)].filter(Boolean).join(" · "); }
 
 let inbox = null; try { const v = JSON.parse(localStorage.getItem("inboxNode") || "null"); if (v && /^[A-Za-z0-9_-]{8,40}$/.test(v.id)) inbox = v; } catch (e) { /* no Inbox chosen in this browser */ }
@@ -88,6 +94,7 @@ $("form").addEventListener("submit", async (e) => {
     if (r.status === 401) { say("Sign in first, then press Add again. ", true); const a = document.createElement("a"); a.href = "/login"; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Open sign-in"; $("msg").appendChild(a); $("go").disabled = false; return; }
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "the server answered " + r.status);
     $("form").hidden = true; say("Added to " + (to === "inbox" ? inbox.name || "Inbox" : to === key(today()) ? "today" : dayText(to)) + ". You can close this window.");
+    if (matchMedia("(display-mode: standalone)").matches) { const a = document.createElement("a"); a.href = "/m"; a.textContent = "Open Week Board"; $("msg").append(" ", a); }      // opened from the Share menu: there is no browser around it
     setTimeout(() => window.close(), 1200);
   } catch (err) { say("Couldn't add it: " + err.message + ". Your text is still here.", true); $("go").disabled = false; }
 });

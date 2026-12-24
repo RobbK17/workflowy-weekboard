@@ -9,7 +9,7 @@ The short version is in the [README](../README.md). This page has every way to r
 | `server.js` | A tiny Node server. It holds your API key, forwards requests to WorkFlowy, and serves the page. Your key never reaches the browser. |
 | `index.html`, `web/` | The board itself (a single page, no build step, no dependencies). The files in `web/` are parts of the page: the server puts them in as it serves it, so keep the folder next to `server.js`. |
 | `mobile.html`, `m-sw.js`, `icon-180.png`, `icon-192.png`, `icon-512.png` | The phone page (served at `/m`), its offline copy (`m-sw.js` keeps the page so the home screen opens it with no connection) and the app icons. Optional: without them the board still works and `/m` says it isn't installed. |
-| `capture.html` | The small Add task page (served at `/capture`) for the bookmark button and the iPhone Shortcut. |
+| `capture.html` | The small Add task page (served at `/capture`) for the bookmark button, Android's Share menu and the iPhone Shortcut. |
 | `workflowy-proxy/` | The recommended key proxy: a Cloudflare Worker (`worker.js`, `wrangler.toml`), its offline test (`test-proxy.mjs`) and setup steps (`QUICKSTART.md`). It runs on Cloudflare, not with the board. See "Keep your WorkFlowy key out of the board". |
 | `addons/` | Optional extras (see `addons/ADDONS.md`). Included: `crypt` (Encryption, see `addons/crypt/README.md`), `markdown` (Markdown notes, see `addons/markdown/README.md`) `assistant` (AI Assistant, beta, see `addons/assistant/ASSISTANT.md`) and `docview` (Document view, see `addons/docview/README.md`). Delete the folder and the board is the plain board. |
 | `CHANGELOG.md` | What changed in each version, with upgrade notes. |
