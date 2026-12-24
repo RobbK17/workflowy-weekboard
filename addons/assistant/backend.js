@@ -488,7 +488,9 @@ async function describeWrite(name, a, ctx) {
       const id = checkId(a.id), mode = String(a.mode || "replace").toLowerCase();
       if (mode !== "replace" && mode !== "append") throw new Error("mode must be 'replace' or 'append'");
       const txt = checkText(a.text, "note text");
-      if (mode === "append") noEnc(txt, "a note"); else restoreEnc((await taskNode(id)).note || "", txt, "note");     // refused here, before the card, if an encrypted part would be lost
+      const old = mode === "append" ? "" : (await taskNode(id)).note || "", had = oneLine(old).trim();
+      if (mode === "append") noEnc(txt, "a note"); else restoreEnc(old, txt, "note");     // refused here, before the card, if an encrypted part would be lost
+      if (had) return `Replace the whole note on "${await infoName(id)}" (now ${had.length.toLocaleString("en-US")} character${had.length === 1 ? "" : "s"}: "${clip(had, 80)}") with: "${clip(asTyped(a.text), 100)}"`;
       return `${mode === "append" ? "Add to" : "Set"} the note on "${await infoName(id)}": "${clip(asTyped(a.text), 100)}"`;
     }
     case "rename_item": {

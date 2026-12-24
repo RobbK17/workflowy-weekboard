@@ -4,7 +4,13 @@ A kanban-style week view for your WorkFlowy todos. Each day is a column, and eve
 
 <img width="1750" height="918" alt="Workflowy Week Board" src="https://github.com/user-attachments/assets/44ea2b16-ffdd-4d0f-b279-2f1305ac4577" />
 
-**Version 1.6.17**
+**Version 1.6.18**
+
+### What's new in 1.6.18
+
+- **Undo puts things back where they were.** A deleted or moved card returns to its old place, not the end of the list. The phone page now has Undo for a delete too, and says when lines under the task go with it.
+- **Repeats keep their day and don't stop.** `!every month` on the 31st goes back to the 31st after February, and repeats go on after the server was off for longer than a week.
+- **Outlook calendars** in another time zone show at the right hour.
 
 ### What's new in 1.6.17
 
@@ -412,7 +418,7 @@ Replace `server.js`, `index.html` and `mobile.html`, then **restart the server**
 | `CHANGELOG.md` | What changed in each version, with upgrade notes. |
 | `.gitignore` | Keeps secrets and the settings files the server writes out of git. |
 | `Dockerfile`, `fly.toml`, `.dockerignore` | Only for Option 3 (Fly.io). |
-| `deploy/weekboard.service`, `deploy/weekboard.env.example`, `deploy/Caddyfile` | Only for Option 2 (your own server). |
+| `weekboard.service`, `weekboard.env.example`, `Caddyfile` | Only for Option 2 (your own server). |
 
 ## Requirements
 
@@ -546,11 +552,13 @@ The board runs as a service on a Linux VPS (these steps assume Ubuntu or Debian)
    ```
    sudo useradd --system --home /opt/weekboard --shell /usr/sbin/nologin weekboard
    sudo mkdir -p /opt/weekboard
-   sudo cp server.js index.html /opt/weekboard/
+   sudo cp server.js index.html mobile.html m-sw.js icon-180.png icon-192.png icon-512.png /opt/weekboard/
+   sudo cp -R addons /opt/weekboard/
    ```
+   For the plain board without add-ons, skip the last line. The board only reads this folder: your settings, calendars and what reminders and repeats already did are kept in `/var/lib/weekboard`, which the service makes by itself.
 5. **Store the secrets** outside the project folder, readable only by root. Make a password first with `openssl rand -base64 24` and save it in your password manager.
    ```
-   sudo cp deploy/weekboard.env.example /etc/weekboard.env
+   sudo cp weekboard.env.example /etc/weekboard.env
    sudo chown root:root /etc/weekboard.env
    sudo chmod 600 /etc/weekboard.env
    sudo nano /etc/weekboard.env
@@ -558,15 +566,15 @@ The board runs as a service on a Linux VPS (these steps assume Ubuntu or Debian)
    Fill in `WORKFLOWY_API_KEY`, `BOARD_PASSWORD` and `PUBLIC_URL` (for example `https://board.example.com`). `DEPLOY_MODE=vps` is already in the file.
 6. **Start the service:**
    ```
-   sudo cp deploy/weekboard.service /etc/systemd/system/weekboard.service
+   sudo cp weekboard.service /etc/systemd/system/weekboard.service
    sudo systemctl daemon-reload
    sudo systemctl enable --now weekboard
    sudo journalctl -u weekboard -f
    ```
    The log should say `running at https://board.example.com (mode: vps, listening on 127.0.0.1:3000 ...)`. If it exits, the message says what's missing.
-7. **Set up HTTPS.** Edit `deploy/Caddyfile` so the first line is your domain (it must match `PUBLIC_URL`), then:
+7. **Set up HTTPS.** Edit `Caddyfile` so the first line is your domain (it must match `PUBLIC_URL`), then:
    ```
-   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+   sudo cp Caddyfile /etc/caddy/Caddyfile
    sudo systemctl reload caddy
    ```
    Caddy gets and renews the certificate by itself.
@@ -574,7 +582,8 @@ The board runs as a service on a Linux VPS (these steps assume Ubuntu or Debian)
 
 **Check it's closed properly:** `sudo ss -ltnp | grep 3000` should show `127.0.0.1:3000` and not `0.0.0.0:3000`. From another computer, `http://YOUR_SERVER_IP:3000` should not connect.
 
-**Updating:** copy the new `server.js` and `index.html` into `/opt/weekboard/`, then `sudo systemctl restart weekboard`.
+**Updating:** copy the files into `/opt/weekboard/` again as in step 4, then `sudo systemctl restart weekboard`.
+**Installed before 1.6.18?** Settings couldn't be saved with the old service file. Copy the new one once: `sudo cp weekboard.service /etc/systemd/system/weekboard.service`, then `sudo systemctl daemon-reload` and `sudo systemctl restart weekboard`.
 **Changing a secret:** edit `/etc/weekboard.env`, then `sudo systemctl restart weekboard`. If your WorkFlowy key may have leaked, create a new one at <https://workflowy.com/api-key> and put that in.
 
 ## Option 3: Fly.io (`DEPLOY_MODE=fly`)
@@ -1097,7 +1106,7 @@ Set `DEPLOY_MODE` to `local`, `vps` or `fly` (see "Choose how to run it"). On Wi
 Both are required in the hosted modes. The password needs at least 12 characters, and `PUBLIC_URL` must start with `https://`.
 
 **"Use https://..." or a redirect loop on a hosted mode**
-The address you typed doesn't match `PUBLIC_URL`, or the proxy isn't passing the original address along. On a VPS check that the Caddyfile name matches `PUBLIC_URL` and that the file uses `reverse_proxy` as in `deploy/Caddyfile`.
+The address you typed doesn't match `PUBLIC_URL`, or the proxy isn't passing the original address along. On a VPS check that the Caddyfile name matches `PUBLIC_URL` and that the file uses `reverse_proxy` as in `Caddyfile`.
 
 **"Too many attempts"**
 Five wrong passwords lock that address out for 15 minutes. Restarting the server also clears the lockout.

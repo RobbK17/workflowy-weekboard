@@ -108,6 +108,7 @@
   }
   const mirrorOf = (n) => { const m = n && n.data && n.data.mirror; return m && m.origin_id ? { mirrorOf: m.origin_id } : m && Array.isArray(m.mirror_ids) && m.mirror_ids.length ? { mirrors: m.mirror_ids.length } : {}; };
   // One level read straight from WorkFlowy, for a node the server's copy doesn't have yet (just created elsewhere, say).
+  const SHORT = /^[0-9a-f]{12}$/i;                                    // the id in a WorkFlowy link
   async function fromWorkflowy(id) {
     const r = await gate(() => call("GET", "/nodes?parent_id=" + encodeURIComponent(id)));
     if (r === null) throw new Error("WorkFlowy doesn't know this item any more.");
@@ -116,12 +117,14 @@
       completedAt: n.completedAt || null, modifiedAt: n.modifiedAt || null, childCount: null,   // childCount unknown: one level only
       ...mirrorOf(n),
     }));
+    if (SHORT.test(id) && kids.length && r.nodes[0].parent_id) id = r.nodes[0].parent_id;      // its lines know its full id
     const known = nodes.get(id) || {};
     return { id, name: known.name || "", note: known.note || "", layoutMode: known.layoutMode || "bullets", completedAt: known.completedAt || null,
       path: [], children: kids, truncated: 0, at: Date.now(), source: "live", mirrorOf: known.mirrorOf, mirrors: known.mirrors };
   }
 
   function load(id, opts) {
+    id = real(id);
     let have = entries.get(id);
     if (have && have.local && have.layoutMode === "table" && !have.table) have = null;   // a table made here: its grid comes from the server
     if (have && !opts.fresh) {
@@ -137,16 +140,18 @@
       for (let first = true; ; first = false) {
         while (store.pending) await idle();                        // a read never overtakes a write still on its way
         id = real(id);                                               // a new line has its real id by now
-        const before = writes;
+        const before = writes; entry = null;
         try { entry = await fromServer(id, fresh && first); }
         catch (e) {
           if (id === TOP || !/isn't in the server's copy/.test(e.message)) throw e;
-          entry = await fromWorkflowy(id);
+          if (SHORT.test(id)) try { entry = await fromServer(id, true); } catch (e2) { /* not in a fresh copy either: ask WorkFlowy itself */ }
+          if (!entry) entry = await fromWorkflowy(id);
         }
         if (writes === before) break;                              // something was written meanwhile: this answer may be older, read again
       }
-      entries.set(id, entry);
-      if (entry.id !== id) entries.set(entry.id, entry);             // asked by short id: keep it under the full id too
+      if (entry.id !== id && SHORT.test(id)) {            // asked by the short id of a link: from here on it goes by its full id
+        const from = id; id = entry.id; idMap.set(from, id); entries.set(id, entry); emit({ type: "id", from, to: id });
+      } else { entries.set(id, entry); if (entry.id !== id) entries.set(entry.id, entry); }
       remember(entry);
       emit({ type: "loaded", id, entry });
       return entry;

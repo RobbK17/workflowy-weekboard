@@ -367,15 +367,21 @@
         }
         const keep = new Set();
         const live = kids.filter((it) => it.id || it.md.trim() || it.note.trim());
+        /* Where each child goes: right after the one above it here. Lines added elsewhere meanwhile aren't in this list; they
+           keep their place, and nothing is moved unless you changed the order. */
+        const rows = () => { const e = store.peek(rootId); return e ? e.children.map((c) => c.id) : []; };
+        const mine = new Set(live.filter((it) => it.id).map((it) => store.realId(it.id)));
+        let above = null;                                              // the child handled last
+        const next = () => { const r = rows(), a = above ? r.indexOf(store.realId(above)) : -1; if (a >= 0) return a + 1; const first = r.findIndex((x) => mine.has(x)); return first < 0 ? r.length : first; };
         for (let i = 0; i < live.length; i++) {
           const it = live[i];
           if (!it.id) {
             const t = edit.mark(it.md), body = t ? t.text : it.md; if (t) it.type = t.layout;
-            it.id = store.create(rootId, i, namemd.fromMd(body), it.type);
+            it.id = store.create(rootId, next(), namemd.fromMd(body), it.type);
             if ((t && t.done) || it.done) store.setDone(it.id, true);
             if (it.note.trim()) store.setNote(it.id, namemd.fromMd(it.note, { note: true }), { quiet: true });
             it.md = nameLine(namemd.fromMd(body)); it.md0 = it.md; it.note0 = it.note; it.raw = namemd.fromMd(body); it.noteRaw = it.note.trim() ? namemd.fromMd(it.note, { note: true }) : "";
-            keep.add(store.realId(it.id));
+            keep.add(store.realId(it.id)); mine.add(store.realId(it.id)); above = it.id;
             continue;
           }
           const id = store.realId(it.id); keep.add(id);
@@ -391,9 +397,11 @@
             store.setNote(id, next, { quiet: true, base: o ? o.noteRaw : it.noteRaw });
             it.note0 = it.note; it.noteRaw = next;
           }
-          const entry = store.peek(rootId);
-          const at = entry ? entry.children.findIndex((c) => c.id === id) : -1;
-          if (at !== i) store.move(id, rootId, i);
+          const r = rows(), at = r.indexOf(id), up = above ? r.indexOf(store.realId(above)) : -1;
+          if (at < 0 || at < up || r.slice(up + 1, at).some((x) => mine.has(x))) {      // not the next of these children: you moved it
+            const to = next(); store.move(id, rootId, at >= 0 && at < to ? to - 1 : to);
+          }
+          above = id;
         }
         kids.forEach((it) => { if (it.id) it.id = store.realId(it.id); });
         baseline();

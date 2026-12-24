@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.17">
+<meta name="version" content="1.6.18">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -3207,7 +3207,7 @@ function openTbEdit(n, creating) {
       const next = note.value.replace(/\s+$/, "");
       if (next !== visibleText(n.note || "").replace(/\s+$/, "")) {
         if (!isNew) { const theirs = await guardFresh(n._orig || n, "note"); if (theirs != null) { note.value = visibleText(theirs); showToast("This note changed elsewhere. Check it and save again.", false); return; } }
-        fields.note = next === "" ? "" : (isNew ? next : applyEdit(n.note || "", next));
+        fields.note = next === "" ? "" : (isNew ? typedText(next) : applyEdit(n.note || "", next));
       }
     }
     closeTbEdit();
@@ -4291,7 +4291,7 @@ function makeGroupAdd(b, k, card) {
     add.value = "";
     const gname = (shownVisible(b.name) || "group").slice(0, 30);
     await act(async () => {
-      const res = await addOrKeep(add, "in:" + b.id, name, () => call("POST", "/nodes", { parent_id: b.id, name, layoutMode: "todo", position: "bottom" }));
+      const res = await addOrKeep(add, "in:" + b.id, name, () => call("POST", "/nodes", { parent_id: b.id, name: typedText(name), layoutMode: "todo", position: "bottom" }));
       await reloadBullet(b.id);
       emptyGroups.delete(b.id); saveEmptyGroups();
       loadPage();                         // the Daily page shows the group's lines too
@@ -4323,7 +4323,7 @@ function makeAddGroup(k) {
       busy = true;
       const name = inp.value.trim();
       await act(async () => {
-        const res = await addOrKeep(inp, "group:" + k, name, () => call("POST", "/nodes", { parent_id: k, name, layoutMode: "bullets", position: "bottom" }));
+        const res = await addOrKeep(inp, "group:" + k, name, () => call("POST", "/nodes", { parent_id: k, name: typedText(name), layoutMode: "bullets", position: "bottom" }));
         const id = res && res.item_id;
         await loadDay(k);
         loadPage();
@@ -4676,9 +4676,9 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
           const t2 = await boardHooks.pipe("beforeSave", t1, { node: n, field: "name" });
           const had = TIME_RE.test(n.name || "") || !!parseTag(n.name || "") || parseLeads(n.name || "").length > 0;
           if (n.pending) {
-            const r = await call("POST", "/nodes", { parent_id: k, name: t2, layoutMode: "todo", position: "bottom" });
+            const nm = typedText(t2), r = await call("POST", "/nodes", { parent_id: k, name: nm, layoutMode: "todo", position: "bottom" });
             if (addDraft.has("day:" + k)) { addDraft.delete("day:" + k); dayOpen[k] = null; }
-            n.id = r.item_id; n.pending = false; n.name = t2; el.dataset.id = n.id; ta.dataset.id = n.id; ta.placeholder = "";
+            n.id = r.item_id; n.pending = false; n.name = nm; el.dataset.id = n.id; ta.dataset.id = n.id; ta.placeholder = "";
             (cache[k] || (cache[k] = [])).push(n);
           } else {
             const theirs = await guardFresh(n, "name");
@@ -4827,7 +4827,7 @@ function adLine(k, n) {                                       // n: a note node,
         await kbQueued(async () => {
           const t2 = await boardHooks.pipe("beforeSave", lp.text, { node: n || {}, field: "name" });
           if (!n) {
-            const nm = `${t2} !alld`;
+            const nm = `${typedText(t2)} !alld`;
             const r = await call("POST", "/nodes", { parent_id: k, name: nm, layoutMode: "bullets", position: "bottom" });
             n = { id: r.item_id, name: nm, priority: 1e9, parent_id: k }; ta.dataset.id = n.id; ta.placeholder = ""; (dayNotes[k] = dayNotes[k] || []).push(n); (dayAll[k] = dayAll[k] || []).push(n); adPending.delete(k);
           } else {
@@ -5198,7 +5198,7 @@ async function addLines(parentId, items) {
     for (const it of items) {
       const level = Math.min(it.level - base, stack.length);   // can't skip a level
       const parent = level === 0 ? parentId : stack[level - 1];
-      const body = { parent_id: parent, name: it.name, position: "bottom" };
+      const body = { parent_id: parent, name: typedText(it.name), position: "bottom" };
       if (it.type && it.type !== "bullets") body.layoutMode = it.type;
       let res;
       try { res = await call("POST", "/nodes", body); }
@@ -5243,6 +5243,9 @@ function tokenize(raw) {
 }
 const visibleText = (raw) => tokenize(raw).map((t) => t.text).join("");
 const escapeMarkup = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Plain typed text, ready to store. WorkFlowy keeps text as HTML, so typed "<draft>" or "&lt;" would be read as code and vanish or change:
+// only text with something like that in it is escaped, everything else ("AT&T", "a < b") is sent as typed.
+const typedText = (s) => (/<[a-z\/!?]|&(?:#|(?:lt|gt|amp|quot|nbsp|copy|reg)\b)/i.test(s) || visibleText(s) !== s ? escapeMarkup(s) : s);
 
 // The stored text to save after the visible words were changed from what visibleText(raw) gave to `next`.
 // Plain text is sent as typed. Formatted text keeps its tags: only the words that changed are replaced.
@@ -5250,7 +5253,7 @@ function applyEditCore(raw, next) {
   const toks = tokenize(raw);
   const old = toks.map((t) => t.text).join("");
   if (old === next) return raw;
-  if (!toks.some((t) => t.raw !== t.text)) return next;
+  if (!toks.some((t) => t.raw !== t.text)) return typedText(next);
   let p = 0;
   while (p < old.length && p < next.length && old[p] === next[p]) p++;
   let s = 0;
@@ -5423,7 +5426,8 @@ function setCollapsed(id, on) {
 const countBelow = (x) => (x.children || []).reduce((t, c) => t + 1 + countBelow(c), 0);
 let pageNodes = [];
 let pageOffset = 0;          // which day's page the pane shows: 0 = today, -1 = yesterday, 1 = tomorrow...
-const pageDay = () => addDays(new Date(), pageOffset);
+let pageToday = todayDate(); // the "today" the pane counts from; rollPage moves it on after midnight
+const pageDay = () => addDays(pageToday, pageOffset);
 const pageKey = () => key(pageDay());
 let pageToken = 0;
 let addingFor = null;        // id of the line that currently has its "add under this line" box open
@@ -5449,8 +5453,21 @@ async function fetchTree(parent, depth, topLevel = false) {
   return nodes;
 }
 
+// After midnight: a pane on "today" goes on to the new day (once nobody is typing in it); a pane on another day stays on that day.
+function rollPage() {
+  const days = Math.round((todayDate() - pageToday) / 86400000);
+  if (!days || editorOpen() || pageLineFocused()) return false;
+  pageToday = todayDate();
+  if (pageOffset === 0) { addingFor = null; pageNodes = []; pageToken++; } else pageOffset -= days;
+  updatePageHeader();
+  return true;
+}
+const pageTick = () => { if (!document.hidden && !viewItem && rollPage()) loadPage(); };
+setInterval(pageTick, 30000);
+document.addEventListener("visibilitychange", pageTick);
 async function loadPage() {
   if (viewItem) return;                       // the item editor is open; Daily page reloads when you go back
+  rollPage();
   const token = ++pageToken;
   if (!pageNodes.length) pageTree.textContent = "Loading…";
   try {
@@ -5635,7 +5652,7 @@ function addRow(parent, level) {
     if (!name) return;
     input.disabled = true;
     try {
-      const body = { parent_id: parent.id, name, position: "bottom" };
+      const body = { parent_id: parent.id, name: typedText(name), position: "bottom" };
       if (t !== "bullets") body.layoutMode = t;
       try { await call("POST", "/nodes", body); }
       catch (err) {
@@ -6905,13 +6922,41 @@ const SKIPPED = {};
 const deleteItem = (id) => call("DELETE", `/nodes/${id}`).then((r) => { unsavedText.delete(id + "|name"); unsavedText.delete(id + "|note"); return r; }).catch((e) => { if (/\(404\)/.test(e.message || "")) return SKIPPED; throw e; });      // already gone: nothing to delete, or to bring back
 const partly = (verb, r, total) => new Error(`${verb} ${r.done.length} of ${total}, then stopped: ${r.failed.message}`);
 
+// Where lines were among their siblings before a move or delete, so Undo puts them back there and not at the end. items: [{ id, parent }].
+async function keepPlaces(items) {
+  const read = async (p) => { const d = await patient(() => call("GET", `/nodes?parent_id=${encodeURIComponent(p)}`)); return ((d && d.nodes) || []).slice().sort((a, b) => a.priority - b.priority).map((n) => n.id); };
+  const was = new Map(), came = new Map(); let now = new Map();
+  for (const p of new Set(items.map((i) => i.parent).filter(Boolean))) { try { was.set(p, await read(p)); } catch (e) { /* not known: Undo puts it at the end */ } }
+  return {
+    begin() { now = new Map(); },                            // each Undo looks at the list as it is then
+    async at(p, id) {                                        // the position to give it; null when it is there already
+      const old = was.get(p), i = old ? old.indexOf(id) : -1; if (i < 0) return "bottom";
+      try { if (!now.has(p)) now.set(p, await read(p)); } catch (e) { return "bottom"; }
+      const list = now.get(p), find = (x) => list.indexOf(came.get(x) || x);
+      if (find(id) >= 0) return null;
+      for (let j = i - 1; j >= 0; j--) { const k = find(old[j]); if (k >= 0) return k + 1; }
+      for (let j = i + 1; j < old.length; j++) { const k = find(old[j]); if (k >= 0) return k; }
+      return "bottom";
+    },
+    put(p, id, pos, newId) {                                 // it is back (a deleted line under a new id)
+      if (newId) came.set(id, newId);
+      const list = now.get(p); if (list) list.splice(pos === "bottom" ? list.length : pos, 0, newId || id);
+    },
+    async back(p, id) {                                      // moves one line back
+      const pos = await this.at(p, id); if (pos === null) return;
+      await patient(() => call("POST", `/nodes/${id}/move`, { parent_id: p, position: pos })); this.put(p, id, pos);
+    },
+  };
+}
+
 // Move tasks (or a group's bullet) to the bottom of a day. items: [{ id, from, name }]. Remembered for Undo.
 async function moveMany(items, dest) {
   const all = items.filter((it) => it.from !== dest);
   if (!all.length) return;
+  const places = await keepPlaces(all.map((it) => ({ id: it.id, parent: it.from })));
   const r = await eachItem(all, (it) => call("POST", `/nodes/${it.id}/move`, { parent_id: dest, position: "bottom" })), todo = r.done;
   pushUndo(todo.length === 1 ? `Moved “${todo[0].name}” to ${dayLabel(dest)}` : `Moved ${todo.length} tasks to ${dayLabel(dest)}`, async () => {
-    for (const it of todo) await patient(() => call("POST", `/nodes/${it.id}/move`, { parent_id: it.from, position: "bottom" }));
+    places.begin(); for (const it of todo) await places.back(it.from, it.id);
     await reloadParents([dest, ...todo.map((i) => i.from)]);
   });
   await reloadParents([dest, ...todo.map((i) => i.from)]);
@@ -6938,9 +6983,9 @@ async function snapshotTree(n) {
   return top;
 }
 // What it has made is noted on the copy itself: after a failure, calling it again goes on where it stopped instead of adding lines twice.
-async function restoreTree(parent, s, run) {
+async function restoreTree(parent, s, run, position) {
   run = run || patient;
-  const body = { parent_id: parent, name: s.name, layoutMode: s.layoutMode, position: "bottom" };
+  const body = { parent_id: parent, name: s.name, layoutMode: s.layoutMode, position: position === undefined || position === null ? "bottom" : position };
   if (s.note) body.note = s.note;
   if (s.files) body.files = s.files;                       // standalone: its files come back with it
   if (!s.madeId) { const res = await run(() => call("POST", "/nodes", body)); s.madeId = res && res.item_id; }
@@ -6953,11 +6998,17 @@ async function restoreTree(parent, s, run) {
 async function deleteMany(items) {
   const copies = new Map();
   for (const it of items) copies.set(it, await patient(() => snapshotTree(it.node)));
+  const places = await keepPlaces(items);
   const r = await eachItem(items, (it) => deleteItem(it.id));
-  const snaps = r.done.map((it) => ({ parent: it.parent, snap: copies.get(it) }));
+  const snaps = r.done.map((it) => ({ id: it.id, parent: it.parent, snap: copies.get(it) }));
   const cut = snaps.some((s) => s.snap.truncated);
   if (snaps.length) pushUndo((snaps.length === 1 ? `Deleted “${shortName(r.done[0].node)}”` : `Deleted ${snaps.length} tasks`) + (cut ? " (very large: part of it can't be restored)" : ""), async () => {
-    for (const s of snaps) await restoreTree(s.parent, s.snap);
+    places.begin();
+    for (const s of snaps) {
+      const made = s.snap.madeId, pos = made ? null : await places.at(s.parent, s.id);
+      const id = await restoreTree(s.parent, s.snap, null, pos);
+      if (!made && pos !== null) places.put(s.parent, s.id, pos, id);
+    }
     await reloadParents(snaps.map((s) => s.parent));
   });
   await reloadParents(items.map((i) => i.parent));
@@ -7061,7 +7112,7 @@ function makeAddBox(k) {
     if (!e.shiftKey) { const p = parseDateWords(name, todayDate()); if (p) { name = p.name; target = p.k; } }
     add.value = ""; hint.hidden = true;
     await act(async () => {
-      const res = await addOrKeep(add, "day:" + k, typed, () => call("POST", "/nodes", { parent_id: target, name, layoutMode: "todo", position: "bottom" }));
+      const res = await addOrKeep(add, "day:" + k, typed, () => call("POST", "/nodes", { parent_id: target, name: typedText(name), layoutMode: "todo", position: "bottom" }));
       await loadDay(target);
       const id = res && res.item_id;
       const short = name.length > 40 ? name.slice(0, 39) + "…" : name;
@@ -8417,7 +8468,7 @@ function kbAddRow(ctx, parentId, level) {
         (base.children = base.children || []).push(nn); kbSetOpen(lid, true); kbPendingFocus = { id: nn.id, caret: 0 }; kbRender();
         return;
       }
-      const req = { parent_id: parentId, name, position: "bottom" }; if (kind !== "bullets") req.layoutMode = kind;
+      const req = { parent_id: parentId, name: typedText(name), position: "bottom" }; if (kind !== "bullets") req.layoutMode = kind;
       const res = await call("POST", "/nodes", req); const id = res && res.item_id;
       if (level) kbSetOpen(parentId, true);          // a line you add under stays visible
       await ctx.reload();
@@ -8445,8 +8496,9 @@ function kbCalBar(n, ctx) {
       if (mode === "mirror") { try { await mirrorMany([{ id: n.id, from: k, name: (shownVisible(n.name) || "task").slice(0, 40), node: n }], to); kbDirty = true; await ctx.reload(); } catch (x) { showError(x.message); } return; }
       if (to === k) return;
       try {
+        const places = await keepPlaces([{ id: n.id, parent: k }]);
         await call("POST", `/nodes/${n.id}/move`, { parent_id: to, position: "bottom" }); kbDirty = true; await ctx.reload();
-        pushUndo(`Moved “${(shownVisible(n.name) || "task").slice(0, 40)}” to ${dayLabel(to)}`, async () => { await call("POST", `/nodes/${n.id}/move`, { parent_id: k, position: "bottom" }); await ctx.reload(); });
+        pushUndo(`Moved “${(shownVisible(n.name) || "task").slice(0, 40)}” to ${dayLabel(to)}`, async () => { places.begin(); await places.back(k, n.id); await ctx.reload(); });
       } catch (x) { showError(x.message); }
     }, { mirror: !n.pending });
   });
@@ -8750,8 +8802,8 @@ function kbLiveField(n, ctx, sib, prev, out) {
       if (ta._enc) { const r = await window.wbcryptLive.seal(next, ta._enc.originals); t1 = r.text; ta._enc.originals = r.originals; }
       const t2 = await boardHooks.pipe("beforeSave", t1, { node: n, field: "name" });
       if (n.pending) {
-        const r = await call("POST", "/nodes", { parent_id: sib.parentId, name: t2, layoutMode: kbType(n), position: "bottom" });
-        n.id = r.item_id; n.pending = false; n._made = true; n.name = t2; ta.dataset.id = n.id; const row = ta.closest(".pl"); if (row) row.dataset.id = n.id;
+        const nm = typedText(t2), r = await call("POST", "/nodes", { parent_id: sib.parentId, name: nm, layoutMode: kbType(n), position: "bottom" });
+        n.id = r.item_id; n.pending = false; n._made = true; n.name = nm; ta.dataset.id = n.id; const row = ta.closest(".pl"); if (row) row.dataset.id = n.id;
       } else {
         const theirs = await guardFresh(n, "name");
         if (theirs != null) { const o = kbFindNode(ctx.top, n.id); if (o) o.name = theirs; base = visibleText(theirs); ta.value = base; saveWorked(ta, nid, "name"); return; }
@@ -8988,7 +9040,7 @@ async function kbPaste(e, n, ta, sib, ctx) {
     for (const r of rows.slice(1)) {
       const parentId = r.lvl === 0 ? sib.parentId : lastAt[r.lvl - 1].id;
       const name = await boardHooks.pipe("beforeSave", r.body, { node: { id: "paste" }, field: "name" });
-      const res = await kbQueued(() => call("POST", "/nodes", { parent_id: parentId, name, layoutMode: r.type, position: "bottom" }));
+      const res = await kbQueued(() => call("POST", "/nodes", { parent_id: parentId, name: typedText(name), layoutMode: r.type, position: "bottom" }));
       lastAt[r.lvl] = { id: res.item_id }; lastAt.length = r.lvl + 1; lastId = res.item_id; made++;
       if (r.done) await kbQueued(() => call("POST", `/nodes/${res.item_id}/complete`));
     }
@@ -9142,10 +9194,11 @@ function kbMoveToDay(n, ta, sib, ctx) {
   const anchor = (ta && ta.isConnected ? ta : null) || kbMenu, oldParent = sib.parentId, oldType = kbType(n), label = (shownVisible(n.name) || "line").slice(0, 40);
   setTimeout(() => openMovePop(anchor, key(todayDate()), async (to) => {       // opened after the menu click has finished, or the page's click-away would close it at once
     if (!ISO_DAY.test(to)) return;
-    const toTask = oldType === "bullets" || oldType === "numbered";
+    const toTask = oldType === "bullets" || oldType === "numbered"; let places = null;
     try {
       if (ta && ta._flush) { try { await ta._flush(); } catch (e) { /* shown already */ } }
       await kbQueued(async () => {
+        places = await keepPlaces([{ id: n.id, parent: oldParent }]);
         await call("POST", `/nodes/${n.id}/move`, { parent_id: to, position: "bottom" });
         if (toTask) await call("POST", `/nodes/${n.id}`, { layoutMode: "todo" });
       });
@@ -9154,7 +9207,7 @@ function kbMoveToDay(n, ta, sib, ctx) {
       if (!toTask && oldType !== "todo") kbStat(`Moved to ${dayLabel(to)}. A ${oldType === "bullets" ? "bullet" : oldType.startsWith("h") ? "heading" : oldType} only shows on a day once it is a task.`, "note", 6000);
       else kbStat(`Moved to ${dayLabel(to)}` + (toTask ? " as a task" : ""), "", 3000);
       pushUndo(`Moved “${label}” to ${dayLabel(to)}`, async () => {
-        await call("POST", `/nodes/${n.id}/move`, { parent_id: oldParent, position: "bottom" });
+        places.begin(); await places.back(oldParent, n.id);
         if (toTask) await call("POST", `/nodes/${n.id}`, { layoutMode: oldType });
         kbDirty = true; await ctx.reload();
       });
@@ -9451,10 +9504,11 @@ async function kbDrop(e, col, laneId, laneLabel) {
   if (!it || typeof it.id !== "string" || !it.id || it.from === dest) return;
   const from = kbCols.find((c) => c.id === it.from), name = it.name || "card", where = col.kind === "calendar" ? dayLabel(dest) : laneLabel || (isK && kl ? `“${shownVisible(kl.name) || col.name}”` : `“${col.name}”`);
   try {
+    const places = await keepPlaces([{ id: it.id, parent: it.from }]);
     await call("POST", `/nodes/${it.id}/move`, { parent_id: dest, position: "bottom" }); kbDirty = true;
     await reloadAll();
     pushUndo(`Moved “${name}” to ${where}`, async () => {
-      await call("POST", `/nodes/${it.id}/move`, { parent_id: it.from, position: "bottom" });
+      places.begin(); await places.back(it.from, it.id);
       await reloadAll();
     });
   } catch (x) { showError(x.message); }
@@ -10135,11 +10189,12 @@ inboxBtn.addEventListener("drop", async (e) => {
   if (it.reorder || !inboxNode || !it.id || it.from === inboxNode.id) return;
   const dest = inboxNode.id, name = it.name || "item";
   await act(async () => {
+    const places = await keepPlaces([{ id: it.id, parent: it.from }]);
     await call("POST", `/nodes/${it.id}/move`, { parent_id: dest, position: "bottom" });
     await reloadParents([it.from]);
     refreshInboxCount();
     pushUndo(`Moved “${name}” to ${inboxNode ? inboxNode.name : "the Inbox"}`, async () => {
-      await call("POST", `/nodes/${it.id}/move`, { parent_id: it.from, position: "bottom" });
+      places.begin(); await places.back(it.from, it.id);
       await reloadParents([it.from]); refreshInboxCount();
     });
   });

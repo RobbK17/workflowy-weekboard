@@ -21,7 +21,24 @@ ExecStart=/usr/bin/node /opt/weekboard/server.js
 Restart=always
 RestartSec=5
 
-# Lock the service down: it only needs to read its own files and make outgoing web requests.
+# Settings and what reminders and repeats already did are kept in /var/lib/weekboard (made by systemd, writable by this service only).
+# A path set in /etc/weekboard.env is used instead of the one here.
+StateDirectory=weekboard
+StateDirectoryMode=0700
+Environment=REMINDER_STATE=/var/lib/weekboard/reminders.json
+Environment=RECURRING_STATE=/var/lib/weekboard/recurring.json
+Environment=FEATURES_STATE=/var/lib/weekboard/features.json
+Environment=TIMEBLOCKS_STATE=/var/lib/weekboard/timeblocks.json
+Environment=CALENDAR_STATE=/var/lib/weekboard/calendar.json
+Environment=MOBILE_SETTINGS_FILE=/var/lib/weekboard/mobile-settings.json
+Environment=DESKTOP_SETTINGS_FILE=/var/lib/weekboard/desktop-settings.json
+Environment=CARD_COLORS_FILE=/var/lib/weekboard/card-colors.json
+Environment=SORT_ORDER_FILE=/var/lib/weekboard/sort-order.json
+Environment=MARKDOWN_SETTINGS_FILE=/var/lib/weekboard/markdown-settings.json
+Environment=DOCVIEW_SETTINGS_FILE=/var/lib/weekboard/docview-settings.json
+Environment=DOCVIEW_SNAPSHOT_DIR=/var/lib/weekboard/docview-snapshots
+
+# Lock the service down: it only writes in /var/lib/weekboard, reads its own files and makes outgoing web requests.
 NoNewPrivileges=true
 PrivateTmp=true
 PrivateDevices=true
