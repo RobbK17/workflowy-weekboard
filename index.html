@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.20">
+<meta name="version" content="1.6.21">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -506,6 +506,7 @@
   .cnt { background: none; border: none; padding: 0; font: inherit; color: var(--muted); cursor: pointer; }
   .cnt:hover { color: var(--accent); text-decoration: underline; }
   .ver { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: 11px; color: var(--muted); text-align: right; }
+  #updText { white-space: nowrap; } #updText:not(:empty)::after { content: " · "; } #updText.bad { color: var(--late-text); font-weight: 600; }
   #verText, .ver a { white-space: nowrap; }      /* the version and the update notice each stay whole; the notice moves under the version if it must */
   #foot { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 0 16px 10px; }
   #foot .tools { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -604,6 +605,8 @@
   .adband textarea.ad-line:focus { background: rgba(255,255,255,.35); }
   .adband .admore { background: none; border: 0; color: inherit; opacity: .65; font-size: 11.5px; text-decoration: underline; cursor: pointer; padding: 1px 0; }
   .daytools { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; } .dtgrp { flex: 1; min-width: 0; }
+  .daytools-wrap .daytools { flex-wrap: wrap; gap: 0; } .daytools-wrap .dtool { padding: 4px; } .dtool.dtadd { font-size: 13px; opacity: 1; white-space: nowrap; color: var(--text); }
+  .underb { display: block; background: none; border: 0; padding: 0 4px; margin: 2px 0 0; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; } .underb:hover { text-decoration: underline; }
   .daytools-wrap { margin: 2px 0 0; } .daytools-wrap .daytools { margin: 0 0 4px; } .dtool.on { opacity: 1; background: rgba(0,0,0,.08); }
   .dtool { display: inline-flex; align-items: center; color: var(--muted); background: none; border: 0; padding: 4px 7px; margin: 0; font-size: 14px; line-height: 1.2; cursor: pointer; opacity: .6; text-decoration: none; border-radius: 6px; } .dtool:hover { opacity: 1; color: var(--accent); background: rgba(0,0,0,.06); }
   .adadd:not(.dtool) { background: none; border: 0; color: inherit; opacity: .55; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 2px 0; margin: 2px 0; } .adadd:not(.dtool):hover { opacity: 1; }
@@ -968,8 +971,8 @@
   .card.done .tbbadge { opacity: .5; }
   /* Time blocking button and panel */
   .dtool.tbbtn { flex: none; margin-left: auto; }   /* the time blocking clock: styled like the other icons, at the right end of today's icon row */
-  #tbPanel { position: fixed; top: 0; right: 0; bottom: 0; width: 370px; max-width: 100vw; z-index: 70; background: var(--card); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,.15); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .2s; }
-  #tbPanel.open { transform: translateX(0); }
+  #tbPanel { position: fixed; top: 0; right: 0; bottom: 0; width: 370px; max-width: 100vw; z-index: 70; background: var(--card); border-left: 1px solid var(--border); display: flex; flex-direction: column; transform: translateX(100%); visibility: hidden; transition: transform .2s, visibility 0s .2s; }      /* closed: no shadow at the window's edge, and Tab skips it */
+  #tbPanel.open { transform: translateX(0); visibility: visible; box-shadow: -8px 0 24px rgba(0,0,0,.15); transition: transform .2s; }
   #tbPanel header { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); }
   #tbPanel header h3 { flex: 1; margin: 0; font-size: 16px; }
   #tbPanel .tbx { border: none; background: none; font-size: 20px; color: var(--muted); cursor: pointer; padding: 4px 8px; }
@@ -1232,7 +1235,7 @@
     <button id="kbBtn" aria-pressed="false" title="Your chosen nodes as side-by-side panes (B)" style="display:inline-flex;align-items:center;gap:6px"><svg class="pic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l4.5 2v12L3 18zM7.5 8l4.5-2v12l-4.5 2zM12 6l4.5 2v12L12 18zM16.5 8L21 6v12l-4.5 2z"/></svg> Panes</button>
   </div>
   <div class="footright">
-    <div class="ver" id="ver"><span id="verText">Workflowy Week Board v1.6.0</span></div>
+    <div class="ver" id="ver"><span id="updText" title="When the board last read WorkFlowy. It looks again every 2 minutes; ↻ reloads everything now."></span><span id="verText">Workflowy Week Board v1.6.0</span></div>
   </div>
 </footer>
 
@@ -1282,7 +1285,7 @@
         <select id="optNested"><option value="off">Off</option><option value="group">Group</option><option value="flatten">Flatten</option></select></label>
       <label><input type="checkbox" id="optSubs"><span>Show sub-items<small>Show a count, and a checklist you can open.</small></span></label>
         <div class="srcs"><div class="sh">Other days<small>Tasks outside the days on the board.</small></div></div>
-      <label><input type="checkbox" id="optLate"><span>Show past due<small>Open tasks from before the days shown.</small></span></label>
+      <label><input type="checkbox" id="optLate"><span>Show past due<small>Open tasks from before today, whichever week you look at.</small></span></label>
       <label class="sel"><span>Past due range<small>How far back to look. Also used by Plan day's Bring in.</small></span>
         <select id="optRange"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4">4 weeks</option><option value="all">All</option></select></label>
       <label><input type="checkbox" id="optPast"><span>Past day alerts<small>Mark a past day that still has open tasks.</small></span></label>
@@ -1755,7 +1758,7 @@ const nestQueued = new Set();
 
 function getPref(k) { try { return localStorage.getItem(k) === "1"; } catch (e) { return false; } }
 function setPref(k, v) { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} }
-function loadNestedMode() { try { const v = localStorage.getItem("nested"); return v === "group" || v === "flatten" ? v : "off"; } catch (e) { return "off"; } }
+function loadNestedMode() { try { const v = localStorage.getItem("nested"); return v === "off" || v === "flatten" ? v : "group"; } catch (e) { return "group"; } }      // never chosen: Group, as on the phone page
 let kbReadEdit = (() => { try { return localStorage.getItem("kbReadEdit") !== "0"; } catch (e) { return true; } })();     // read mode: does clicking a line open the pop-up editor?
 const prefs = { nested: loadNestedMode(), hideDone: getPref("hideDone"), showLate: getPref("showLate"), showSoon: getPref("showSoon"), showSubs: getBool("showSubs", true), liveCards: getBool("liveCards", true), allDay: getBool("allDay", true), pastAlert: getBool("pastAlert", true), pastCount: getBool("pastCount", true), pastEdge: getBool("pastEdge", true), prioSort: getBool("prioSort", true), prioAbove: getBool("prioAbove", false), hideWkend: getBool("hideWkend", false), hideEst: getBool("hideEst", false) };
 // ---- Writing features: Settings → Writing features turns off what puts things into WorkFlowy. The switches live on the server (/features), so every browser and the phone page agree.
@@ -1982,7 +1985,13 @@ function busyMessage(text) {
   let wait = 0; try { wait = Math.ceil(Number(JSON.parse(text).retry_after) || 0); } catch (e) { /* not JSON */ }
   return "WorkFlowy is busy: too many requests at once. " + (wait > 0 ? `Wait about ${wait} second${wait === 1 ? "" : "s"} and try again.` : "Wait a few seconds and try again.");
 }
+let writeSeq = 0;      // goes up when a change starts and when it ends, so a quiet refresh knows that what it read may be old
 async function call(method, path, body) {
+  if (method === "GET") return callNow(method, path, body);
+  writeSeq++;
+  try { return await callNow(method, path, body); } finally { writeSeq++; }
+}
+async function callNow(method, path, body) {
   const res = await fetch(API + path, {
     method,
     headers: body ? { "Content-Type": "application/json" } : undefined,
@@ -2043,7 +2052,9 @@ async function loadNotes(keys) {
 }
 async function loadDay(k) {
   const data = await call("GET", `/nodes?parent_id=${k}`);
-  const nodes = data && data.nodes ? data.nodes : [];
+  putDay(k, data && data.nodes ? data.nodes : []);
+}
+function putDay(k, nodes) {
   noteBullet[k] = findNotesBullet(nodes); dayAll[k] = nodes;
   // Tasks only: skip plain bullets, headers, quotes and code blocks (anything not layoutMode "todo").
   const tasks = nodes.filter((n) => n.data && n.data.layoutMode === "todo");
@@ -2176,12 +2187,12 @@ function fullWeekKeys() {
   return [...Array(7)].map((_, i) => key(addDays(mon, i)));
 }
 
-// Day keys for the Past due and Upcoming panels. Both are relative to the days on screen:
-// Past due = days before the first visible day, Upcoming = days after the last visible day.
+// Day keys for the Past due and Upcoming panels.
+// Past due = days before today, whichever week is on screen (the same as Plan day and the phone page). Upcoming = days after the last visible day.
 // withHidden = true also covers a panel that is switched off (its count is shown at the bottom instead).
 function extraKeys(withHidden) {
   const days = weekDays();
-  const first = days[0], last = days[days.length - 1];
+  const first = todayDate(), last = days[days.length - 1];
   const late = [], soon = [];
   if (prefs.showLate || withHidden) {
     if (lateRange === "all") {
@@ -2207,7 +2218,7 @@ function extraKeys(withHidden) {
 
 // Finds which calendar months exist (one cheap request per month) so "All" skips empty ones.
 async function discoverMonths(force) {
-  const anchor = weekDays()[0];            // months are counted back from the first day on screen
+  const anchor = todayDate();              // months are counted back from today
   const todo = [];
   for (let i = 0; i < MAX_MONTHS_BACK; i++) {
     const mk = key(new Date(anchor.getFullYear(), anchor.getMonth() - i, 1)).slice(0, 7);
@@ -2232,7 +2243,7 @@ async function loadWeek(force = false) {
   const token = ++loadToken;
   const err1 = await loadMany(weekDays().map(key));
   if (token !== loadToken) return;
-  if (err1) showError(err1);
+  if (err1) showError(err1); else boardRead();
   await loadNotes(weekDays().map(key));
   if (token !== loadToken) return;
   await Promise.all(weekDays().map(key).map((k) => fetchSortOrder(k)));
@@ -2474,6 +2485,16 @@ function entryOpen(e) {
   return e.n.completedAt ? 0 : 1;
 }
 // Open tasks for a day, counting the ones under bullets when Nested is on (in either mode).
+// With Tasks under bullets off, a day still says how many open tasks it isn't showing (from the server's outline copy, no extra requests).
+function underHint(k) {
+  const n = prefs.nested === "off" && calCounts.days[k] ? calCounts.days[k].nested : 0;
+  if (!n) return null;
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "underb"; b.textContent = `+ ${n} under bullets`;
+  b.title = `${n} more open task${n === 1 ? " sits" : "s sit"} under a bullet on this day. Click to show tasks under bullets.`;
+  b.onclick = () => { nestedSel.value = "group"; nestedSel.onchange(); showToast("Tasks under bullets are shown. Settings → Week board changes it back.", false); };
+  return b;
+}
 function openCount(k) {
   let n = (cache[k] || []).filter((t) => !t.completedAt).length;
   if (prefs.nested !== "off") {
@@ -3765,6 +3786,7 @@ function render() {
     }
     for (const e of ents) list.appendChild(entryEl(e, false));
 
+    { const u = underHint(k); if (u) head.appendChild(u); }
     head.appendChild(dayTools(k));
     // Time blocking button (today only): at the right end of the icon row, so it never takes width from the day name and counts
     if (k === todayKey) {
@@ -3834,6 +3856,7 @@ function render() {
         const d = keyToDate(k), open = openCount(k), stale = prefs.pastAlert && k < todayKey && open > 0;
         const secHead = document.createElement("div"); secHead.className = "colhead";
         secHead.innerHTML = `<h2>${dn(k)} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}<span class="on">${open}</span>${OPEN_WORD}${(() => { const t = estFor(k); return t.mins ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
+        { const u = underHint(k); if (u) secHead.appendChild(u); }
         secHead.appendChild(dayTools(k));
         { const band = allDayBand(k); if (band) secHead.appendChild(band); }
         { const cb = calBand(k); if (cb) secHead.appendChild(cb); }
@@ -3912,7 +3935,8 @@ function renderCounters() {
   const box = document.getElementById("counters");
   const parts = [];
   const { late, soon } = extraKeys(true);
-  const sum = (keys) => keys.reduce((t, k) => t + openCount(k), 0);
+  const real = (t) => !t.completedAt && !BLK_RE.test(plain(t.name));           // template blocks don't count, as in the panels
+  const sum = (keys) => keys.reduce((t, k) => t + (cache[k] || []).filter(real).length + (prefs.nested === "off" ? 0 : (dayBullets[k] || []).reduce((s, b) => s + ((nest[b.id] && nest[b.id].todos) || []).filter(real).length, 0)), 0);
   const add = (pref, label, keys, optId) => {
     if (prefs[pref]) { peek[pref] = false; return; }
     const b = document.createElement("button");
@@ -4314,7 +4338,7 @@ function makeAddGroup(k) {
     const inp = document.createElement("input");
     inp.className = "gname"; inp.placeholder = "Group name, then Enter"; inp.maxLength = 200; addDrafted(inp, "group:" + k);
     wrap.replaceChildren(inp);
-    if (dayFocus === k) { dayFocus = null; requestAnimationFrame(() => inp.focus()); }
+    if (dayFocus === k) requestAnimationFrame(() => { if (!inp.isConnected) return; inp.focus(); if (dayFocus === k) dayFocus = null; });
     let busy = false;
     const close = () => { if (!busy) { dayOpen[k] = null; render(); } };
     inp.addEventListener("blur", close);
@@ -4345,7 +4369,7 @@ function makeAddGroup(k) {
 let nestTimer = null;
 function scheduleNested() {
   if (prefs.nested === "off") return;
-  const { late, soon } = extraKeys(peek.showLate || peek.showSoon);
+  const { late, soon } = extraKeys(lateRange !== "all" || peek.showLate || peek.showSoon);      // read for the counts at the bottom too, except for "All" (that can be hundreds of bullets)
   for (const k of [...new Set([...weekDays().map(key), ...fullWeekKeys(), ...late, ...soon, ...(planMode ? [planDay, ...planPastKeys()] : [])])]) {     // Plan day: the groups on its past-due days too
     for (const b of dayBullets[k] || []) {
       if (nest[b.id] || nestQueued.has(b.id)) continue;
@@ -4657,8 +4681,8 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
   if (rev && rev.saved == null) rev.saved = rev.text;
   let base = rev ? rev.saved : ta.value, timer = null, saved = false, busy = null;
   const fit = autoFit(ta);
-  // !p1, ~30m and ^9am are hidden while the card is at rest (badges show them) and come back when you click in. While hidden, nothing is ever saved from the box.
-  const hideText = () => { if (n.pending || ta._enc || ta._lock) return null; const h = dropMeta(base); return h && h !== base ? h : null; };
+  // !p1, ~30m, ^9am and !every … are hidden while the card is at rest (badges show them) and come back when you click in. While hidden, nothing is ever saved from the box.
+  const hideText = () => { if (n.pending || ta._enc || ta._lock) return null; const h = dropRepeat(dropMeta(base)); return h && h !== base ? h : null; };
   { const h0 = hideText(); if (h0 != null) { ta.value = h0; ta._hid = true; } }
   if (rev && ta.value !== base) ta.classList.add("notsaved");
   putUnsaved(ta, n, "name");
@@ -4926,7 +4950,7 @@ function dayTools(k) {
   const wrap = document.createElement("div"); wrap.className = "daytools-wrap";
   const row = document.createElement("div"); row.className = "daytools";
   const open = dayOpen[k] || null, flip = (w) => () => { dayOpen[k] = open === w ? null : w; dayFocus = dayOpen[k] ? k : null; render(); };
-  row.appendChild(dtBtn("task", "Add task", open === "task", flip("task"))); row.lastChild.classList.add("dtadd");
+  { const a = dtBtn("task", "Add task", open === "task", flip("task")); a.classList.add("dtadd"); a.textContent = "+ Add task"; a.setAttribute("aria-expanded", open === "task" ? "true" : "false"); row.appendChild(a); }
   if (prefs.nested === "group") { const g = dtBtn("group", "Add group: a bullet that tasks can be added under", open === "group", flip("group")); g.classList.add("addgrp"); row.appendChild(g); }
   const n = adAddBtn(k); if (n) row.appendChild(n);
   wrap.appendChild(row);
@@ -5088,8 +5112,10 @@ async function calCountsFor(from, to) {
   calCounts.busy = true;
   try {
     const r = await api(`/calendar/counts?from=${from}&to=${to}`);
+    const under = () => weekDays().map((d) => (calCounts.days[key(d)] || {}).nested || 0).join(), was = under();
     calCounts = { range, at: Date.now(), days: (r && r.days) || {}, busy: false };
     renderCal();
+    if (prefs.nested === "off" && under() !== was) redrawSoon();          // the "+ 2 under bullets" lines
   } catch (e) { calCounts.busy = false; calCounts.at = Date.now(); calCounts.range = range; }   // no dots from the copy this minute; loaded days still have theirs
 }
 function calDayCounts(k) {
@@ -6754,14 +6780,49 @@ function remTick() {
 setInterval(remTick, 15000);
 setInterval(() => remPoll(false), 90000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { remPoll(false); refreshNotes(); } });
-// Back on the board after being away (say you edited the notes in WorkFlowy): read the all-day notes of the visible days again, at most every 20 seconds.
-let adLastRefresh = Date.now();
-async function refreshNotes() {
-  if (!prefs.allDay || Date.now() - adLastRefresh < 20000) return;
-  adLastRefresh = Date.now();
-  const keys = weekDays().map(key); if (span === 5) keys.push(...fullWeekKeys().filter((k) => !keys.includes(k)));
-  try { await Promise.all(keys.map((k) => loadDay(k))); await loadNotes(keys); render(); } catch (e) { /* the next load shows any problem */ }
+// The days on screen are read again quietly: every 2 minutes while the board is visible, and on coming back to it (at most
+// every 20 seconds). Nothing is touched while you type, drag, select or have a menu open, or when something was saved
+// meanwhile, and the board is only drawn again when something changed.
+const QUIET_MS = 120000, QUIET_MAX = 900000;
+let boardReadAt = 0, quietNext = 0, quietGap = QUIET_MS, quietBusy = false, quietFailed = false;
+function boardRead() { boardReadAt = Date.now(); quietGap = QUIET_MS; quietNext = boardReadAt + quietGap; quietFailed = false; paintUpdated(); }
+function paintUpdated() {
+  const el = document.getElementById("updText"); if (!el || !boardReadAt) return;
+  const min = Math.floor((Date.now() - boardReadAt) / 60000);
+  el.textContent = quietFailed ? "Not updated since " + fmtTime(new Date(boardReadAt).getHours(), new Date(boardReadAt).getMinutes()) : min < 1 ? "Updated just now" : min < 60 ? `Updated ${min} min ago` : "Updated at " + fmtTime(new Date(boardReadAt).getHours(), new Date(boardReadAt).getMinutes());
+  el.classList.toggle("bad", quietFailed);
 }
+function quietHold() {
+  const a = document.activeElement;
+  return document.hidden || editorOpen() || kbSaving > 0 || kbUnsaved.size > 0 || !!holdDrag || selMode || !!movePop || !kbMenu.hidden
+    || !!(a && a.matches && a.matches("#board input:not([type=checkbox]), #extras input:not([type=checkbox]), #dayPop input:not([type=checkbox]), .planpane input:not([type=checkbox])"));
+}
+const quietSig = (nodes) => JSON.stringify([...nodes].sort((a, b) => (a.id < b.id ? -1 : 1)).map((n) => [n.id, n.name || "", n.note || "", !!n.completedAt, n.priority, (n.data && n.data.layoutMode) || ""]));
+async function quietRefresh() {
+  if (quietBusy || !boardReadAt || loadingExtras || quietHold()) return;
+  quietBusy = true;
+  const seq = writeSeq, token = loadToken;
+  try {
+    const keys = [...new Set([...weekDays().map(key), ...(span === 5 ? fullWeekKeys() : []), key(todayDate()), ...(planMode ? [planDay] : [])])].filter((k) => k in cache);
+    const read = (id) => gate(() => call("GET", `/nodes?parent_id=${id}`)).then((d) => (d && d.nodes) || []);
+    const days = await Promise.all(keys.map(async (k) => ({ k, nodes: await read(k) })));
+    const ids = prefs.nested === "off" ? [] : [...new Set(keys.flatMap((k) => (dayBullets[k] || []).map((b) => b.id)))].filter((id) => nest[id] && days.some((d) => d.nodes.some((n) => n.id === id)));
+    const groups = await Promise.all(ids.map(async (id) => ({ id, todos: (await read(id)).filter((n) => n.data && n.data.layoutMode === "todo").sort((a, b) => a.priority - b.priority) })));
+    if (seq !== writeSeq || token !== loadToken || quietHold()) return;             // tried again in a moment
+    const newDays = days.filter((d) => quietSig(d.nodes) !== quietSig(dayAll[d.k] || [])), newGroups = groups.filter((g) => !nest[g.id] || quietSig(g.todos) !== quietSig(nest[g.id].todos));
+    const old = keys.filter((k) => noteBullet[k]);                                      // lines under an old notes bullet are read on their own
+    boardRead();
+    if (!newDays.length && !newGroups.length && !old.length) return;                    // the cards keep the lines they were drawn from
+    for (const d of newDays) putDay(d.k, d.nodes);
+    for (const g of newGroups) { nest[g.id] = { todos: g.todos }; if (window._grpRefreshOne) window._grpRefreshOne(g.id); }
+    await loadNotes([...new Set([...newDays.map((d) => d.k), ...old])]);
+    render();
+  } catch (e) {                                                                         // no connection, or WorkFlowy is busy: wait longer each time, and say so
+    quietFailed = true; quietGap = Math.min(quietGap * 2, QUIET_MAX); quietNext = Date.now() + Math.max(quietGap, (e.retryAfter || 0) * 1000); paintUpdated();
+  } finally { quietBusy = false; }
+}
+function refreshNotes() { if (Date.now() - boardReadAt >= 20000) quietRefresh(); }
+setInterval(() => { paintUpdated(); if (boardReadAt && Date.now() >= quietNext) quietRefresh(); }, 15000);
 window.addEventListener("focus", () => refreshNotes());
 
 function remNotifyState() {
@@ -7021,16 +7082,48 @@ const DATE_RULES = [
     return m[3] ? realDate(Number(m[3]), mo, d) : upcoming(mo, d, base);
   }],
 ];
-// Returns { name, k } when the text ends in a date phrase (and has something left in front of it), else null.
-function parseDateWords(text, base) {
-  let body = text.trim(), mm;
-  const metas = [];                       // a priority or estimate after the date words ("Call Bob fri !p1 ~30m") is set aside and kept
-  while ((mm = /\s+(!p[1-4]|~\d[\d.]*(?:h\d*m?|m))$/i.exec(body))) { metas.unshift(mm[1]); body = body.slice(0, mm.index); }
-  const r = parseDateWordsOnly(body, base);
-  return r && metas.length ? { ...r, name: r.name + " " + metas.join(" ") } : r;
+// What a new task's text says about when: the last words are read as a day ("fri", "Nov 5"), a day and a time ("fri 3pm" sets a
+// reminder, @3pm), or a repeat ("every monday" becomes !every monday, on the first Monday). Tags after them (!p1, ~30m) are kept.
+// base: today. col: the day the box belongs to (not a day for the Inbox). Returns { name, k, rep, time }, or null: add it as typed.
+// The same code is in index.html and mobile.html; test/quickadd.js checks both.
+const QA_TAG = /\s+(!p[1-4]|!1[hdw]|~\d[\d.]*(?:h\d*m?|m)|@\d{1,2}(?::\d{2}(?:[ap]m)?|[ap]m)|\^\d{1,2}(?::\d{2})?(?:[ap]m)?)$/i;
+const QA_TIME = /(?:\s+at)?\s+(?:(\d{1,2})(?::(\d{2}))?\s?([ap]m)|(\d{1,2}):(\d{2}))$/i;
+const QA_EVERY = new RegExp(`\\s!?every\\s+(other\\s+)?(weekdays?|month-end|(?:\\d{1,3}\\s+)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)(?:${DOW_PAT}))*)((?:\\s+until\\s+\\d{4}-\\d{2}-\\d{2})?(?:\\s+x\\d+)?)$`, "i");
+function qaTime(m) {
+  const h = Number(m[1] || m[4]), mi = Number(m[2] || m[5] || 0);
+  if (mi > 59 || (m[3] ? h < 1 || h > 12 : h > 23)) return "";
+  return "@" + h + (mi || !m[3] ? ":" + String(mi).padStart(2, "0") : "") + (m[3] || "").toLowerCase();
 }
-function parseDateWordsOnly(text, base) {
-  const t = " " + text.trim();           // leading space lets every pattern demand a word break
+function parseDateWords(text, base, col) {
+  let body = " " + text.trim(), m;
+  const tags = [];
+  while ((m = QA_TAG.exec(body))) { tags.unshift(m[1]); body = body.slice(0, m.index); }
+  const t = wf.mark !== false && !/\s@\d/.test(body + " " + tags.join(" ")) ? QA_TIME.exec(body) : null, time = t ? qaTime(t) : "";
+  const r = (time && parseWhen(body.slice(0, t.index), base, col, time)) || parseWhen(body, base, col, "");
+  return r && { ...r, name: [r.name, r.time, r.rep, ...tags].filter(Boolean).join(" ") };
+}
+function parseWhen(body, base, col, time) {
+  const m = QA_EVERY.exec(body);
+  if (!m) { const d = parseDay(body, base); return d && { ...d, rep: "", time }; }
+  let spec = m[2].toLowerCase().replace(/\s*(?:,\s*and|,|&|\band\b)\s*/g, ",").replace(/\s+/g, " ").replace(/^weekday$/, "weekdays"), days = null;
+  const first = WEEKDAY_NUM[spec.split(",")[0]];
+  if (first !== undefined) days = spec.split(",").map((x) => WEEKDAY_NUM[x]);
+  else if (spec === "weekdays") days = [1, 2, 3, 4, 5];
+  if (m[1]) {                                             // "every other monday" is every 2 weeks, from a Monday
+    if (days && days.length === 1) spec = "2 weeks"; else if (/^(day|week|month|year)$/.test(spec)) spec = "2 " + spec + "s"; else return null;
+  }
+  let name = body.slice(0, m.index).trim();
+  const t = time || wf.mark === false || /(^|\s)@\d/.test(name) ? null : QA_TIME.exec(name), at = t ? qaTime(t) : "";
+  if (at) { time = at; name = name.slice(0, t.index).trim(); }              // "7am every monday"
+  if (!name || wf.rep === false) return null;            // Repeating tasks are off in Settings: the words stay as they are
+  const rep = "!every " + spec + m[3].toLowerCase(), said = parseDay(" " + name, base);
+  if (said) return { ...said, rep, time };               // "Pay rent 1/1 every month"
+  const own = /^\d{4}-\d{2}-\d{2}$/.test(col || "") ? new Date(col + "T00:00:00") : base;
+  let d = days && own < base ? base : own;
+  if (days) while (!days.includes(d.getDay())) d = addDays(d, 1);
+  return { name, k: key(d), rep, time };
+}
+function parseDay(t, base) {                              // t starts with a space, so every pattern can ask for a word break
   for (const [re, f] of DATE_RULES) {
     const m = t.match(re);
     if (!m) continue;
@@ -7039,9 +7132,13 @@ function parseDateWordsOnly(text, base) {
     if (!d) continue;
     const name = t.slice(1, m.index).replace(/\s+(on|by|due)$/i, "").trim();
     if (!name) return null;              // "tomorrow" on its own is just a task called tomorrow
+    if (/(^|\s)!?every(\s+(other|last|first|second|third|fourth|\d+(st|nd|rd|th)?))?$/i.test(name)) return null;      // "every 1st monday": a repeat the board doesn't know, so nothing is taken out
     return { name, k: key(d) };
   }
   return null;
+}
+function qaSays(p) {                                      // for the hint: " · repeats every Mon · 🔔 3pm"
+  return (p.rep ? " · 🔁 " + repeatLabel(parseRepeat(p.rep)) : "") + (p.time ? " · 🔔 " + p.time.slice(1) : "");
 }
 
 // The Add task box (used by every day column and by Plan day).
@@ -7049,26 +7146,27 @@ function makeAddBox(k) {
   const wrap = document.createElement("div");
   const add = document.createElement("input");
   add.className = "add"; add.placeholder = "+ Add task"; add.enterKeyHint = "done";
-  add.title = "Date words work: tomorrow, fri, next mon, 11/5, Nov 5, in 3 days, next week. Shift+Enter adds it exactly as typed.";
+  add.title = "Date words work: tomorrow, fri, next mon, 11/5, Nov 5, in 3 days, next week. So do a time after them (fri 3pm) and repeats (every monday, every 2 weeks). Shift+Enter adds it exactly as typed.";
   const hint = document.createElement("div");
   hint.className = "addhint"; hint.hidden = true;
   addDrafted(add, "day:" + k);
   add.addEventListener("input", () => {
-    const p = parseDateWords(add.value, todayDate());
+    const p = parseDateWords(add.value, todayDate(), k);
     hint.hidden = !p;
-    if (p) hint.textContent = `→ ${dayLabel(p.k)} · Shift+Enter adds it here as typed`;
+    if (p) hint.textContent = `→ ${dayLabel(p.k)}${qaSays(p)} · Shift+Enter adds it here as typed`;
   });
-  if (dayFocus === k) { dayFocus = null; requestAnimationFrame(() => add.focus()); }
+  if (dayFocus === k) requestAnimationFrame(() => { if (!add.isConnected) return; add.focus(); if (dayFocus === k) dayFocus = null; });      // drawn again before the next frame: the new box takes the cursor
   add.addEventListener("keydown", async (e) => {
     if (e.key === "Escape") { addDraft.delete("day:" + k); dayOpen[k] = null; render(); return; }
     if (e.key !== "Enter" || !add.value.trim()) return;
     dayFocus = k;
     const typed = add.value.trim(); let name = typed, target = k;
-    if (!e.shiftKey) { const p = parseDateWords(name, todayDate()); if (p) { name = p.name; target = p.k; } }
+    if (!e.shiftKey) { const p = parseDateWords(name, todayDate(), k); if (p) { name = p.name; target = p.k; } }
     add.value = ""; hint.hidden = true;
     await act(async () => {
       const res = await addOrKeep(add, "day:" + k, typed, () => call("POST", "/nodes", { parent_id: target, name: typedText(name), layoutMode: "todo", position: "bottom" }));
       await loadDay(target);
+      if (parseTime(name)) remPoll(true);
       const id = res && res.item_id;
       const short = name.length > 40 ? name.slice(0, 39) + "…" : name;
       if (id) pushUndo(`Added “${short}” to ${dayLabel(target)}`, async () => { await call("DELETE", `/nodes/${id}`); await loadDay(target); });
@@ -7121,7 +7219,7 @@ const selMark = () => { const m = document.createElement("span"); m.className = 
 if (selBtn) selBtn.onclick = () => setSelMode(!selMode);
 document.getElementById("selCancel").onclick = () => setSelMode(false);
 document.getElementById("selAll").onclick = () => {
-  const list = planMode ? entries(planDay, true) : entriesFor([...weekDays().map(key), ...extraKeys().late, ...extraKeys().soon], true);
+  const list = planMode ? entries(planDay, true) : entriesFor([...new Set([...weekDays().map(key), ...extraKeys().late, ...extraKeys().soon])], true);
   for (const e of list) {
     if (e.kind === "task" || e.kind === "nested") sel.set(e.n.id, { n: e.n, k: e.k, bullet: e.kind === "nested" ? e.b : null });
     else if (e.kind === "group") sel.set(e.b.id, { n: e.b, k: e.k, bullet: null, group: true });
@@ -7677,7 +7775,7 @@ document.getElementById("repDaily").onclick = () => { setReportsOpen(false); ope
 document.getElementById("digPlan").onclick = () => { closeDig(); setPlanMode(true, digKey); };
 const digLong = (k) => keyToDate(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 const digEl = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const digText = (raw) => dropMeta(shownVisible(raw || "")).replace(/\s+/g, " ").trim() || "(empty)";
+const digText = (raw) => dropRepeat(dropMeta(shownVisible(raw || ""))).replace(/\s+/g, " ").trim() || "(empty)";
 const digClock = (mins) => fmtTime(Math.floor(mins / 60) % 24, mins % 60);
 async function digLoad() {
   const seq = ++digSeq, k = digKey;
@@ -9688,7 +9786,7 @@ const addDayKey = (k, n) => key(addDays(keyToDate(k), n));
 // planned day. It doesn't follow the board's week, so moving the board behind Plan day doesn't change it.
 function planPastKeys(day) {
   day = day || planDay;
-  const anchor = key(startOfWeek(keyToDate(day)));
+  const anchor = day;                      // the days before the one being planned, as many as Past due looks back
   const out = [];
   if (lateRange === "all" && Object.keys(monthInfo).length) {
     const a = keyToDate(anchor);
@@ -9702,7 +9800,6 @@ function planPastKeys(day) {
     const weeks = lateRange === "all" ? 4 : Number(lateRange);      // All before the calendar's months are known: 4 weeks
     for (let i = weeks * 7; i >= 1; i--) out.push(addDayKey(anchor, -i));
   }
-  for (let k = anchor; k < day; k = addDayKey(k, 1)) out.push(k);
   return out;                              // oldest first
 }
 const planAheadKeys = () => [1, 2, 3].map((i) => addDayKey(planDay, i));
@@ -9784,7 +9881,8 @@ function planRow(n, k, label) {
   const row = document.createElement("div");
   row.className = "brow";
   const t = document.createElement("span");
-  t.className = "bt"; t.textContent = dropMeta(shownName(n.name)) || "(empty)"; metaBadges(t, prioOf(n), estOf(n), n.completedAt);
+  t.className = "bt"; t.textContent = dropRepeat(dropMeta(shownName(n.name))) || "(empty)"; metaBadges(t, prioOf(n), estOf(n), n.completedAt);
+  { const rp = parseRepeat(plain(n.name)); if (rp) { const s = document.createElement("span"); s.className = "bellb"; s.textContent = "🔁 " + repeatLabel(rp); t.appendChild(s); } }
   const d = document.createElement("span");
   d.className = "bd"; d.textContent = ISO_DAY.test(k) ? dayLabel(k) : "";
   const b = document.createElement("button");

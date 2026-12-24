@@ -1,6 +1,6 @@
 # Using the Week Board on your phone or tablet with Tailscale
 
-This guide puts the Week Board on your own devices over **Tailscale** (a free private network), so you can open it from an Android phone or tablet, or an iPhone, without putting it on the public internet. It was written for a board running on a Mac; the steps are the same on Linux, and Windows differs only in how you set environment variables (see the README).
+This guide puts the Week Board on your own devices over **Tailscale** (a free private network), so you can open it from an Android phone or tablet, or an iPhone, without putting it on the public internet. It was written for a board running on a Mac; the steps are the same on Linux, and Windows differs only in how you set environment variables (see docs/SETUP.md).
 
 **Needs board version 1.3.1 or newer** (`server.js`, `index.html`, `mobile.html` and the three `icon-*.png` files, all in the same folder).
 
