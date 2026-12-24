@@ -1925,6 +1925,7 @@ const REC_UPTO = "#upto", REC_BACK_DAYS = 180;                // done[REC_UPTO]:
 const rec = { done: {}, running: null, last: 0, made: 0, error: "" };
 try { rec.done = JSON.parse(fs.readFileSync(REC_STATE, "utf8")) || {}; } catch (e) { rec.done = {}; }
 function recSave() { try { const keep = Object.keys(rec.done).slice(-2000); const o = {}; for (const k of keep) o[k] = rec.done[k]; if (rec.done[REC_UPTO]) o[REC_UPTO] = rec.done[REC_UPTO]; saveFile(REC_STATE, JSON.stringify(o)); } catch (e) {} }
+const undropped = (name) => name.replace(/(?:\s|&nbsp;)+#dropped(?![\p{L}\p{N}_-])/giu, "");      // Review week's Drop is about this one: the next copy doesn't get its tag
 function recSame(name) {                                    // what makes two copies "the same task": text without the date tag, the time, the counter
   return stripHtml(String(name || "").replace(/<time\b[^>]*>.*?<\/time>/gi, "")).replace(/\s+x\d+(?=$|\s)/gi, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -1950,16 +1951,30 @@ async function serveFeatures(req, res) {
   sendJson(res, 200, { ...features, repForced: !RECURRING_ON, hostname: require("os").hostname() });
 }
 // ---- How often a task was put off, for Review week ("moved 4 times"): counted here when the board or the phone moves a task to
-// a later day; moving it back to an earlier day (or Undo) takes one off. Only ids, days and counts are kept, for tasks moved in the last half year.
+// a later day; moving it to an earlier day (or Undo) takes one off. A new place on the same day, or a first day for a task from the Inbox, isn't
+// putting it off. Only ids, days and counts are kept, for tasks moved in the last half year.
 const MOVES_FILE = process.env.MOVES_STATE || path.join(__dirname, "weekboard-moves.json"), MOVES_MAX = 2000;
 let moves = {};
 try { const f = readFileJson(MOVES_FILE); for (const [id, m] of Object.entries(f || {})) if (/^[A-Za-z0-9_-]{1,64}$/.test(id) && m && Number.isInteger(m.n) && ISO_DAY.test(m.day || "") && Number(m.at)) moves[id] = { n: m.n, day: m.day, at: Number(m.at) }; } catch (e) { /* none saved yet */ }
+// Which day a line was last seen on (a task in a group: the group's day), from the lists the pages read, so a move knows where it came from. In memory only.
+const daySeen = new Map(), DAY_SEEN_MAX = 20000, seenDay = (parent) => (ISO_DAY.test(String(parent || "")) ? String(parent) : daySeen.get(parent));
+function seeDay(id, day) { daySeen.delete(id); if (day) daySeen.set(id, day); if (daySeen.size > DAY_SEEN_MAX) daySeen.delete(daySeen.keys().next().value); }
+function noteList(parent, text) {
+  const day = seenDay(parent); if (!day) return;
+  try { for (const n of JSON.parse(text).nodes || []) if (n && typeof n.id === "string") seeDay(n.id, day); } catch (e) { /* not a list */ }
+}
 function noteMove(method, apiPath, sent) {
   const m = /^\/nodes\/([A-Za-z0-9_-]{1,64})(\/move)?$/.exec(apiPath); if (!m) return;
-  const id = m[1], to = sent && sent.parent_id, old = moves[id];
-  if (method === "DELETE") { if (!old) return; delete moves[id]; }
-  else if (!m[2] || !ISO_DAY.test(String(to || "")) || (old && old.day === to)) return;
-  else moves[id] = { n: !old ? 1 : to > old.day ? old.n + 1 : Math.max(0, old.n - 1), day: to, at: Date.now() };
+  const id = m[1], old = moves[id];
+  if (method === "DELETE") { daySeen.delete(id); if (!old) return; delete moves[id]; }
+  else {
+    if (!m[2]) return;
+    const to = seenDay(sent && sent.parent_id), from = daySeen.get(id) || (old && old.day);
+    seeDay(id, to);
+    if (!to || !from || to === from) return;
+    const n = Math.max(0, (old ? old.n : 0) + (to > from ? 1 : -1));
+    if (n) moves[id] = { n, day: to, at: Date.now() }; else if (old) delete moves[id]; else return;
+  }
   const keep = Object.entries(moves).filter((x) => Date.now() - x[1].at < 183 * 864e5).sort((a, b) => b[1].at - a[1].at).slice(0, MOVES_MAX);
   moves = Object.fromEntries(keep);
   try { saveFile(MOVES_FILE, JSON.stringify(moves)); } catch (e) { /* the move itself worked; this count is a nicety */ }
@@ -2505,7 +2520,7 @@ async function recurringRun() {
         }
         for (const n of list) try {
           if (!(n.data && n.data.layoutMode === "todo")) continue;
-          const raw = n.name || "", rep = parseRepeat(stripHtml(raw.replace(/<time\b[^>]*>.*?<\/time>/gi, "")) || raw);
+          const raw = undropped(n.name || ""), rep = parseRepeat(stripHtml(raw.replace(/<time\b[^>]*>.*?<\/time>/gi, "")) || raw);
           if (!rep || rec.done[n.id]) continue;
           const tag = parseTag(raw) || (/<time\b/i.test(raw) ? (() => { const a = /startYear="(\d+)"[^>]*startMonth="(\d+)"[^>]*startDay="(\d+)"/.exec(raw); return a ? { key: `${a[1]}-${String(a[2]).padStart(2, "0")}-${String(a[3]).padStart(2, "0")}` } : null; })() : null);
           const due = tag ? tag.key : page;
@@ -2648,6 +2663,7 @@ async function handleRequest(req, res) {
         catch (e) { /* the copy just stays as it was until the next refresh */ }
         noteMove(req.method, apiPath, sent);
       }
+      if (upstream.ok && req.method === "GET" && apiPath === "/nodes") noteList(url.searchParams.get("parent_id"), text);
       // Always JSON: an HTML error page from upstream must never be served as a page from the board's own address.
       return sendText(res, upstream.status, { "Content-Type": "application/json; charset=utf-8" }, text);
     } catch (e) {

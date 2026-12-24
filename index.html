@@ -479,7 +479,7 @@
   .bfhid { border: none; background: none; color: var(--muted); font-size: 12.5px; padding: 4px; text-align: left; cursor: pointer; } .bfhid:hover { text-decoration: underline; }
   .bfbody { overflow-y: auto; padding: 12px 14px; font-size: 14px; } .bfbody h4 { margin: 12px 0 6px; } .bfbody form > label { display: grid; grid-template-columns: 60px 1fr; align-items: center; margin: 8px 0; } .bfbody form > label.ck { display: flex; gap: 6px; } .bfbody input:not([type=checkbox]) { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); min-width: 0; } .bfbody small { color: var(--muted); } #bfSug { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 6px 60px; } #bfSug button, .bfr button { padding: 1px 9px; font-size: 12.5px; } .bfr { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); } .bfr span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .bfr small { display: block; } #bfWhen { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; } #bfWhen[hidden] { display: none; } .bfd { display: flex; gap: 4px; } .bfd button { width: 32px; padding: 4px 0; } .bfd button[aria-pressed=true] { background: var(--soon); border-color: var(--accent); font-weight: 600; } #bfMsg { color: var(--danger); min-height: 18px; } .bfacts { margin-bottom: 12px; }
   #rvModal { padding-top: 5vh; } #rvModal .modal-box { width: min(1240px, 100%); height: min(88vh, 760px); max-height: 88vh; } #rvModal .sm-head { align-items: center; flex-wrap: wrap; } #rvModal .sm-head h3 { flex: none; } .rvsp { flex: 1; } #rvRange, #rvCount { color: var(--muted); font-size: 14px; }
-  .rvbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr) 250px; gap: 14px; padding: 12px; overflow-y: auto; background: var(--bg); } .rvbody h4 { margin: 0 0 6px; display: flex; justify-content: space-between; font-size: 14px; } .rvbody h4 span { font-weight: 400; color: var(--muted); }
+  .rvbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr) 250px; gap: 14px; padding: 12px; overflow-y: auto; background: var(--bg); } .rvbody h4 { margin: 0 0 6px; display: flex; justify-content: space-between; font-size: 14px; } .rvbody h4 span { font-weight: 400; color: var(--muted); } .rvbody h4 b { font-weight: inherit; }
   .rvbox { display: block; background: var(--card); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; font-size: 13.5px; } .rvd { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; padding: 4px 10px; color: var(--muted); } .rvd span:last-child { text-align: right; } .rvd .mbar div { background: #2f9e5b; } .rvd .mbar.warn div { background: var(--caution); } .rvd .mbar.over div { background: var(--danger); } .rvbox > .rvd:first-child { padding-top: 9px; } .rvbox > .rvd:last-child { padding-bottom: 9px; }
   .rvli { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .rvli:first-child { border-top: 0; } .rvli .nm { flex: 1 1 160px; min-width: 0; } .rvli .tg { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--border); border-radius: 99px; font-size: 11.5px; color: var(--muted); white-space: nowrap; } .rvli .tg.warn { color: var(--late-text); border-color: currentColor; }
   .rvact { display: flex; gap: 5px; } .rvact button, .rvact select { font: inherit; font-size: 13px; padding: 3px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); } .rvact [aria-pressed=true], .rvact select { background: var(--soon); border-color: var(--accent); font-weight: 600; } .rvnote { padding: 9px 10px; color: var(--muted); } .rvnote textarea { width: 100%; margin-top: 5px; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); padding: 6px; resize: vertical; }
@@ -1302,7 +1302,7 @@
       <label class="pinabove"><input type="checkbox" id="optPrioAbove"><span>Priority above time blocks<small>Untimed !p1–!p4 sit above timed tasks. Needs Sort by priority.</small></span></label>
       <label class="sel"><span>Hours in a day<small>Shows how full today and later days are, from the estimates on your tasks (~30m), and suggests a move when a day is over. 0 turns it off. Also used by Plan day.</small></span>
         <input type="number" id="optHours2" min="0" max="24" step="0.5"></label>
-      <label><input type="checkbox" id="optBf"><span>Board filters<small>A row of buttons above the board that shows only some tasks, such as #work.</small></span></label>
+      <label><input type="checkbox" id="optBf"><span>Board filters<small>Adds a row of buttons above the board that show only some tasks, such as #work.</small></span></label>
       <label><input type="checkbox" id="optHideEst"><span>Hide estimates on cards<small>Hides the ⏱ badge. Totals and time blocking still use estimates.</small></span></label>
       <label class="sel"><span>Tasks under bullets<small>Group: one card per bullet. Flatten: each task is its own card. Off: hide them.</small></span>
         <select id="optNested"><option value="off">Off</option><option value="group">Group</option><option value="flatten">Flatten</option></select></label>
@@ -1534,7 +1534,7 @@
     <div class="rvbody">
       <section><h4>Done <span id="rvDoneSum"></span></h4><div id="rvDays" class="rvbox"></div><div id="rvDone" class="rvbox"></div></section>
       <section><h4>Slipped <span id="rvSlipSum"></span></h4><div id="rvSlip" class="rvbox"></div></section>
-      <section><h4>Next week <span id="rvNextSum"></span></h4><div id="rvPlan" class="rvbox"></div><label class="rvbox rvnote">Note for this week<textarea id="rvNote" rows="3" maxlength="500" placeholder="Optional. Kept as an all-day note."></textarea></label></section>
+      <section><h4><b id="rvNextHead">Next week</b> <span id="rvNextSum"></span></h4><div id="rvPlan" class="rvbox"></div><label class="rvbox rvnote">Note for this week<textarea id="rvNote" rows="3" maxlength="500" placeholder="Optional. Kept as an all-day note."></textarea></label></section>
     </div>
     <div class="sm-foot"><span id="rvInfo">Nothing changes until you press Finish review.</span></div>
   </div>
@@ -9847,6 +9847,7 @@ function capFor(k) {                                         // null: no hours s
 }
 // What may move: open tasks right on the day with an estimate. Urgent ones, and any with a time, a date or a repeat, stay.
 const capMovable = (k) => (cache[k] || []).filter((n) => { const p = plain(n.name); return !n.completedAt && !n.pending && estOf(n) && prioOf(n) !== 1 && !timeBlockOf(n) && !parseTime(p) && !parseTag(n.name) && !parseRepeat(p) && !BLK_RE.test(p) && !isMirror(n); });
+const capGrouped = (k) => prefs.nested !== "off" && (dayBullets[k] || []).some((b) => ((nest[b.id] && nest[b.id].todos) || []).some((t) => !t.completedAt && estOf(t)));
 function capSuggest(k, over) {                               // the smallest task that brings the day back within its hours, to the shown day with most room
   const days = weekDays().map(key).filter((d) => d !== k).map((d) => ({ d, c: capFor(d) })).filter((x) => x.c && x.c.room > 0).sort((a, b) => b.c.room - a.c.room || (a.d < b.d ? -1 : 1));
   const fits = capMovable(k).map((n) => ({ n, est: estOf(n), to: (days.find((x) => x.c.room >= estOf(n)) || {}).d })).filter((x) => x.to);
@@ -9866,7 +9867,7 @@ function capEl(k) {
     if (s) {
       q.append("Move ", mk("b", "", shortName(s.n)), ` (${fmtMins(s.est)}) to ${dayLabel(s.to)}?`);
       const go = mk("button", "prim", "Move"); go.type = "button"; go.onclick = () => act(() => moveMany([{ id: s.n.id, from: k, name: shortName(s.n) }], s.to)); row.append(go);
-    } else q.append(all.length ? "No day shown has room for one of its tasks." : "What's left is urgent, has a set time or has no estimate.");
+    } else q.append(all.length ? "No day shown has room for one of its tasks." : capGrouped(k) ? "The time is in groups. Move a task from one, or the whole group." : "What's left is urgent, has a set time or has no estimate.");
     if (all.length) { const o = mk("button", "", "Choose…"); o.type = "button"; o.onclick = () => openRoll({ title: `Move tasks from ${dayLabel(k)}`, items: all.map((n) => ({ n, k })), dest: s ? s.to : addDayKey(k, 1) }); row.append(o); }
     const x = mk("button", "x", "✕"); x.type = "button"; x.title = "Don't suggest for this day"; x.setAttribute("aria-label", x.title);
     x.onclick = () => { capSkip.add(k); try { sessionStorage.setItem("capSkip", JSON.stringify([...capSkip].slice(-60))); } catch (e) {} render(); };
@@ -9905,7 +9906,7 @@ function bfList() {
     .map((f) => ({ name: f.name.slice(0, 30), q: f.q, auto: f.auto && Array.isArray(f.auto.days) && BF_HM.test(f.auto.from || "") && BF_HM.test(f.auto.to || "") && f.auto.from < f.auto.to ? { days: f.auto.days.filter((d) => d >= 0 && d <= 6), from: f.auto.from, to: f.auto.to } : null }));
 }
 const bfStore = (l) => { try { localStorage.setItem("boardFilters", JSON.stringify(l)); } catch (e) {} };
-const bfRowOn = () => { try { return localStorage.getItem("bfRow") !== "false"; } catch (e) { return true; } };
+const bfRowOn = () => { try { return localStorage.getItem("bfRow") === "true"; } catch (e) { return false; } };      // off until it is switched on in Settings
 const bfDim = () => { try { return localStorage.getItem("bfOthers") === "dim"; } catch (e) { return false; } };
 let bfOn = null, bfEdit = -1;                                 // the filter in use { name, q, test }, kept for this browser tab
 function bfSet(name) {
@@ -9933,7 +9934,14 @@ function bfHidden(ents) {
   const b = document.createElement("button"); b.type = "button"; b.className = "bfhid"; b.textContent = `${n} hidden`; b.title = `Not in the filter “${bfOn.name}”. Click to show everything.`; b.onclick = () => { bfSet(""); render(); };
   return b;
 }
+// Selected tasks a filter hides are let go, also when the filter switched on by itself: Move, Done and Delete never touch what you can't see.
+function bfUnpick() {
+  if (!bfOn || bfDim() || planMode || !sel.size) return;
+  let n = 0; for (const [id, s] of [...sel]) if (s.group ? bfEntryOut({ kind: "group", b: s.n, todos: ((nest[id] && nest[id].todos) || []).filter((t) => !t.completedAt) }) : bfOut(s.n, s.bullet)) { sel.delete(id); n++; }
+  if (n) { updateSelBar(); showToast(`${n} selected task${n === 1 ? " is" : "s are"} hidden by “${bfOn.name}”, so ${n === 1 ? "it isn't" : "they aren't"} selected any more`, false); }
+}
 function bfPaint() {
+  bfUnpick();
   const board = document.getElementById("board"); board.classList.toggle("bfhide", !!bfOn && !bfDim()); board.classList.toggle("bfdim", !!bfOn && bfDim());
   bfRowEl.hidden = !bfRowOn(); if (bfRowEl.hidden) return;
   const held = document.activeElement && bfRowEl.contains(document.activeElement) ? document.activeElement.dataset.f : null;
@@ -9994,7 +10002,9 @@ bf$("bfForm").addEventListener("submit", (e) => {
 const rvModal = document.getElementById("rvModal"), rv$ = (id) => document.getElementById(id);
 let rvWeek = "", rvItems = [], rvDone = [], rvMoves = {}, rvTok = 0, rvBusy = false, rvState = "";
 const rvDec = new Map();                                     // task id -> a day key, "inbox", "drop" or "done"
-const rvToday = () => key(todayDate()), rvEnd = () => addDayKey(rvWeek, 6), rvDays = () => [7, 8, 9, 10, 11, 12, 13].map((i) => addDayKey(rvWeek, i));
+const rvToday = () => key(todayDate()), rvEnd = () => addDayKey(rvWeek, 6), rvDays = () => [0, 1, 2, 3, 4, 5, 6].map((i) => addDayKey(rvPlanWeek(), i));
+// The week open tasks go to: the one after the week reviewed, but never one that is over (on a weekend, the coming one)
+const rvPlanWeek = () => { const t = rvToday(), d = keyToDate(t).getDay(), a = addDayKey(rvWeek, 7), b = addDayKey(rvMon(t), d === 0 || d === 6 ? 7 : 0); return a > b ? a : b; }, rvThis = () => rvPlanWeek() === rvMon(rvToday());
 const rvMon = (k) => addDayKey(k, -((keyToDate(k).getDay() + 6) % 7));
 const DROPPED = /(^|\s)#dropped(?![\p{L}\p{N}_-])/iu;
 function rvCollect() {                                       // the open tasks of the week (from Friday on, today's too), then older ones as far as Past due looks back
@@ -10006,7 +10016,7 @@ function rvCollect() {                                       // the open tasks o
 }
 async function rvLoad() {
   const tok = ++rvTok, t = rvToday(); rvState = "Reading your week…"; rvItems = []; rvDone = []; rvDraw();
-  const need = [...new Set([...planPastKeys(t), ...[...Array(14)].map((_, i) => addDayKey(rvWeek, i))])], from = keyToDate(rvWeek).getTime() / 1000, to = keyToDate(addDayKey(rvWeek, 7)).getTime() / 1000;
+  const need = [...new Set([...planPastKeys(t), ...[0, 1, 2, 3, 4, 5, 6].map((i) => addDayKey(rvWeek, i)), ...rvDays()])], from = keyToDate(rvWeek).getTime() / 1000, to = keyToDate(addDayKey(rvWeek, 7)).getTime() / 1000;
   const [err, done, moved] = await Promise.all([loadMany(need), api(`/done?from=${from}&to=${to}`).catch((e) => ({ error: e.message })), api("/moves").catch(() => null)]);
   if (tok !== rvTok) return;
   let failed = err || done.error || "";
@@ -10042,13 +10052,13 @@ function rvDraw() {
       const sel = document.createElement("select"); sel.dataset.a = "to"; sel.setAttribute("aria-label", "Move to");
       const opts = [["", "Not decided"], [t, "Today"], [addDayKey(t, 1), "Tomorrow"], ...rvDays().filter((k) => k > addDayKey(t, 1)).map((k) => [k, dayLabel(k)])]; if (inboxNode) opts.push(["inbox", inboxNode.name || "Inbox"]); if (!opts.some((o) => o[0] === dec)) opts.push([dec, dayLabel(dec)]);
       for (const [v, l] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.appendChild(o); } sel.value = dec; sel.onchange = () => { rvDec.delete(id); set(sel.value); }; a.appendChild(sel);
-    } else { const b = document.createElement("button"); b.type = "button"; b.dataset.a = "to"; b.textContent = "Next week"; b.title = "Move it to a day next week"; b.onclick = () => set(rvBest(x)); a.appendChild(b); }
+    } else { const b = document.createElement("button"); b.type = "button"; b.dataset.a = "to"; b.textContent = rvThis() ? "This week" : "Next week"; b.title = `Move it to a day ${rvThis() ? "this" : "next"} week`; b.onclick = () => set(rvBest(x)); a.appendChild(b); }
     for (const [v, l, ti] of [["drop", "Drop", "Tick it off with the tag #dropped. Nothing is deleted."], ["done", "Done", "It was done: tick it off"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.a = v; b.textContent = l; b.title = ti; b.setAttribute("aria-pressed", String(dec === v)); b.onclick = () => set(v); a.appendChild(b); }
     r.append(s, a); box.appendChild(r);
   }
   if (!rvItems.length) empty(box, rvState || "Nothing slipped. 🎉");
   const w = rvDays().map((k) => ({ k, ...rvLoadOf(k) })), cap = planHours * 60, m = cap || Math.max(1, ...w.map((x) => x.n)), sum = w.reduce((s, x) => s + x.mins, 0);
-  rv$("rvNextSum").textContent = sum ? `${fmtMins(sum)} planned` : ""; rv$("rvPlan").textContent = "";
+  rv$("rvNextHead").textContent = rvThis() ? "This week" : "Next week"; rv$("rvNextSum").textContent = sum ? `${fmtMins(sum)} planned` : ""; rv$("rvPlan").textContent = "";
   w.forEach((x, i) => { if (i < 5 || x.n) rv$("rvPlan").appendChild(rvBar(DAY_NAMES[keyToDate(x.k).getDay()], cap ? x.mins : x.n, m, cap ? (x.mins > cap ? " over" : x.mins >= cap * 0.9 ? " warn" : "") : "", cap ? (x.mins ? fmtMins(x.mins) : "–") : x.n ? `${x.n} task${x.n === 1 ? "" : "s"}` : "–")); });
   rv$("rvCount").textContent = rvItems.length ? `${rvDec.size} of ${rvItems.length} decided` : ""; rv$("rvGo").disabled = rvBusy; rv$("rvGo").textContent = rvBusy ? "Saving…" : "Finish review";
   rv$("rvInfo").textContent = rvState || "Nothing changes until you press Finish review. Tasks without a choice stay where they are."; rv$("rvNote").disabled = rvBusy || wf.notes === false; if (wf.notes === false) rv$("rvNote").placeholder = "Notes are off in Settings › Features.";
@@ -10067,12 +10077,14 @@ const rvGoTo = (n) => { if (rvDec.size && !window.confirm("Look at another week 
 rv$("rvPrev").onclick = () => rvGoTo(-7); rv$("rvNext").onclick = () => rvGoTo(7);
 rv$("rvBtn").onclick = rvOpenWin; rv$("rvClose").onclick = () => rvCloseWin(); rvModal.addEventListener("click", (e) => { if (e.target === rvModal) rvCloseWin(); });
 async function rvTick(list, drop) {                          // completes them, a dropped one with its tag; words changed elsewhere meanwhile are kept
+  const untag = async (x) => { const now = await liveName(x.n); await patient(() => call("POST", `/nodes/${x.n.id}`, { name: now.replace(DROPPED, "") })); x.tagged = false; };
   const r = await eachItem(list, async (x) => {
-    if (drop && !x.tagged) { const now = await liveName(x.n); if (!DROPPED.test(plain(now))) await call("POST", `/nodes/${x.n.id}`, { name: `${now} #dropped` }); x.tagged = true; }
-    await call("POST", `/nodes/${x.n.id}/complete`);
-  }), done = r.done, par = (x) => (x.b ? x.b.id : x.k);
+    if (drop) { const now = await liveName(x.n); if (!DROPPED.test(plain(now))) { await patient(() => call("POST", `/nodes/${x.n.id}`, { name: `${now} #dropped` })); x.tagged = true; } }
+    try { await patient(() => call("POST", `/nodes/${x.n.id}/complete`)); }
+    catch (e) { if (x.tagged) try { await untag(x); } catch (e2) { e.message += ` (“${shortName(x.n)}” is still open, with the tag #dropped)`; } throw e; }      // not ticked off: not dropped either
+  }, (go) => go()), done = r.done, par = (x) => (x.b ? x.b.id : x.k);
   pushUndo("Review", async () => {
-    for (const x of done) if (!x.back) { await patient(() => call("POST", `/nodes/${x.n.id}/uncomplete`)); if (drop) { const now = await liveName(x.n); await patient(() => call("POST", `/nodes/${x.n.id}`, { name: now.replace(DROPPED, "") })); } x.back = true; }
+    for (const x of done) if (!x.back) { await patient(() => call("POST", `/nodes/${x.n.id}/uncomplete`)); if (x.tagged) await untag(x); x.back = true; }
     await reloadParents(done.map(par));
   });
   await reloadParents(list.map(par)); if (r.failed) throw partly(drop ? "Dropped" : "Completed", r, list.length);
@@ -10102,7 +10114,7 @@ rv$("rvGo").onclick = async () => {
     pushUndo(ok ? `Week reviewed: ${what}` : "Part of the review was saved", async () => { while (mine.length) { await mine[mine.length - 1].run(); mine.pop(); } });
   }
   rvBusy = false;
-  if (ok) rvCloseWin(true); else { rvState = document.getElementById("error").textContent || "Not everything could be saved."; const why = rvState; await rvLoad(); rvState = "Not everything was saved: " + why; rvDraw(); }
+  if (ok) rvCloseWin(true); else { rvState = (document.querySelector("#error .errt") || {}).textContent || "Not everything could be saved."; const why = rvState; await rvLoad(); rvState = "Not everything was saved: " + why; rvDraw(); }
 };
 
 /* ---------- Capture: the bookmark button that opens /capture with the page's title, address and selected text ---------- */

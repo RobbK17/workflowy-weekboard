@@ -44,7 +44,7 @@ const $ = (id) => document.getElementById(id), pad = (n) => String(n).padStart(2
 const key = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-const dayText = (k) => new Date(k + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const dayText = (k) => new Date(k + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...(k.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: "numeric" }) });      // another year is said
 const wf = { mark: true, rep: true };
 const DOW_PAT = "mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?";
 const REPEAT_RE = new RegExp(`(^|\\s)!every\\s+(weekdays|month-end|(?:\\d+\\s*)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:\\s*,\\s*(?:${DOW_PAT}))*)(?:\\s+until\\s+(\\d{4}-\\d{2}-\\d{2}))?(?:\\s+x(\\d+))?(?=$|[\\s.,;!?)<])`, "i");
@@ -174,7 +174,14 @@ if (link || quote) { $("linkRow").hidden = false; $("linkText").textContent = "K
 
 let inbox = null; try { const v = JSON.parse(localStorage.getItem("inboxNode") || "null"); if (v && /^[A-Za-z0-9_-]{8,40}$/.test(v.id)) inbox = v; } catch (e) { /* no Inbox chosen in this browser */ }
 let day = key(today()), byHand = false;
-function said() { return parseDateWords($("name").value.replace(/\s+/g, " "), today(), day === "inbox" ? "" : day); }
+// Only words you typed say when. A date in the page's own title ("Results - Nov 3, 2025") is part of the title and sets nothing.
+const filled = $("name").value.replace(/\s+/g, " ").trim(), lastWord = (s) => s.slice(s.lastIndexOf(" ") + 1);
+function said() {
+  const text = $("name").value.replace(/\s+/g, " ").trim(), parse = (s) => parseDateWords(s, today(), day === "inbox" ? "" : day), stand = "\uE000";
+  if (!filled) return parse(text);
+  if (text.startsWith(filled)) { const p = parse(stand + text.slice(filled.length)); return p && { ...p, name: p.name.replace(stand, () => filled) }; }      // read what comes after the title, with one character in its place
+  return lastWord(text) === lastWord(filled) ? null : parse(text);          // you changed the start: the end is still the title's
+}
 function paint() {
   const p = said(), t = today(), mon = nextMonday(t), to = p && !byHand ? p.k : day;
   $("days").textContent = "";

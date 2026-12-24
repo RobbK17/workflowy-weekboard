@@ -12,15 +12,15 @@ A day that is over suggests one task to move, to the shown day with the most roo
 
 ### Review week
 
-**Review week**, next to Plan day, shows three things side by side: what you completed, by day; what slipped; and how full next week is. On Monday and Tuesday it opens on the week that just ended.
+**Review week**, next to Plan day, shows three things side by side: what you completed, by day; what slipped; and how full next week is. On Monday and Tuesday it opens on the week that just ended, and open tasks go to **This week**. An older week's tasks also go to the current week.
 
-For each open task choose **Next week** (it picks the first day with room, and you can change the day), **Drop** or **Done**. A dropped task is ticked off with the tag `#dropped` and left out of the Done list; nothing is deleted. The note is kept as an all-day note. Nothing is saved until you press **Finish review**, and one Undo takes all of it back.
+For each open task choose **Next week** (it picks the first day with room, and you can change the day), **Drop** or **Done**. A dropped task is ticked off with the tag `#dropped` and left out of the Done list; nothing is deleted. Dropping a repeating task drops only that one: the next copy comes as usual, without the tag. The note is kept as an all-day note. Nothing is saved until you press **Finish review**, and one Undo takes all of it back.
 
-"Moved 4 times" counts how often a task was moved to a later day on the board or the phone, from this version on. Only ids, days and counts are kept, in `weekboard-moves.json` next to the server.
+"Moved 4 times" counts how often a task was moved to a later day on the board or the phone, from this version on. Moving it to an earlier day takes one off; a new place on the same day, or a first day for a task from your Inbox, doesn't count. Only ids, days and counts are kept, in `weekboard-moves.json` next to the server.
 
 ### Board filters
 
-The row above the board shows only some of the tasks. **+ Filter** suggests the tags on your board and your saved filters, or type your own:
+Turn on **Settings › Week board › Board filters**. The row it adds above the board shows only some of the tasks. **+ Filter** suggests the tags on your board and your saved filters, or type your own:
 
 | Type | Shows |
 |---|---|
@@ -30,13 +30,13 @@ The row above the board shows only some of the tasks. **+ Filter** suggests the 
 | `est:<=30m`, `est:none` | by estimate |
 | `under:Alpha` | tasks in a group with that name |
 
-Each day says how many tasks are hidden; click that to show everything. In **+ Filter** you can dim the others instead. A filter can also **turn on by itself**, for example #work on weekdays from 9:00 to 17:00. If you choose another one by hand, yours stays until the next switch. Hours, Past due and Upcoming always count every task. The row can be hidden in Settings › Week board.
+Each day says how many tasks are hidden; click that to show everything. In **+ Filter** you can dim the others instead. A filter can also **turn on by itself**, for example #work on weekdays from 9:00 to 17:00. If you choose another one by hand, yours stays until the next switch. Hours, Past due and Upcoming always count every task. Selected tasks that a filter hides are no longer selected, so Move, Done and Delete only change what you can see.
 
 ### Capture
 
 Add a task from any web page.
 
-- **Computer:** drag **+ Week** from Settings › Features to your browser's bookmarks bar. On any page, click it: a small window opens with the page's title, and its address goes into the note. Selected text goes there too. Type a day or time after the title (`fri 10am ~15m`) or click a day, then press Enter.
+- **Computer:** drag **+ Week** from Settings › Features to your browser's bookmarks bar. On any page, click it: a small window opens with the page's title, and its address goes into the note. Selected text goes there too. A date in the page's own title sets nothing. Type a day or time after the title (`fri 10am ~15m`) or click a day, then press Enter.
 - **iPhone:** make a Shortcut once.
   1. In the Shortcuts app, add a new shortcut and turn on **Show in Share Sheet** for it.
   2. Add **URL Encode** with **Shortcut Input**.
