@@ -267,6 +267,13 @@ board("hours in a day: says so when the time is in a group", [{ in: WED, name: "
 }, { storage: { planHours: "6" } });
 
 /* ---------- Capture ---------- */
+board("shared text sets its day as if typed; page titles and days gone by don't", WEEK, async ({ p, w }) => {
+  const open = async (q) => { const g = await p.context().newPage(); await g.clock.install({ time: NOW }); await g.goto(w.url + "/capture#" + new URLSearchParams(q)); return g; }, hint = (g) => g.locator("#hint").innerText(), type = async (g, t) => { await g.locator("#name").press("End"); await g.keyboard.type(t); };
+  const a = await open({ text: "Buy milk tomorrow" }); assert.match(await hint(a), /Thu, Feb 11/); assert.equal(await a.locator("#days [aria-pressed=true]").innerText(), "Tomorrow"); await a.locator("#go").click(); await until("added tomorrow", async () => (await w.names(THU)).includes("Buy milk"));
+  const b = await open({ text: "Buy milk tomorrow" }); await type(b, " 3pm"); assert.match(await hint(b), /Thu, Feb 11 · 🔔 3pm/); await b.locator("#days").getByText("Today").click(); assert.match(await hint(b), /Wed, Feb 10/, "another day by hand");
+  const c = await open({ text: "Dinner was Nov 3, 2025" }); assert.equal(await hint(c), "", "a day gone by"); await type(c, " fri"); assert.match(await hint(c), /Fri, Feb 12/);
+  const d = await open({ text: "Agenda for Friday https://example.com/a" }); assert.equal(await hint(d), "", "a page: its title and address"); const e = await open({ title: "Agenda for Friday", text: "See you tomorrow" }); assert.equal(await hint(e), "");
+});
 board("the capture page leaves a date in the page's title alone, and reads the words you type", WEEK, async ({ p, w }) => {
   const open = async (title) => { const q = await p.context().newPage(); await q.clock.install({ time: NOW }); await q.goto(w.url + "/capture#" + new URLSearchParams({ title })); return q; }, hint = (q) => q.locator("#hint").innerText(), type = async (q, t) => { await q.locator("#name").press("End"); await q.keyboard.type(t); };
   const a = await open("Results - Nov 3, 2025"); assert.equal(await hint(a), ""); await a.locator("#go").click(); await until("added to today", async () => (await w.names(WED)).includes("Results - Nov 3, 2025"));

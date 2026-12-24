@@ -63,13 +63,16 @@ if (link || quote) { $("linkRow").hidden = false; $("linkText").textContent = "K
 
 let inbox = null; try { const v = JSON.parse(localStorage.getItem("inboxNode") || "null"); if (v && /^[A-Za-z0-9_-]{8,40}$/.test(v.id)) inbox = v; } catch (e) { /* no Inbox chosen in this browser */ }
 let day = key(today()), byHand = false;
-// Only words you typed say when. A date in the page's own title ("Results - Nov 3, 2025") is part of the title and sets nothing.
+// Words you typed say when. A date in a page's own title ("Results - Nov 3, 2025") is part of the title and sets nothing; text with an address in it
+// counts as a title too, as most apps share a page that way. Other shared text ("Buy milk tomorrow") works as if you had typed it, but never sets a day gone by.
+const message = !title && !link && !long && !!picked;
 const filled = $("name").value.replace(/\s+/g, " ").trim(), lastWord = (s) => s.slice(s.lastIndexOf(" ") + 1);
 function said() {
   const text = $("name").value.replace(/\s+/g, " ").trim(), parse = (s) => parseDateWords(s, today(), day === "inbox" ? "" : day), stand = "\uE000";
   if (!filled) return parse(text);
-  if (text.startsWith(filled)) { const p = parse(stand + text.slice(filled.length)); return p && { ...p, name: p.name.replace(stand, () => filled) }; }      // read what comes after the title, with one character in its place
-  return lastWord(text) === lastWord(filled) ? null : parse(text);          // you changed the start: the end is still the title's
+  const asShared = () => { const p = message ? parse(text) : null; return p && p.k >= key(today()) ? p : null; };
+  if (text.startsWith(filled)) { const p = parse(stand + text.slice(filled.length)); return p ? { ...p, name: p.name.replace(stand, () => filled) } : asShared(); }      // read what comes after the title, with one character in its place
+  return lastWord(text) === lastWord(filled) ? asShared() : parse(text);          // you changed the start: the end is still what came in
 }
 function paint() {
   const p = said(), t = today(), mon = nextMonday(t), to = p && !byHand ? p.k : day;

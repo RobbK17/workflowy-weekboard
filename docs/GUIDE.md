@@ -40,7 +40,7 @@ Add a task from any web page, or from another app on a phone or tablet.
 - **Android phone or tablet:** put the phone page on your home screen once, then **Week Board** is in the Share menu of other apps.
   1. Open `https://your-board-address/m` in Chrome, and sign in.
   2. Choose **⋮ > Add to Home screen > Install**. A plain shortcut isn't enough: it has to be installed. If you had it on your home screen before board 1.6.24, remove it and install it again.
-  3. In any app, tap **Share** and choose **Week Board**. The form opens with the title or text filled in; a link goes into the note. Pick a day or type one, then press **Add**.
+  3. In any app, tap **Share** and choose **Week Board**. The form opens with the title or text filled in; a link goes into the note. Shared text without a link works as if you typed it: "Buy milk tomorrow" goes to tomorrow, and the form shows the day first. A page's title never sets a day, and neither does a date gone by. Pick a day or type one, then press **Add**.
 
   This needs an `https` address and a connection.
 - **iPhone:** make a Shortcut once.
