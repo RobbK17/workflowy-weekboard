@@ -1,5 +1,10 @@
 # Changelog
 
+## Document view 1.7.21 (2026-12-23)
+
+- **Delete** is at the bottom of a line's menu, with its shortcut. It asks first when there are lines inside; Undo or Ctrl+Z builds the line again.
+- Tables have a menu too: **Open table**, **Pin to the sidebar** and **Delete…**.
+
 ## Document view 1.7.20 (2026-12-23)
 
 - **Insert a table:** **Table** in a line's type menu makes one with 2 columns and 3 rows and opens it, ready to type. An empty line becomes the table; otherwise it goes below the line.
