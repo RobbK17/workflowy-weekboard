@@ -252,6 +252,12 @@ board("Review week: a drop that can't be ticked off doesn't keep its tag", [{ in
   await until("it says so", async () => /Not everything was saved/.test(await p.locator("#rvInfo").innerText())); assert.ok(!/Dismiss/.test(await p.locator("#rvInfo").innerText())); const n = await w.line("Old idea"); assert.ok(n && !n.completed, "as it was");
   refuse = false; await p.locator("#rvGo").click(); await until("dropped", async () => { const d = await w.line("Old idea #dropped"); return d && d.completed; }); await undo(); await until("back", async () => { const b = await w.line("Old idea"); return b && !b.completed; });
 });
+board("Review week: no choice gets lost while saving, on a reload, or behind a selection", SLIP, async ({ p, w }) => {
+  await p.evaluate(() => setSelMode(true)); await p.locator("#selAll").click(); await p.locator("#rvBtn").click(); assert.ok(await p.locator("#selbar").isHidden()); assert.equal(await p.evaluate(() => sel.size), 0);
+  await until("the list", async () => (await p.locator("#rvSlip [data-rv]").count()) === 7); const leave = () => p.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))); assert.equal(await leave(), false, "nothing to lose yet");
+  await rvRow(p, "Really done").getByText("Done", { exact: true }).click(); assert.equal(await leave(), true, "it asks before the page closes"); await p.route("**/complete", async (r) => { await sleep(700); await r.continue(); }); await p.locator("#rvGo").click();
+  assert.ok(await rvRow(p, "Undecided").getByText("Drop").isDisabled()); await until("saved", async () => (await w.line("Really done")).completed); await until("usable again", async () => (await rvRow(p, "Undecided").count()) === 1 && rvRow(p, "Undecided").getByText("Drop").isEnabled()); assert.equal(await leave(), false);
+});
 board("Review week: open tasks never go to a week that is over", [{ in: "2027-01-19", name: "Way back" }], async ({ p }) => {
   const head = () => p.locator("#rvPlanHead").innerText(); await p.locator("#rvBtn").click(); assert.equal(await head(), "Next week"); for (let i = 0; i < 3; i++) await p.locator("#rvPrev").click(); await until("the task", async () => (await p.locator("#rvSlip [data-rv]").count()) === 1);
   assert.equal(await head(), "This week"); await rvRow(p, "Way back").getByText("This week").click(); assert.equal(await rvRow(p, "Way back").locator("select").inputValue(), WED);

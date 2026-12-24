@@ -49,6 +49,9 @@ panes("a line changed elsewhere isn't overwritten without asking", async ({ p, w
 panes("a save that fails keeps the text", async ({ p, w, line, lines }) => {
   const t = await line(6, "Boat"); await t.focus(); await t.press("End"); await w.fail("POST", 500, 1); await p.keyboard.type(" trip"); await p.keyboard.press("Escape"); await sleep(1500); assert.deepEqual(await lines(6), ["Boat trip"]);
 });
+panes("opening Panes ends selecting", async ({ p }) => {
+  await p.locator("#kbBack").click(); await p.evaluate(() => setSelMode(true)); await p.locator("#selAll").click(); assert.ok(await p.locator("#selbar").isVisible()); await p.locator("#kbBtn").click(); assert.ok(await p.locator("#selbar").isHidden()); assert.equal(await p.evaluate(() => sel.size), 0);
+});
 panes("folding a column, and going back to the board", async ({ p, col }) => {
   await col(1).locator("button[title='Collapse this column']").click(); await until("folded", async () => (await col(1).locator("textarea.pe-live").count()) === 0);
   await p.locator("#kbBack").click(); await until("the board", () => p.locator("#board").isVisible()); assert.ok(await p.locator("#kanban").isHidden());
@@ -65,6 +68,12 @@ panes("typing on after Enter when that save fails loses nothing", async ({ p, w,
 panes("the add box takes lines typed one after the other on a slow connection", async ({ p, col, stored }) => {
   await p.route("**/nodes", async (r) => { await sleep(600); await r.continue(); });
   await col(6).locator("input.kaddin").focus(); await p.keyboard.type("Car\nBike\nTrain\n", { delay: 40 }); await stored("Ideas", ["Boat", "Car", "Bike", "Train"]);
+});
+panes("the add box when a line in the middle can't be saved: the first is shown, the others stay separate", async ({ p, w, col, lines, stored, undo }) => {
+  let n = 0; await p.route("**/nodes", async (r) => { if (r.request().method() !== "POST") return r.continue(); await sleep(500); return ++n === 2 ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"WorkFlowy is down"}' }) : r.continue(); });
+  const box = () => col(6).locator("input.kaddin"); await box().focus(); await p.keyboard.type("Car\nBike\nTrain\n", { delay: 40 });
+  await until("the rest in the box", async () => (await box().inputValue()) === "Bike ⏎ Train"); assert.deepEqual(await lines(6), ["Boat", "Car"]); assert.match(await p.locator("#error").innerText(), /WorkFlowy is down/);
+  await box().press("Enter"); await stored("Ideas", ["Boat", "Car", "Bike", "Train"]); await until("an empty box", async () => (await box().inputValue()) === ""); await undo(); await stored("Ideas", ["Boat", "Car"]); await until("one more Undo", () => p.evaluate(() => undoStack.length === 1));
 });
 board("Cards: typing on after Enter on a slow connection makes separate tasks", [{ in: WED, name: "Budget" }], async ({ p, col, stored }) => {
   await p.route("**/nodes", async (r) => { await sleep(600); await r.continue(); });

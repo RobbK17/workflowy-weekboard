@@ -538,7 +538,19 @@ function kbAddRow(ctx, parentId, level) {
     if (held != null && !e.isComposing) { if (e.key === "Enter") { e.preventDefault(); if (inp.value.trim()) held.push(inp.value.trim()); inp.value = ""; } return; }
     if (e.key === "Escape") { e.stopPropagation(); if (level) { kbAddingFor = null; kbRender(); } else inp.blur(); return; }
     if (e.key !== "Enter" || e.isComposing || !inp.value.trim()) return;
-    let name = inp.value.trim(); const kind = sel.value; inp.value = ""; if (kind === "list") inp.disabled = true; else held = [];
+    const kind = sel.value, typed = inp.value.split("⏎").map((x) => x.trim()).filter(Boolean); if (!typed.length) return;      // "Bike ⏎ Train": lines that couldn't be saved, see below
+    let name = kind === "list" ? typed.join(" ") : typed.shift(), told = false; const made = []; inp.value = ""; if (kind === "list") inp.disabled = true; else held = typed;
+    // Shows what was added, with one Undo, and puts what still has to be added (or was typed meanwhile) in the new box
+    const show = async () => {
+      if (made.length && !told) { told = true; pushUndo(made.length > 1 ? `Added ${made.length} lines` : `Added “${made[0][1].slice(0, 40)}”`, async () => { for (const [id] of made) await call("DELETE", `/nodes/${id}`); await ctx.reload(); }); }
+      if (level) kbSetOpen(parentId, true);          // a line you add under stays visible
+      if (inp.value.trim() && document.activeElement === inp) inp.blur();      // a redraw waits for a box with text in it; its text moves to the new box below
+      await ctx.reload();
+      if (kbHostOn() && kbHost.kind === "page") pageBoardSync(parentId);      // a task added on the Daily page shows on the board at once
+      const again = kbRoot().querySelector(`.kaddin[data-col="${ctx.col.id}"][data-parent="${parentId}"]`), left = toAdd();
+      if (again && again !== inp) inp.value = ""; (again || inp).value = left; if (again) again.focus();
+    };
+    const toAdd = () => [...(held || []), inp.value].filter((x) => x.trim()).join(" ⏎ ");
     try {
       if (kind === "list") {
         if (!wfGate("notes")) { inp.disabled = false; inp.value = name; return; }
@@ -552,21 +564,18 @@ function kbAddRow(ctx, parentId, level) {
         return;
       }
       const req = { parent_id: parentId, name: typedText(name), position: "bottom" }; if (kind !== "bullets") req.layoutMode = kind;
-      const made = [];
       for (;;) {                                                // this line, then the ones typed while it was being saved
         const res = await call("POST", "/nodes", req); if (res && res.item_id) made.push([res.item_id, name]);
-        if (!held.length) break;
+        name = ""; if (!held.length) break;
         name = held.shift(); req.name = typedText(name);
       }
-      if (level) kbSetOpen(parentId, true);          // a line you add under stays visible
-      if (inp.value.trim() && document.activeElement === inp) inp.blur();      // a redraw waits for a box with text in it; its text moves to the new box below
-      await ctx.reload();
-      if (kbHostOn() && kbHost.kind === "page") pageBoardSync(parentId);      // a task added on the Daily page shows on the board at once
-      const again = kbRoot().querySelector(`.kaddin[data-col="${ctx.col.id}"][data-parent="${parentId}"]`);
-      if (again) { if (again !== inp) { again.value = [...held, inp.value].filter((x) => x.trim()).join(" "); inp.value = ""; } again.focus(); }
-      if (made.length) pushUndo(made.length > 1 ? `Added ${made.length} lines` : `Added “${made[0][1].slice(0, 40)}”`, async () => { for (const [id] of made) await call("DELETE", `/nodes/${id}`); await ctx.reload(); });
+      await show();
       held = null;
-    } catch (x) { showError(x.message); inp.disabled = false; inp.value = [name, ...(held || []), inp.value].filter((y) => y && y.trim()).join(" "); held = null; }
+    } catch (x) {                                               // the lines saved before it are shown; the others stay in the box as separate lines, for Enter to try again
+      held = [name, ...(held || [])];
+      if (made.length) { try { await show(); } catch (y) { inp.value = toAdd(); } } else { inp.disabled = false; inp.value = toAdd(); }
+      held = null; showError(x.message);
+    }
   });
   if (calRow) row.append(inp); else row.append(inp, sel);
   return row;
@@ -1391,7 +1400,7 @@ function kbToggleKeys() {
 }
 document.getElementById("kbKeysBtn").onclick = (e) => { e.stopPropagation(); kbToggleKeys(); };
 document.addEventListener("click", (e) => { if (!kbKeysEl.hidden && !kbKeysEl.contains(e.target) && e.target.id !== "kbKeysBtn") kbKeysEl.hidden = true; });
-window.addEventListener("beforeunload", (e) => { if ([...kbUnsaved].some((t) => t.isConnected) || kbSaving || unsavedText.size) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", (e) => { if ([...kbUnsaved].some((t) => t.isConnected) || kbSaving || unsavedText.size || (rvIsOpen() && (rvBusy || rvUnsaved()))) { e.preventDefault(); e.returnValue = ""; } });
 async function kbMoveToTitle(n, ta, ctx, t) {
   try { await ta._flush(); } catch (e) { return; }
   ta.blur();
@@ -1674,6 +1683,7 @@ function kbMoveCol(i, d) { const j = i + d; if (j < 0 || j >= kbCols.length) ret
 function kbOpen() {
   if (kbIsOpen()) return;
   if (!rvLeave()) return;
+  if (selMode) setSelMode(false);                                              // the selected tasks are out of sight now
   if (planMode) setPlanMode(false);                                            // Plan day and Panes never stay open together
   if (kbHost && kbHost.kind === "page") kbHostEnd();
   try { sessionStorage.setItem("kbOn", "1"); } catch (e) {}                    // remembered for this browser tab, like Plan day

@@ -4,12 +4,13 @@
 
 Fixes found while writing tests for Panes, Daily notes, time blocking and the phone page.
 
-**There is a new folder to copy, `web`,** next to `server.js`. With `git pull` it comes by itself.
+**There is a new folder to copy, `web`,** next to `server.js`. With `git pull` it comes by itself. **Restart the server right after updating:** until then the old one can't put the page together, and the board doesn't open properly.
 
 - **Share from Android:** with the phone page installed on your home screen, **Week Board** is in the Share menu of other apps. The Add task form opens with the text filled in and the link in the note. Steps are in `docs/GUIDE.md`, "Capture".
-- **Text typed after Enter goes to the new line.** On a slow connection, "Car, Enter, Bike, Enter" typed quickly became one line, "CarBike", because the new line only opens once the one above is saved. What you type meanwhile is now kept for the new line. This was so in Panes, Daily notes, cards you edit in place and all-day notes; the add box in Panes lost the text.
+- **Text typed after Enter goes to the new line.** On a slow connection, "Car, Enter, Bike, Enter" typed quickly became one line, "CarBike", because the new line only opens once the one above is saved. What you type meanwhile is now kept for the new line. This was so in Panes, Daily notes, cards you edit in place and all-day notes; the add box in Panes lost the text. When one of several quick lines can't be saved, the ones before it are shown (with Undo) and the rest stay in the box as separate lines (`Bike ⏎ Train`): Enter tries them again.
 - **Time blocking:** letting go of a block's lower edge over the greyed-out Cancel or Save button left the drag stuck and ignored the new length.
-- **Review week fills the page,** like Plan day and Panes, with **← Week board** at the top left and its button highlighted. Go through several weeks with ‹ and ›: your choices and notes are kept, **Save 5 changes** saves them all, and you stay in the review. Under older weeks, open tasks go to this week, not to a week that is over.
+- **Review week fills the page,** like Plan day and Panes, with **← Week board** at the top left and its button highlighted. Go through several weeks with ‹ and ›: your choices and notes are kept, **Save 5 changes** saves them all, and you stay in the review. Under older weeks, open tasks go to this week, not to a week that is over. Closing or reloading the page with choices you haven't saved asks first.
+- **Selecting tasks** ends when you open Review week or Panes, so Complete and Delete can't change tasks that are out of sight.
 - **Panes:** "0 of 3 tasks done" at the top of a column now changes when you tick a line.
 - **Smaller pieces:** time blocking, Daily notes, Panes, hours, filters and Review week moved out of `index.html` into `web/`. The server puts them back as it serves the page, so nothing changes in the browser. The date words of the Add task box are now one file for the board, the phone page and `/capture`.
 

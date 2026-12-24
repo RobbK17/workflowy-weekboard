@@ -53,7 +53,7 @@ function rvBar(label, val, max, cls, text) { const r = document.createElement("d
 function rvDraw() {
   const t = rvToday(), fmt = (k) => keyToDate(k).toLocaleDateString(undefined, { month: "short", day: "numeric" }), nm = (s) => dropRepeat(dropMeta(maskTokens(s))) || "(empty)", empty = (el, s) => { const d = document.createElement("div"); d.className = "rvli"; d.style.color = "var(--muted)"; d.textContent = s; el.appendChild(d); };
   const held = document.activeElement && rv$("rvSlip").contains(document.activeElement) ? [document.activeElement.closest("[data-rv]").dataset.rv, document.activeElement.dataset.a] : null, top = rv$("rvSlip").scrollTop;
-  rv$("rvRange").textContent = `${fmt(rvWeek)} – ${fmt(rvEnd())}`; rv$("rvNext").disabled = rvBusy || addDayKey(rvWeek, 7) > t; rv$("rvPrev").disabled = rvBusy;
+  rv$("rvRange").textContent = `${fmt(rvWeek)} – ${fmt(rvEnd())}`; rv$("rvNext").disabled = rvBusy || addDayKey(rvWeek, 7) > t; rv$("rvPrev").disabled = rv$("rvRefresh").disabled = rvBusy;
   const per = [0, 1, 2, 3, 4, 5, 6].map((i) => { const k = addDayKey(rvWeek, i); return { k, n: rvDone.filter((h) => key(new Date(h.completedAt * 1000)) === k).length }; }), max = Math.max(1, ...per.map((x) => x.n)), mins = rvDone.reduce((s, h) => s + parseEst(h.name), 0);
   rv$("rvDoneSum").textContent = rvState && !rvDone.length ? "" : `${rvDone.length} task${rvDone.length === 1 ? "" : "s"}` + (mins ? ` · ${fmtMins(mins)}` : "");
   rv$("rvDays").textContent = ""; per.forEach((x, i) => { if (i < 5 || x.n) rv$("rvDays").appendChild(rvBar(DAY_NAMES[keyToDate(x.k).getDay()], x.n, max, "", String(x.n))); });
@@ -73,6 +73,7 @@ function rvDraw() {
     for (const [v, l, ti] of [["drop", "Drop", "Tick it off with the tag #dropped. Nothing is deleted."], ["done", "Done", "It was done: tick it off"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.a = v; b.textContent = l; b.title = ti; b.setAttribute("aria-pressed", String(dec === v)); b.onclick = () => set(v); a.appendChild(b); }
     r.append(s, a); box.appendChild(r);
   }
+  if (rvBusy) for (const el of box.querySelectorAll("button, select")) el.disabled = true;      // a choice made while saving would be lost
   if (!rvItems.length) empty(box, rvState || "Nothing slipped. 🎉");
   const w = rvDays().map((k) => ({ k, ...rvLoadOf(k) })), cap = planHours * 60, m = cap || Math.max(1, ...w.map((x) => x.n)), sum = w.reduce((s, x) => s + x.mins, 0);
   rv$("rvPlanHead").textContent = rvToName(); rv$("rvNextSum").textContent = sum ? `${fmtMins(sum)} planned` : ""; rv$("rvPlan").textContent = "";
@@ -91,6 +92,7 @@ rv$("rvNote").addEventListener("input", () => { rvNotes.set(rvWeek, rv$("rvNote"
 function rvRemember() { try { if (rvIsOpen()) sessionStorage.setItem("rvOn", rvWeek); else sessionStorage.removeItem("rvOn"); } catch (e) {} }      // for this browser tab, like Plan day
 function rvOpen(week) {
   if (rvIsOpen()) return;
+  if (selMode) setSelMode(false);                               // the selected tasks are out of sight now
   if (planMode) setPlanMode(false);
   if (kbIsOpen()) kbClose();
   const t = rvToday(), d = todayDate().getDay(); rvWeek = week || (d === 1 || d === 2 ? addDayKey(rvMon(t), -7) : rvMon(t));      // on Monday and Tuesday: the week that just ended
