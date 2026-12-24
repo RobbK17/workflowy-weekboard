@@ -394,8 +394,8 @@
 
     // name and type
     const nameBox = el("div", "oldname");
-    const chip = el(canType(c) ? "button" : "span", "olchip", typeOf(c) + (canType(c) ? " ▾" : ""));
-    if (canType(c)) { chip.type = "button"; chip.title = "Change the type (Alt+Shift+T)"; chip.onclick = () => typeMenu(chip); }
+    const chip = el(canMenu(c) ? "button" : "span", "olchip", typeOf(c) + (canMenu(c) ? " ▾" : ""));
+    if (canMenu(c)) { chip.type = "button"; chip.title = canType(c) ? "Change the type (Alt+Shift+T)" : "Open, pin or delete the table (Alt+Shift+T)"; chip.onclick = () => typeMenu(chip); }
     const h = el("h3", "lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.name(c.name));
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
@@ -1660,11 +1660,21 @@
   /* ---------- the type of a line (types.js) ----------
      Click a line's bullet, number or H1 for the menu (a task's box ticks it; right-click any line), or Alt+Shift+T. */
   function canType(c) { return !!(edit && c && c.layoutMode !== "table" && !(c.label && !render.plain(c.name).trim()) && !c.cellLabel && c.id !== TOP_ID); }
+  // a table keeps its type, but it can be opened, pinned and deleted from the same menu
+  function canMenu(c) { return canType(c) || !!(edit && c && c.layoutMode === "table" && !c.cellLabel && c.id !== TOP_ID); }
+  const DEL_KEYS = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘⇧⌫" : "Shift+Del";
   function typeMenu(at, again) {
-    const c = current(); if (!canType(c)) { showMsg("The type of this line can't be changed here."); return; }
+    const c = current(); if (!canMenu(c)) { showMsg("The type of this line can't be changed here."); return; }
     const id = c.id, P = window.wbPins, extra = P && !String(store.realId(id)).startsWith("tmp-") ? [[P.has(store.realId(id)) ? "Unpin from the sidebar" : "Pin to the sidebar", () => { P.toggle(store.realId(id), c.name); drawStatus(); }]] : [];
     const table = async () => { if (mode === "writer" && W()) W().flush(); const t = await newTable(id); if (t) { await goTo(t); await startNotePopup(t, true); } };
-    ol.types.menu(at, c, { extra, table, pick: async (t) => {
+    // the line you have open can't be deleted from inside itself, so Delete isn't offered there
+    const del = id === doc || id === root ? null : [hasKids(c) ? "Delete…" : "Delete", () => { if (mode === "writer" && W()) W().flush(); deleteLine(store.realId(id)); }, DEL_KEYS];
+    if (!canType(c)) {
+      const items = [["▦", "Open table", () => { if (mode === "writer" && W()) W().flush(); startNotePopup(store.realId(id)); }], ...extra.map(([label, fn]) => ["", label, fn])];
+      if (del) items.push(null, ["", del[0], del[1], undefined, "olgdel", del[2]]);
+      ol.types.list(at, "Table", items); return;
+    }
+    ol.types.menu(at, c, { extra, table, del, pick: async (t) => {
       try { if (mode === "writer" && W()) W().flush(); if (await ol.types.set(store.realId(id), t)) wrote = true; } catch (x) { showMsg(x.message); }
       draw(); if (again) editAgain(false); else if (mode === "writer" && W()) W().editSel(); else focusList();
     } });
@@ -1705,9 +1715,14 @@
     if (e.type === "click" && c.layoutMode === "todo") { toggleDone(); return; }
     typeMenu(e.type === "click" ? { x: e.clientX - 10, y: e.clientY + 8 } : { x: e.clientX, y: e.clientY });
   }
+  // Writer view: a right-click on a table (its paragraphs keep the browser's own menu: spelling, paste)
+  if (edit) panel.addEventListener("contextmenu", (e) => {
+    const r = mode === "writer" && e.target.closest(".wblk.wtbl"); if (!r || !r.dataset.id || e.target.closest("a") || !canMenu(store.node(r.dataset.id))) return;
+    e.preventDefault(); W().flush(); osel = r.dataset.id; draw(); typeMenu({ x: e.clientX, y: e.clientY });
+  });
   if (edit) for (const box of [colsEl, outEl, manEl]) if (box) {
     const row = (e) => { const r = e.target.closest(".olrow"); return r && r.dataset.id && !r.classList.contains("olnew") ? r : null; };
-    const can = (r) => canType(store.node(r.dataset.id));
+    const can = (r) => canMenu(store.node(r.dataset.id));
     box.addEventListener("click", (e) => { const r = e.target.closest(".olg") && row(e); if (r && can(r)) { e.stopImmediatePropagation(); rowType(e, r); } }, true);
     box.addEventListener("dblclick", (e) => { if (e.target.closest(".olg")) e.stopImmediatePropagation(); }, true);
     box.addEventListener("contextmenu", (e) => { const r = row(e); if (!r || r.classList.contains("editing") || e.target.closest("a, .wbf") || !can(r)) return; e.preventDefault(); rowType(e, r); });

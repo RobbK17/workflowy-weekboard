@@ -1421,8 +1421,9 @@
 /* Outliner add-on: a line's type (Bullet, Task, Numbered, headings, Checklist).
      wbOutline.types.menu(at, node, opts)   -> the menu of types. at: an element or { x, y }; node: { id, name, layoutMode };
                                                opts.pick(type) is called with the choice; opts.extra: [[label, fn], …] below the types;
+                                               opts.del: [label, fn, shortcut], in red at the bottom;
                                                opts.table(): the menu has Table, which calls this (making it is the view's job)
-     wbOutline.types.list(at, label, items, esc) -> any small menu that looks and works the same; items: [glyph, label, fn, on, class] or null for a line;
+     wbOutline.types.list(at, label, items, esc) -> any small menu that looks and works the same; items: [glyph, label, fn, on, class, shortcut] or null for a line;
                                                esc(): called when the menu is closed without a choice (where the cursor goes back to)
      wbOutline.types.set(id, type)          -> changes a line (a promise); one Ctrl+Z puts everything back
      wbOutline.types.isList(name)           -> true for a checklist (a bullet with !list in its name, as in the Daily notes)
@@ -1470,14 +1471,15 @@
     const items = TYPES.map(([t, g, label]) => [g, label, () => { if (t !== cur) opts.pick(t); }, t === cur]);
     if (opts.table) items.push(["▦", "Table", opts.table]);
     if (opts.extra && opts.extra.length) items.push(null, ...opts.extra.map(([label, fn]) => ["", label, fn]));
+    if (opts.del) items.push(null, ["", opts.del[0], opts.del[1], undefined, "olgdel", opts.del[2]]);
     list(at, "Line type", items);
   }
   function list(at, title, items, esc) {
     close(); back = document.activeElement; onEsc = esc;
     box = el("div", "oltypes"); box.setAttribute("role", "menu"); box.setAttribute("aria-label", title);
-    const item = ([glyph, label, fn, on, cls]) => {
+    const item = ([glyph, label, fn, on, cls, hint]) => {
       const b = el("button", [on ? "on" : "", cls || ""].join(" ").trim()); b.type = "button"; b.setAttribute("role", on == null ? "menuitem" : "menuitemradio"); if (on != null) b.setAttribute("aria-checked", String(!!on));
-      b.append(el("b", null, glyph), el("span", null, label)); b.onclick = () => { close(true); fn(); }; box.append(b); return b;
+      b.append(el("b", null, glyph), el("span", null, label)); if (hint) b.append(el("small", null, hint)); b.onclick = () => { close(true); fn(); }; box.append(b); return b;
     };
     let first = null;
     for (const it of items) { if (!it) { box.append(el("hr")); continue; } const b = item(it); if (it[3]) first = b; }
@@ -1499,7 +1501,7 @@
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); l[(i + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length].focus(); }
     else if (e.key === "Home" || e.key === "End") { e.preventDefault(); l[e.key === "Home" ? 0 : l.length - 1].focus(); }
     else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey) {   // a letter jumps to a type (1, 2, 3: the headings)
-      e.preventDefault(); const k = e.key.toLowerCase(), hit = l.slice(i + 1).concat(l).find((b) => { const t = b.lastChild.textContent.toLowerCase(); return /\d/.test(k) ? t === "heading " + k : t.startsWith(k); }); if (hit) hit.focus();
+      e.preventDefault(); const k = e.key.toLowerCase(), hit = l.slice(i + 1).concat(l).find((b) => { const t = b.children[1].textContent.toLowerCase(); return /\d/.test(k) ? t === "heading " + k : t.startsWith(k); }); if (hit) hit.focus();
     }
   }, true);
   ol.types = { TYPES, menu, list, set, isList, close, get open() { return !!box; } };
@@ -2639,8 +2641,8 @@
 
     // name and type
     const nameBox = el("div", "oldname");
-    const chip = el(canType(c) ? "button" : "span", "olchip", typeOf(c) + (canType(c) ? " ▾" : ""));
-    if (canType(c)) { chip.type = "button"; chip.title = "Change the type (Alt+Shift+T)"; chip.onclick = () => typeMenu(chip); }
+    const chip = el(canMenu(c) ? "button" : "span", "olchip", typeOf(c) + (canMenu(c) ? " ▾" : ""));
+    if (canMenu(c)) { chip.type = "button"; chip.title = canType(c) ? "Change the type (Alt+Shift+T)" : "Open, pin or delete the table (Alt+Shift+T)"; chip.onclick = () => typeMenu(chip); }
     const h = el("h3", "lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
     if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.name(c.name));
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
@@ -3905,11 +3907,21 @@
   /* ---------- the type of a line (types.js) ----------
      Click a line's bullet, number or H1 for the menu (a task's box ticks it; right-click any line), or Alt+Shift+T. */
   function canType(c) { return !!(edit && c && c.layoutMode !== "table" && !(c.label && !render.plain(c.name).trim()) && !c.cellLabel && c.id !== TOP_ID); }
+  // a table keeps its type, but it can be opened, pinned and deleted from the same menu
+  function canMenu(c) { return canType(c) || !!(edit && c && c.layoutMode === "table" && !c.cellLabel && c.id !== TOP_ID); }
+  const DEL_KEYS = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘⇧⌫" : "Shift+Del";
   function typeMenu(at, again) {
-    const c = current(); if (!canType(c)) { showMsg("The type of this line can't be changed here."); return; }
+    const c = current(); if (!canMenu(c)) { showMsg("The type of this line can't be changed here."); return; }
     const id = c.id, P = window.wbPins, extra = P && !String(store.realId(id)).startsWith("tmp-") ? [[P.has(store.realId(id)) ? "Unpin from the sidebar" : "Pin to the sidebar", () => { P.toggle(store.realId(id), c.name); drawStatus(); }]] : [];
     const table = async () => { if (mode === "writer" && W()) W().flush(); const t = await newTable(id); if (t) { await goTo(t); await startNotePopup(t, true); } };
-    ol.types.menu(at, c, { extra, table, pick: async (t) => {
+    // the line you have open can't be deleted from inside itself, so Delete isn't offered there
+    const del = id === doc || id === root ? null : [hasKids(c) ? "Delete…" : "Delete", () => { if (mode === "writer" && W()) W().flush(); deleteLine(store.realId(id)); }, DEL_KEYS];
+    if (!canType(c)) {
+      const items = [["▦", "Open table", () => { if (mode === "writer" && W()) W().flush(); startNotePopup(store.realId(id)); }], ...extra.map(([label, fn]) => ["", label, fn])];
+      if (del) items.push(null, ["", del[0], del[1], undefined, "olgdel", del[2]]);
+      ol.types.list(at, "Table", items); return;
+    }
+    ol.types.menu(at, c, { extra, table, del, pick: async (t) => {
       try { if (mode === "writer" && W()) W().flush(); if (await ol.types.set(store.realId(id), t)) wrote = true; } catch (x) { showMsg(x.message); }
       draw(); if (again) editAgain(false); else if (mode === "writer" && W()) W().editSel(); else focusList();
     } });
@@ -3950,9 +3962,14 @@
     if (e.type === "click" && c.layoutMode === "todo") { toggleDone(); return; }
     typeMenu(e.type === "click" ? { x: e.clientX - 10, y: e.clientY + 8 } : { x: e.clientX, y: e.clientY });
   }
+  // Writer view: a right-click on a table (its paragraphs keep the browser's own menu: spelling, paste)
+  if (edit) panel.addEventListener("contextmenu", (e) => {
+    const r = mode === "writer" && e.target.closest(".wblk.wtbl"); if (!r || !r.dataset.id || e.target.closest("a") || !canMenu(store.node(r.dataset.id))) return;
+    e.preventDefault(); W().flush(); osel = r.dataset.id; draw(); typeMenu({ x: e.clientX, y: e.clientY });
+  });
   if (edit) for (const box of [colsEl, outEl, manEl]) if (box) {
     const row = (e) => { const r = e.target.closest(".olrow"); return r && r.dataset.id && !r.classList.contains("olnew") ? r : null; };
-    const can = (r) => canType(store.node(r.dataset.id));
+    const can = (r) => canMenu(store.node(r.dataset.id));
     box.addEventListener("click", (e) => { const r = e.target.closest(".olg") && row(e); if (r && can(r)) { e.stopImmediatePropagation(); rowType(e, r); } }, true);
     box.addEventListener("dblclick", (e) => { if (e.target.closest(".olg")) e.stopImmediatePropagation(); }, true);
     box.addEventListener("contextmenu", (e) => { const r = row(e); if (!r || r.classList.contains("editing") || e.target.closest("a, .wbf") || !can(r)) return; e.preventDefault(); rowType(e, r); });

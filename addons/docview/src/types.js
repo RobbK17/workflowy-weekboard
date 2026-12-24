@@ -1,8 +1,9 @@
 /* Outliner add-on: a line's type (Bullet, Task, Numbered, headings, Checklist).
      wbOutline.types.menu(at, node, opts)   -> the menu of types. at: an element or { x, y }; node: { id, name, layoutMode };
                                                opts.pick(type) is called with the choice; opts.extra: [[label, fn], …] below the types;
+                                               opts.del: [label, fn, shortcut], in red at the bottom;
                                                opts.table(): the menu has Table, which calls this (making it is the view's job)
-     wbOutline.types.list(at, label, items, esc) -> any small menu that looks and works the same; items: [glyph, label, fn, on, class] or null for a line;
+     wbOutline.types.list(at, label, items, esc) -> any small menu that looks and works the same; items: [glyph, label, fn, on, class, shortcut] or null for a line;
                                                esc(): called when the menu is closed without a choice (where the cursor goes back to)
      wbOutline.types.set(id, type)          -> changes a line (a promise); one Ctrl+Z puts everything back
      wbOutline.types.isList(name)           -> true for a checklist (a bullet with !list in its name, as in the Daily notes)
@@ -50,14 +51,15 @@
     const items = TYPES.map(([t, g, label]) => [g, label, () => { if (t !== cur) opts.pick(t); }, t === cur]);
     if (opts.table) items.push(["▦", "Table", opts.table]);
     if (opts.extra && opts.extra.length) items.push(null, ...opts.extra.map(([label, fn]) => ["", label, fn]));
+    if (opts.del) items.push(null, ["", opts.del[0], opts.del[1], undefined, "olgdel", opts.del[2]]);
     list(at, "Line type", items);
   }
   function list(at, title, items, esc) {
     close(); back = document.activeElement; onEsc = esc;
     box = el("div", "oltypes"); box.setAttribute("role", "menu"); box.setAttribute("aria-label", title);
-    const item = ([glyph, label, fn, on, cls]) => {
+    const item = ([glyph, label, fn, on, cls, hint]) => {
       const b = el("button", [on ? "on" : "", cls || ""].join(" ").trim()); b.type = "button"; b.setAttribute("role", on == null ? "menuitem" : "menuitemradio"); if (on != null) b.setAttribute("aria-checked", String(!!on));
-      b.append(el("b", null, glyph), el("span", null, label)); b.onclick = () => { close(true); fn(); }; box.append(b); return b;
+      b.append(el("b", null, glyph), el("span", null, label)); if (hint) b.append(el("small", null, hint)); b.onclick = () => { close(true); fn(); }; box.append(b); return b;
     };
     let first = null;
     for (const it of items) { if (!it) { box.append(el("hr")); continue; } const b = item(it); if (it[3]) first = b; }
@@ -79,7 +81,7 @@
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); l[(i + (e.key === "ArrowDown" ? 1 : l.length - 1)) % l.length].focus(); }
     else if (e.key === "Home" || e.key === "End") { e.preventDefault(); l[e.key === "Home" ? 0 : l.length - 1].focus(); }
     else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey) {   // a letter jumps to a type (1, 2, 3: the headings)
-      e.preventDefault(); const k = e.key.toLowerCase(), hit = l.slice(i + 1).concat(l).find((b) => { const t = b.lastChild.textContent.toLowerCase(); return /\d/.test(k) ? t === "heading " + k : t.startsWith(k); }); if (hit) hit.focus();
+      e.preventDefault(); const k = e.key.toLowerCase(), hit = l.slice(i + 1).concat(l).find((b) => { const t = b.children[1].textContent.toLowerCase(); return /\d/.test(k) ? t === "heading " + k : t.startsWith(k); }); if (hit) hit.focus();
     }
   }, true);
   ol.types = { TYPES, menu, list, set, isList, close, get open() { return !!box; } };

@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.20) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.21) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -242,7 +242,7 @@ Every change shows at once and is saved to WorkFlowy in the background, in order
 | Make it a to-do | Type **`[ ] `** at the start of a line (or **`[x] `** for a done one, also `- [ ] `), as in WorkFlowy: the brackets disappear and the line gets a tick box. Works in every view, for new and existing lines |
 | Change the type of a line | Click its **bullet** or number (in Details, the type under the name; for a task, right-click the line, as a click on its box ticks it), or press **Alt+Shift+T**: Bullet, Task, Numbered, Checklist, Heading 1 to 3. **Table** in the same menu inserts a table. The same for the children in the editor popup. **Checklist** adds `!list` to the name, as in the Daily notes, and makes the lines right under it tasks. One Ctrl+Z puts it all back |
 | …while typing | At the start of a line: **`1. `** numbered, **`# `** **`## `** **`### `** headings, **`- `** a bullet. A line that already starts with such text is left as it is. A new line after a task or a numbered line is one too |
-| Delete a line | **Shift+Delete**, or **Ctrl+Shift+Backspace** (also while editing it). See [Deleting](#deleting) |
+| Delete a line | **Delete** in the line's menu (click its bullet, or right-click the line), **Shift+Delete**, or **Ctrl+Shift+Backspace** (also while editing it). See [Deleting](#deleting) |
 | Undo | **Ctrl+Z** undoes text and note changes, moves, indents, completing, adding a line (it deletes it again) and deleting (it builds the line again), newest first |
 
 While editing a line: **↑ / ↓** save it and edit the line above or below; **Tab**, **Ctrl+Enter** and **Ctrl+Shift+↑ / ↓** work on the line you are editing and keep you editing.
@@ -285,7 +285,9 @@ Good to know:
 
 ## Deleting
 
-**Shift+Delete** (or **Ctrl+Shift+Backspace**, which also works while you're editing or typing) deletes the selected line, in every view.
+**Shift+Delete** (or **Ctrl+Shift+Backspace**, which also works while you're editing or typing) deletes the selected line, in every view. **Delete** is also at the bottom of a line's menu: click its bullet, right-click it, click its type in Details, or press Alt+Shift+T.
+
+A **table** has a menu too: **Open table**, **Pin to the sidebar** and **Delete…**. In Writer view, right-click the table.
 
 - A line with **nothing inside** is deleted straight away.
 - A line **with lines inside** asks first: "Delete ‘Meeting Notes’ and the 42 lines inside it?" **Cancel** has the focus, so Enter or Esc doesn't delete by accident; Tab or ← → moves to **Delete**.
@@ -550,6 +552,11 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.21:
+
+- **Delete in a line's menu**, at the bottom, with its shortcut. It works as the keys do: it asks first when there are lines inside, and Undo or Ctrl+Z builds the line again.
+- **Tables have a menu** (click ▦, right-click, or their type in Details): Open table, Pin to the sidebar, Delete….
 
 1.7.20:
 
