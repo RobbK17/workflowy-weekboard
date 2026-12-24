@@ -1,0 +1,33 @@
+# Tests
+
+```
+node test/run.js
+```
+
+This runs everything: the main board and the add-ons. It needs no WorkFlowy key and never touches your outline or settings: each test starts its own board against a fake WorkFlowy, with its files in a temporary folder.
+
+The browser tests need Playwright, once per computer. Without it they are skipped, and the rest still runs.
+
+```
+npm install --no-save playwright
+npx playwright install chromium
+```
+
+| File | Checks |
+|---|---|
+| `board.test.js` | The desktop board and the phone page in a browser: counts that agree, Add task, refreshing, editing, moving, deleting, Undo, failed saves, reminders |
+| `server.test.js` | The server: sign-in, what other sites can't do, what is passed on to WorkFlowy, search, filters, repeats, settings files |
+| `quickadd.js` | The words Add task understands, in both pages |
+| `project.test.js` | One version number everywhere, scripts that parse, links that work |
+| `lib/` | The fake WorkFlowy and the code that starts a board for a test |
+
+Only one part, or one test by name:
+
+```
+node --test test/server.test.js
+node --test --test-name-pattern="Undo" test/board.test.js
+```
+
+**Adding a browser test:** copy one in `board.test.js`. It gets a list of lines to start with and helpers such as `add(day, text)`, `cards(day)` and `stored(day, names)` (waits until WorkFlowy has exactly those lines). Today is always Wednesday, Feb 10, 2027, 10:20.
+
+GitHub runs all of this on every pull request (`.github/workflows/test.yml`).

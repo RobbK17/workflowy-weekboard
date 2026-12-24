@@ -4,7 +4,7 @@ Your WorkFlowy tasks as a week: each day is a column, and everything you do on t
 
 ![The week board, with sample tasks: five days and the weekend as columns, a calendar and today's list on the right](docs/weekboard.png)
 
-**Version 1.6.21** · [What changed](CHANGELOG.md) · [Guide](docs/GUIDE.md) · [Setup](docs/SETUP.md)
+**Version 1.6.22** · [What changed](CHANGELOG.md) · [Guide](docs/GUIDE.md) · [Setup](docs/SETUP.md)
 
 ## What it does
 
@@ -74,7 +74,7 @@ They are in `addons/` and optional; delete a folder and the board works without 
 - It is for one person: one WorkFlowy key, one password.
 - More in [Known limitations](docs/GUIDE.md#known-limitations), [Troubleshooting](docs/SETUP.md#troubleshooting) and [Security](docs/SETUP.md#security).
 
-Found a problem or have an idea? [Open an issue](https://github.com/RobbK17/workflowy-weekboard/issues).
+Found a problem or have an idea? [Open an issue](https://github.com/RobbK17/workflowy-weekboard/issues). Changing the code? `node test/run.js` runs the [tests](test/README.md).
 
 ## License
 
