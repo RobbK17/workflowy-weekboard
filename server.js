@@ -7,7 +7,7 @@ const pages = (() => {                                    // puts the pieces in 
   try { return require("./web/pages.js"); }
   catch (e) { console.error("The web folder is missing next to server.js. Since 1.6.24 it holds parts of the board: copy it here too, then start again."); process.exit(1); }
 })();
-const VERSION = "1.6.25";
+const VERSION = "1.6.26";
 
 const http = require("http");
 const https = require("https");
@@ -18,8 +18,6 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const KEY = process.env.WORKFLOWY_API_KEY;
-const BASE = (process.env.WORKFLOWY_BASE_URL || "https://workflowy.com/api/v1").replace(/\/$/, "");
 const PORT = Number(process.env.PORT || 3000);
 // The name of the old per-day notes bullet (retired: new all-day notes are "!alld" bullets). Only used to read days that still have one,
 // and to keep it out of task scans. Set NOTES_NAME only if you once renamed that bullet.
@@ -58,6 +56,33 @@ vps and fly also need BOARD_PASSWORD and PUBLIC_URL. See "Choose how to run it" 
   process.exit(1);
 }
 const REMOTE = MODE !== "local";
+
+/* ---------- Another place for the outline (STORAGE_MODULE) ----------
+   Not set, as for nearly everyone: the outline is your WorkFlowy account and nothing here runs. Set, it names a JavaScript file that keeps
+   the outline somewhere else and answers WorkFlowy's API calls itself. Only in local mode. What such a file must do: docs/STORAGE.md. */
+const STORE = loadStorage((process.env.STORAGE_MODULE || "").trim());
+function loadStorage(file) {
+  if (!file) return null;
+  const fail = (why) => { console.error(`STORAGE_MODULE (${file}): ${why} See docs/STORAGE.md.`); process.exit(1); };
+  if (REMOTE) fail("another storage only works with DEPLOY_MODE=local.");
+  let s;
+  try {
+    const mod = require(path.resolve(__dirname, file));
+    if (typeof mod.start !== "function") fail("it has no start function.");
+    s = mod.start({ port: PORT });
+  } catch (e) { fail(`it couldn't be started (${e.message}).`); }
+  // no address or key: stop here, so the board never falls back to workflowy.com with somebody else's outline
+  if (!s || !/^https?:\/\/./.test(s.base || "") || typeof s.key !== "string" || !s.key) fail("start() must give back base (an http address) and key.");
+  if (!/^[a-z][a-z0-9-]{0,30}$/.test(s.name || "")) fail("start() must give back a name in small letters.");
+  let stopped = false;
+  const stop = () => { if (stopped) return; stopped = true; try { if (s.stop) s.stop(); } catch (e) { console.error("The storage couldn't stop cleanly:", e.message); } };
+  process.on("exit", stop);
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) process.on(sig, () => { stop(); process.exit(0); });
+  process.on("message", (m) => { if (m === "quit") { stop(); process.exit(0); } });     // a program that started the board can ask it to stop
+  return s;
+}
+const KEY = STORE ? STORE.key : process.env.WORKFLOWY_API_KEY;
+const BASE = (STORE ? STORE.base : process.env.WORKFLOWY_BASE_URL || "https://workflowy.com/api/v1").replace(/\/$/, "");
 
 if (!KEY) {
   console.error("Set WORKFLOWY_API_KEY first (get one at https://workflowy.com/api-key).");
@@ -108,7 +133,7 @@ const EXPORT_TIMEOUT_MS = 120 * 1000;          // the full export can be big, so
    - Edits that pass through this server (from the board or the item editor) are applied to the copy as they happen. */
 const IDLE_PURGE_MINUTES = process.env.IDLE_PURGE_MINUTES === undefined ? 10 : Number(process.env.IDLE_PURGE_MINUTES);
 const INDEX_MAX_AGE_MS = 5 * 60 * 1000;
-const REFRESH_MIN_GAP_MS = 60 * 1000;
+const REFRESH_MIN_GAP_MS = STORE && Number.isFinite(STORE.refreshGapMs) ? STORE.refreshGapMs : 60 * 1000;
 const ITEM_DEPTH = 12;
 
 let idx = null;            // { byId: Map, kids: Map(parentId -> [nodes]), at }
@@ -130,7 +155,8 @@ function stripHtml(s) {
 
 /* Text on its way to WorkFlowy. It keeps names and notes as HTML, and a "<" that isn't one of its own tags makes the whole name or note
    show as empty, so such a "<" goes out as &lt; whoever wrote it. Creating a line also decodes the name once (changing one doesn't, and
-   notes never are), so a new line's name gets its entities escaped once more. storedBody: what WorkFlowy will hold; sentBody: what to send. */
+   notes never are), so a new line's name gets its entities escaped once more (not for a storage that keeps a new name as it comes: plainNames).
+   storedBody: what WorkFlowy will hold; sentBody: what to send. */
 const LONE_LT = /<(?!\/?(?:a|b|i|u|s|em|strong|del|mark|code|span|time|mention|br|sub|sup)(?:\s(?:"[^"<]*"|'[^'<]*'|[^"'<>])*)?\/?>)/gi;
 function storedBody(body) {
   if (!body || typeof body !== "object") return body;
@@ -140,7 +166,7 @@ function storedBody(body) {
 }
 function sentBody(method, p, body) {
   const out = storedBody(body);
-  if (method === "POST" && /^\/nodes\/?$/.test(p) && out && typeof out.name === "string") out.name = out.name.replace(/&(?=(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;");
+  if (!(STORE && STORE.plainNames) && method === "POST" && /^\/nodes\/?$/.test(p) && out && typeof out.name === "string") out.name = out.name.replace(/&(?=(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);)/gi, "&amp;");
   return out;
 }
 
@@ -1386,7 +1412,7 @@ function loadAddons() {
       if (m.mobileScript) staged.mobileScripts.push(fs.readFileSync(file("mobileScript"), "utf8"));
       if (m.mobileCss) staged.mobileCss = fs.readFileSync(file("mobileCss"), "utf8");
       if (m.server) {
-        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex: patchCopy, sentBody, storedBody, readBody, sendJson, getIndex: () => idx, readFileJson, saveFile, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
+        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex: patchCopy, sentBody, storedBody, readBody, sendJson, getIndex: () => idx, readFileJson, saveFile, crypto, runFilter, zonedParts, storage: STORE ? STORE.addons || {} : null, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
         for (const r of (mod && mod.routes) || []) {
           if (!r || !["GET", "POST"].includes(r.method) || typeof r.handler !== "function" || !/^\/[a-z0-9/_-]{1,60}$/.test(r.path || "")) throw new Error("it declared a route the board can't accept");
           if (CORE_PATHS.has(r.path) || r.path.startsWith("/api/") || r.path.startsWith("/addon-js/") || addonRoutes.has(`${r.method} ${r.path}`)) throw new Error(`route ${r.path} is already in use`);
@@ -2578,6 +2604,7 @@ function cachedPage(file, addons) {
   if (c && !/<\/html>\s*$/.test(text)) return c.text;       // only half written so far
   if (addons === "mobile") text = withMobileAddons(text);
   else if (addons) text = withAddons(text);
+  if (STORE) text = text.replace("<html", `<html data-storage="${STORE.name}"${STORE.mirrors === false ? ' data-mirrors="off"' : ""}`);
   text = text
     .replace(/(<meta name="notes-name" content=")[^"]*(")/, (_, a, b) => a + escapeAttr(NOTES_NAME) + b)   // the configured notes-bullet name
     .replace(/(<meta name="remote" content=")[^"]*(")/, (_, a, b) => a + (REMOTE ? "1" : "0") + b)
@@ -2724,6 +2751,6 @@ const server = http.createServer((req, res) => {
 // Your key has full access to your outline: "local" listens on this computer only; the other modes require a login.
 server.listen(PORT, HOST, () => {
   const where = REMOTE ? PUBLIC.origin : `http://localhost:${PORT}`;
-  console.log(`Workflowy Week Board v${VERSION} running at ${where}  (mode: ${MODE}, listening on ${HOST}:${PORT}, API: ${BASE}${NOTES_NAME !== "WB-Notes" ? `, old notes bullet: "${NOTES_NAME}"` : ""})`);
+  console.log(`Workflowy Week Board v${VERSION} running at ${where}  (mode: ${MODE}, listening on ${HOST}:${PORT}, ${STORE ? `storage: ${STORE.about || STORE.name}` : `API: ${BASE}`}${NOTES_NAME !== "WB-Notes" ? `, old notes bullet: "${NOTES_NAME}"` : ""})`);
   if (REMOTE) console.log(`Login required. Sessions last ${SESSION_DAYS} day${SESSION_DAYS === 1 ? "" : "s"}.`);
 });

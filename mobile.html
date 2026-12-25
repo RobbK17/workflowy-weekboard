@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.25">
+<meta name="version" content="1.6.26">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -3066,8 +3066,8 @@ function openMove(n, mirror) {
   });
 }
 /* ---------- Mirrors (WorkFlowy's live copies): the same task on a second day. Ticking or editing either changes both;
-   removing the mirror leaves the original. Idea and first version: romuloalves (pull request #2). Not on a standalone board. */
-const canMirror = () => document.documentElement.dataset.storage !== "local";
+   removing the mirror leaves the original. Idea and first version: romuloalves (pull request #2). Not with a storage that has none (docs/STORAGE.md). */
+const canMirror = () => document.documentElement.dataset.mirrors !== "off";
 function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && typeof m.origin_id === "string" && m.origin_id ? m.origin_id : ""; }
 function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
 const isMirror = (n) => !!mirrorOrigin(n);
