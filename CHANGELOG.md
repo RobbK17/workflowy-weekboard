@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.25 (2026-12-25)
+
+Four fixes from a code review. Includes Document view 1.7.26 and Markdown notes 1.0.2. Copy `index.html`, `mobile.html`, `server.js`, `web/` and `addons/`, then restart.
+
+- **Changes made elsewhere are no longer overwritten when WorkFlowy is busy.** Before saving, the board asks WorkFlowy whether the text was changed. When that question got no answer, it saved anyway; adding a priority could then put an older text back. Now a busy WorkFlowy is asked again, and when it can't be asked nothing is saved: you get a message and your text stays. Desktop, phone and Document view.
+- **Damaged settings files are kept.** Card colors, shared desktop and phone settings, custom orders, Markdown and Document view settings that couldn't be read were replaced by the next save. They are now set aside as `.bad`, like the other settings files.
+- **The warning about attached files** also works when the board has been idle for 10 minutes, and says so when it couldn't check. For this the outline copy may be downloaded again when you delete something.
+- **Dragging tasks into your own order** kept working for 500 days and items, then every save failed. Now the order saved longest ago makes room.
+- Removed code that nothing used.
+
 ## 1.6.24 (2026-12-24)
 
 Fixes found while writing tests for Panes, Daily notes, time blocking and the phone page.

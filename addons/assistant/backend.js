@@ -168,7 +168,6 @@ function fullId(id) {
   }
   return id;
 }
-const itemName = (id) => { const n = getIndex() && getIndex().byId.get(id); return n ? clip(oneLine(n.name), 60) : id; };
 // Name and parent of an item: from the local copy if it has it, otherwise live from WorkFlowy.
 async function nodeInfo(id) {
   const n = getIndex() && getIndex().byId.get(id);

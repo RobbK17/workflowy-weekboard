@@ -20,6 +20,12 @@ phone("a task changed elsewhere isn't overwritten without asking", async ({ m, w
   let asked = ""; m.on("dialog", (d) => { asked = d.message(); return d.dismiss(); });
   await menu("Dana"); await pick("Edit"); const a = m.locator("#sheet textarea, #sheet input[type=text]").first(); await a.fill("Call Dana later"); await w.editElsewhere("Call <b>Dana</b>", { name: "Call Dana and Bo" }); await pick("Save"); await until("the question", () => asked); await stored(WED, ["Budget !p1 ~2h", "Call Dana and Bo", "Alpha"]);
 });
+phone("a tag is added to the words WorkFlowy has now, also when it is busy; when it can't be asked nothing is written", async ({ m, w, stored }) => {
+  const mark = (tag) => m.evaluate(async ([k, tag]) => { const n = allOf[k].find((x) => /Dana/.test(x.name)); try { await markLine(n, (t) => withMarker(t, PRIO_RE, tag), [PRIO_RE]); return ""; } catch (e) { return e.message; } }, [WED, tag]);
+  const one = "/nodes/" + (await w.line("Call <b>Dana</b>")).id;
+  await w.editElsewhere("Call <b>Dana</b>", { name: "Call Dana and Bo" }); await w.fail("GET", 429, 1, one); assert.equal(await mark("!p1"), ""); await stored(WED, ["Budget !p1 ~2h", "Call Dana and Bo !p1", "Alpha"]);
+  await w.editElsewhere("Call Dana and Bo !p1", { name: "Call Bo and Dana" }); await w.fail("GET", 500, 1, one); assert.match(await mark("!p2"), /couldn't check/); assert.deepEqual(await w.names(WED), ["Budget !p1 ~2h", "Call Bo and Dana", "Alpha"]);
+});
 phone("moving a task to tomorrow, and Undo to its old place", async ({ m, menu, pick, stored }) => {
   await menu("Budget"); await pick("Move to another day"); await pick("Tomorrow"); await stored(THU, ["Pack", "Budget !p1 ~2h"]); await m.locator("#toast button", { hasText: "Undo" }).click(); await stored(WED, ["Budget !p1 ~2h", "Call <b>Dana</b>", "Alpha"]);
 });

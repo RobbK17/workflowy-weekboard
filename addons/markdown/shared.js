@@ -498,7 +498,6 @@
 
       /* Regex for list markers: "  - ", "  * ", "  1. ", "  - [ ] ", "  - [x] " with optional leading indent */
       const LIST_RE = /^(\s*)([-*]\s\[[ x]\]\s|[-*]\s|\d+\.\s)/;
-      const NUM_RE = /^(\s*)(\d+)\.\s/;
 
       /* ── Enter: auto-continue or exit list ── */
       if (e.key === "Enter" && !e.shiftKey && cur === end) {

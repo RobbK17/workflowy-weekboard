@@ -1,7 +1,7 @@
 /* The main board's server, without a browser: who gets in, what is passed on to WorkFlowy, and what the server works out itself. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), http = require("http"), path = require("path"), { spawnSync } = require("child_process");
-const { world, ROOT } = require("./lib/world.js");
+const { world, until, ROOT } = require("./lib/world.js");
 const DAY = "2027-02-10";
 // fetch() doesn't let a test choose the Host header, so this is a plain request
 const raw = (url, { method = "GET", headers = {}, body } = {}) => new Promise((ok, no) => {
@@ -117,6 +117,32 @@ withWorld("settings are saved to disk, and a damaged file is kept", [], {}, asyn
   assert.equal((await w.json("/features")).body.tb, false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(w.dir, "FEATURES_STATE.json"), "utf8")).tb, false);
   for (const b of ["null", "[]", "{bad"]) assert.equal((await raw(w.url + "/features", { method: "POST", headers: { Origin: w.url }, body: b })).status, 400, b);
+});
+
+withWorld("a damaged settings file is set aside, not written over", [], {}, async (w) => {
+  const id = "00000000-0000-4000-8000-000000000001", bad = '{"cut off":';
+  for (const [file, method, url, body] of [["CARD_COLORS_FILE", "POST", "/colors", { set: { [id]: "red" } }], ["DESKTOP_SETTINGS_FILE", "POST", "/d/settings", { settings: { span: "7" } }], ["MOBILE_SETTINGS_FILE", "POST", "/m/settings", { settings: { span: "7" } }],
+    ["SORT_ORDER_FILE", "PUT", "/sort-order", { parent: DAY, order: [id] }], ["MARKDOWN_SETTINGS_FILE", "POST", "/markdown/settings", { shortcuts: false }], ["DOCVIEW_SETTINGS_FILE", "POST", "/docview/settings", { enabled: true }]]) {
+    const f = path.join(w.dir, file + ".json"); fs.writeFileSync(f, bad);
+    assert.equal((await w.api(method, url, body)).status, 200, file); assert.equal(fs.readFileSync(f + ".bad", "utf8"), bad, file + ".bad"); JSON.parse(fs.readFileSync(f, "utf8"));
+  }
+});
+
+withWorld("a custom order can still be saved after 500 days: the oldest one goes", [], {}, async (w) => {
+  const day = (i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), f = path.join(w.dir, "SORT_ORDER_FILE.json"), order = async (d) => (await w.json("/sort-order?parent=" + d)).body.order;
+  fs.writeFileSync(f, JSON.stringify(Object.fromEntries(Array.from({ length: 500 }, (_, i) => [day(i), ["abcdef01"]]))));
+  assert.equal((await w.api("PUT", "/sort-order", { parent: day(0), order: ["abcdef02"] })).status, 200); assert.equal(Object.keys(JSON.parse(fs.readFileSync(f, "utf8"))).length, 500);      // the first day is now the newest
+  assert.equal((await w.api("PUT", "/sort-order", { parent: day(500), order: ["abcdef03"] })).status, 200);
+  assert.deepEqual([await order(day(0)), await order(day(1)), await order(day(500))], [["abcdef02"], null, ["abcdef03"]]); assert.equal(Object.keys(JSON.parse(fs.readFileSync(f, "utf8"))).length, 500);
+});
+
+withWorld("the attached-file warning works after the outline copy was cleared, and says when it can't tell", [{ in: null, name: "Folder", type: "bullets" }, { in: "Folder", name: "Contract.pdf", type: "bullets" }], { IDLE_PURGE_MINUTES: "0.01" }, async (w) => {
+  const id = (await w.line("Folder")).id, ask = async (x) => (await w.api("POST", "/filelines", { ids: [x] })).json();
+  assert.deepEqual(await ask(id), { count: 1, names: ["Contract.pdf"] }, "no copy yet"); await until("the copy to be cleared", () => /index cleared/.test(w.log()));
+  assert.deepEqual(await ask(id), { count: 1, names: ["Contract.pdf"] }, "cleared"); assert.deepEqual(await ask("not-in-the-copy"), { count: 0, names: [], unknown: true });
+});
+withWorld("the attached-file warning when the outline can't be read", [{ in: null, name: "Folder", type: "bullets" }], {}, async (w) => {
+  await w.fail("GET", 500, 1); assert.deepEqual(await (await w.api("POST", "/filelines", { ids: [(await w.line("Folder")).id] })).json(), { count: 0, names: [], unknown: true });
 });
 
 withWorld("WorkFlowy's errors come through as errors", [{ in: DAY, name: "Task" }], {}, async (w) => {

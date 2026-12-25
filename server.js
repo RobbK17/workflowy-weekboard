@@ -7,7 +7,7 @@ const pages = (() => {                                    // puts the pieces in 
   try { return require("./web/pages.js"); }
   catch (e) { console.error("The web folder is missing next to server.js. Since 1.6.24 it holds parts of the board: copy it here too, then start again."); process.exit(1); }
 })();
-const VERSION = "1.6.24";
+const VERSION = "1.6.25";
 
 const http = require("http");
 const https = require("https");
@@ -376,16 +376,19 @@ function sendJson(res, status, obj) {                       // the board's own "
   sendText(res, status, { "Content-Type": "application/json", "Cache-Control": "no-store" }, JSON.stringify(obj));
 }
 
-/* POST /filelines { ids } -> { count, names }: the lines that look like an attached file (the whole line is a file name),
+/* POST /filelines { ids } -> { count, names, unknown? }: the lines that look like an attached file (the whole line is a file name),
    among these lines and everything inside them. WorkFlowy's API says nothing about files, so the name is all there is.
-   For the warning before a delete: Undo brings the text back, not the file. Reads the copy as it is; never downloads. */
+   For the warning before a delete: Undo brings the text back, not the file. Without a copy (it is cleared when idle) one is
+   downloaded, but the answer doesn't wait longer than FILE_WAIT_MS for it. unknown: true when it couldn't look inside a line. */
+const FILE_WAIT_MS = 2500;
 const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
 const looksLikeFile = (name) => FILE_LINE.test(stripHtml(name || "").replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim());
 async function serveFileLines(req, res) {
   let ids;
   try { ids = JSON.parse((await readBody(req, 64 * 1024)).toString()).ids; } catch (e) { /* answered below */ }
   if (!Array.isArray(ids) || ids.length > 1000 || ids.some((x) => typeof x !== "string")) return sendJson(res, 400, { error: "ids must be a list" });
-  const names = [], seen = new Set(), stack = idx ? ids.slice() : [];
+  if (!idx) await Promise.race([ensureIndex(false).catch(() => {}), new Promise((r) => setTimeout(r, FILE_WAIT_MS))]);
+  const names = [], seen = new Set(), stack = idx ? ids.slice() : [], unknown = !idx || ids.some((id) => !idx.byId.has(id));
   let count = 0;
   while (stack.length) {
     const n = idx.byId.get(stack.pop());
@@ -395,7 +398,7 @@ async function serveFileLines(req, res) {
     if (looksLikeFile(n.name)) { count++; if (names.length < 5) names.push(stripHtml(n.name).trim()); }
     for (const c of idx.kids.get(n.id) || []) stack.push(c.id);
   }
-  sendJson(res, 200, { count, names });
+  sendJson(res, 200, { count, names, ...(unknown ? { unknown } : {}) });
 }
 
 /* The sidebar's widgets: POST { pins: [id, …], refresh } -> { waiting: [{ id, name, path, modified }], pins: [{ id, name, path,
@@ -1180,14 +1183,10 @@ function cleanMobileSettings(x) {
   }
   return out;
 }
-function writeMobileSettings(doc) {
-  const tmp = MOBILE_SETTINGS_FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
-  fs.renameSync(tmp, MOBILE_SETTINGS_FILE);
-}
+const writeMobileSettings = (doc) => saveFile(MOBILE_SETTINGS_FILE, JSON.stringify(doc, null, 2));
 async function serveMobileSettings(req, res) {
   if (!MOBILE_SYNC) return sendJson(res, req.method === "GET" ? 200 : 403, { enabled: false, error: req.method === "GET" ? undefined : "Settings sharing is turned off on this server (MOBILE_SYNC=off)." });
-  const load = () => { try { return JSON.parse(fs.readFileSync(MOBILE_SETTINGS_FILE, "utf8")); } catch (e) { return null; /* none saved yet */ } };
+  const load = () => readFileJson(MOBILE_SETTINGS_FILE);
   if (req.method === "GET") {
     const saved = load();
     const settings = saved && saved.settings ? saved.settings : null;
@@ -1224,14 +1223,10 @@ async function serveMobileSettings(req, res) {
    `follow` is whether a browser that lost its own copy of the switch should load these choices again. */
 const DESKTOP_SETTINGS_FILE = process.env.DESKTOP_SETTINGS_FILE || path.join(__dirname, "desktop-settings.json");
 const DESKTOP_KEYS = new Set(["hideDone", "showLate", "showSoon", "showSubs", "liveCards", "allDay", "allDayLines", "pastAlert", "pastCount", "pastEdge", "nested", "span", "weekStartDay", "lateRange", "doneRange", "planSources", "planLimit", "notesName", "inboxNode", "notesNode", "kbCols", "kbViews", "kbHideDone", "kbAddType", "kbOpenLines", "kbEditOn", "kbReadEdit", "kbTableOutline", "kbCalDays", "kbGroup", "addType", "kbLane", "kbLaneN", "kbLaneX", "remind", "prioSort", "prioAbove", "planHours", "filters", "tbPresets", "tbTemplate", "hideEst", "hideWkend", "boardFilters", "bfOthers", "bfRow", "widgets", "wgLayout", "wgPins"]);
-function writeDesktopSettings(doc) {
-  const tmp = DESKTOP_SETTINGS_FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(doc, null, 2));
-  fs.renameSync(tmp, DESKTOP_SETTINGS_FILE);
-}
+const writeDesktopSettings = (doc) => saveFile(DESKTOP_SETTINGS_FILE, JSON.stringify(doc, null, 2));
 async function serveDesktopSettings(req, res) {
   if (!MOBILE_SYNC) return sendJson(res, req.method === "GET" ? 200 : 403, { enabled: false, error: req.method === "GET" ? undefined : "Settings sharing is turned off on this server (MOBILE_SYNC=off)." });
-  const load = () => { try { return JSON.parse(fs.readFileSync(DESKTOP_SETTINGS_FILE, "utf8")); } catch (e) { return null; /* none saved yet */ } };
+  const load = () => readFileJson(DESKTOP_SETTINGS_FILE);
   if (req.method === "GET") {
     const saved = load();
     const settings = saved && saved.settings && typeof saved.settings === "object" && !Array.isArray(saved.settings) ? saved.settings : {};
@@ -1273,7 +1268,7 @@ async function serveDesktopSettings(req, res) {
 const COLORS_FILE = process.env.CARD_COLORS_FILE || path.join(__dirname, "card-colors.json");
 const CARD_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"];
 const COLORS_MAX = 5000;
-function readColors() { try { const d = JSON.parse(fs.readFileSync(COLORS_FILE, "utf8")); return d && typeof d.colors === "object" && d.colors ? d : { colors: {} }; } catch (e) { return { colors: {} }; } }
+function readColors() { const d = readFileJson(COLORS_FILE); return d && typeof d.colors === "object" && d.colors ? d : { colors: {} }; }
 async function serveColors(req, res) {
   if (req.method === "GET") { const saved = readColors(); return sendJson(res, 200, { colors: saved.colors, updated: saved.updated || null, palette: CARD_COLORS }); }
   let body;
@@ -1291,7 +1286,7 @@ async function serveColors(req, res) {
   }
   if (Object.keys(colors).length > COLORS_MAX) return sendJson(res, 400, { error: `too many coloured cards (the limit is ${COLORS_MAX})` });
   const doc = { colors, updated: new Date().toISOString() };
-  try { const tmp = COLORS_FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(doc, null, 1)); fs.renameSync(tmp, COLORS_FILE); }
+  try { saveFile(COLORS_FILE, JSON.stringify(doc, null, 1)); }
   catch (e) { console.error("Could not save the card colours:", e.message); return sendJson(res, 500, { error: "The server could not write " + path.basename(COLORS_FILE) + " (is the board folder writable?)" }); }
   return sendJson(res, 200, { colors, updated: doc.updated, palette: CARD_COLORS });
 }
@@ -1300,13 +1295,9 @@ async function serveColors(req, res) {
    PUT /sort-order { parent: "<id>", order: ["id1","id2",...] } saves.
    DELETE /sort-order?parent=<id> removes the custom order. */
 const SORT_ORDER_FILE = process.env.SORT_ORDER_FILE || path.join(__dirname, "sort-order.json");
-const SORT_ORDER_MAX = 500;           // max number of parents with a custom order
-function readSortOrder() { try { const d = JSON.parse(fs.readFileSync(SORT_ORDER_FILE, "utf8")); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; } catch (e) { return {}; } }
-function writeSortOrder(data) {
-  const tmp = SORT_ORDER_FILE + ".tmp";
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 1));
-  fs.renameSync(tmp, SORT_ORDER_FILE);
-}
+const SORT_ORDER_MAX = 500;           // parents with a custom order; past this the one saved longest ago goes (WorkFlowy has the order too)
+function readSortOrder() { const d = readFileJson(SORT_ORDER_FILE); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
+const writeSortOrder = (data) => saveFile(SORT_ORDER_FILE, JSON.stringify(data, null, 1));
 const SORT_ID_RE = /^[a-f0-9-]{6,50}$/i;
 async function serveSortOrder(req, res, url) {
   if (req.method === "GET") {
@@ -1331,8 +1322,8 @@ async function serveSortOrder(req, res, url) {
     if (!Array.isArray(order) || !order.every((x) => typeof x === "string" && SORT_ID_RE.test(x))) return sendJson(res, 400, { error: "order must be an array of ids" });
     if (order.length > 500) return sendJson(res, 400, { error: "too many items" });
     const data = readSortOrder();
-    if (!data[pid] && Object.keys(data).length >= SORT_ORDER_MAX) return sendJson(res, 400, { error: `too many sort orders (limit ${SORT_ORDER_MAX})` });
-    data[pid] = order;
+    delete data[pid]; data[pid] = order;                                 // last in the file: saved most recently
+    for (const old of Object.keys(data).slice(0, -SORT_ORDER_MAX)) delete data[old];
     try { writeSortOrder(data); } catch (e) { return sendJson(res, 500, { error: "could not write " + path.basename(SORT_ORDER_FILE) }); }
     return sendJson(res, 200, { ok: true });
   }
@@ -1395,7 +1386,7 @@ function loadAddons() {
       if (m.mobileScript) staged.mobileScripts.push(fs.readFileSync(file("mobileScript"), "utf8"));
       if (m.mobileCss) staged.mobileCss = fs.readFileSync(file("mobileCss"), "utf8");
       if (m.server) {
-        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex: patchCopy, sentBody, storedBody, readBody, sendJson, getIndex: () => idx, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
+        const mod = require(file("server"))({ REMOTE, KEY, BASE, UPSTREAM_TIMEOUT_MS, stripHtml, ensureIndex, search, parseQuery, itemTree, patchIndex: patchCopy, sentBody, storedBody, readBody, sendJson, getIndex: () => idx, readFileJson, saveFile, crypto, runFilter, zonedParts, calendar: { on: () => calendarOn(), events: (from, to) => calendarEvents(from, to), tz: () => REMINDER_TZ, hours: () => calConfigLoad().hours } });
         for (const r of (mod && mod.routes) || []) {
           if (!r || !["GET", "POST"].includes(r.method) || typeof r.handler !== "function" || !/^\/[a-z0-9/_-]{1,60}$/.test(r.path || "")) throw new Error("it declared a route the board can't accept");
           if (CORE_PATHS.has(r.path) || r.path.startsWith("/api/") || r.path.startsWith("/addon-js/") || addonRoutes.has(`${r.method} ${r.path}`)) throw new Error(`route ${r.path} is already in use`);

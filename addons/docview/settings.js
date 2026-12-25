@@ -25,6 +25,7 @@ const FLAGS = ["enabled", "inboxInDoc", "pagesInDoc", "notePopup"];
 
 module.exports = (ctx) => {
   const file = path.resolve(process.env.DOCVIEW_SETTINGS_FILE || path.join(__dirname, "..", "..", "docview-settings.json"));
+  const readJson = ctx.readFileJson || ((f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return null; } });      // the board keeps a damaged file as .bad
   let cache = null;
   function clean(x) {
     const out = { ...DEFAULTS };
@@ -36,7 +37,7 @@ module.exports = (ctx) => {
     return out;
   }
   function get() {
-    if (!cache) { try { cache = clean(JSON.parse(fs.readFileSync(file, "utf8"))); } catch (e) { cache = { ...DEFAULTS }; /* none saved yet */ } }
+    if (!cache) { cache = clean(readJson(file)); }
     return cache;
   }
   function save(next) {

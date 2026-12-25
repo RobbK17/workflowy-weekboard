@@ -361,7 +361,6 @@ function updatePageHeader() {
   el.textContent = label;
   el.classList.toggle("away", pageOffset !== 0);                  // away from today: the date is a link back to today
   el.title = pageOffset === 0 ? label : "Back to today";
-  applyNotesLabels();                                             // the notes bar names the same day
 }
 function goPage(offset) {
   pageOffset = offset; addingFor = null; pageNodes = [];

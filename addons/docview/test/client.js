@@ -40,6 +40,7 @@ function storeOf(tree, opts = {}) {
     async call(m, u, b) {
       const id = decodeURIComponent((/^\/nodes\/([^/]+)/.exec(u) || [])[1] || ""), n = tree[id];
       if (m === "GET" && u.startsWith("/nodes?")) return { nodes: tree[decodeURIComponent(u.split("=")[1])].kids.map((k, i) => ({ ...row(k), priority: i })) };
+      if (m === "GET" && env.failGet) { const e = env.failGet; env.failGet = null; throw e; }
       if (m === "GET") { if (env.holdGet) await env.holdGet.p; return { node: { name: n.name, note: n.note || "" } }; }
       log.push(m + " " + u + (b ? " " + JSON.stringify(b) : ""));
       if (env.refuse) throw new Error("no");
@@ -140,6 +141,13 @@ module.exports = async (check) => {
     let asked = null; st.on((ev) => { if (ev.type === "conflict") asked = ev; });
     env.tree.a2.name = "changed in WorkFlowy"; st.rename("a2", "mine", { quiet: true, base: "A2" }); await settle();
     check("a cell changed elsewhere isn't overwritten", asked && asked.theirs === "changed in WorkFlowy" && env.tree.a2.name === "changed in WorkFlowy", JSON.stringify(asked));
+  }
+
+  // The change check can't be made: a busy WorkFlowy is asked again, anything else is a failed save. Never written unchecked.
+  for (const [what, err, asks, fails] of [["busy", Object.assign(new Error("busy"), { retryAfter: 1 }), 1, 0], ["no answer", new Error("down"), 0, 1]]) {
+    const t = tree(), env = storeOf(t), st = env.store, seen = []; st.on((ev) => seen.push(ev.type)); await st.load("None");
+    t.b.name = "B phone"; env.failGet = err; st.rename("b", "mine", { base: "B" }); await st.saved();
+    check("check fails (" + what + "): text changed elsewhere stays", t.b.name === "B phone" && seen.filter((x) => x === "conflict").length === asks && seen.filter((x) => x === "writeError").length === fails, t.b.name + " " + seen);
   }
 
   // Undo writes only over the text its edit wrote: newer text (or text you chose to keep) is never put back to the old one.

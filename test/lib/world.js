@@ -31,7 +31,7 @@ async function world(seed, env = {}) {
     async line(name) { return (await w.state()).nodes.find((n) => n.name === name); },
     writes: async () => (await w.state()).writes,
     async editElsewhere(name, set) { await post("/__edit", { id: (await w.line(name)).id, set }); },
-    fail: (method, status, left) => post("/__fail", { method, status, left }),
+    fail: (method, status, left, path) => post("/__fail", { method, status, left, ...(path ? { path } : {}) }),      // path: only requests for it, so a refresh in the background doesn't use it up
     api: (method, p, body) => fetch(url + p, { method, headers: { "Content-Type": "application/json", Origin: url }, body: body === undefined ? undefined : JSON.stringify(body) }),
     async json(p) { const r = await fetch(url + p); return { status: r.status, body: await r.json().catch(() => null) }; },
   };

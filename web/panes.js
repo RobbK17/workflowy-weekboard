@@ -856,24 +856,23 @@ async function addOrKeep(inp, key, typed, fn) {                 // on failure th
 // One write at a time, in order. If WorkFlowy says it is busy, wait the time it asks for and try again.
 // Save check: before overwriting a card/note, see whether WorkFlowy changed it since we loaded it.
 // Returns null to go ahead, or the WorkFlowy text when the user chose to keep WorkFlowy's version.
+// Throws when WorkFlowy can't be asked: then nothing is written, and the text stays in its box (kbQueued waits and tries again when it is only busy).
 const askMine = (field, theirs) => window.confirm("This " + (field === "note" ? "note" : "text") + " was changed in WorkFlowy (or another tab) since you opened it. It now reads:\n\n“" + (shownVisible(theirs) || "(empty)").slice(0, 200) + "”\n\nOK = replace it with your version\nCancel = keep the WorkFlowy version and drop your edit");
 async function guardFresh(n, field) {
-  try {
-    if (!n || n.pending || !n.id) return null;
-    const kept = unsavedText.get(n.id + "|" + field), moved = !!kept && kept.raw !== (n[field] == null ? "" : String(n[field]));    // typed over an older text: the board has read a newer one since
-    if (!moved && n._chk && Date.now() - n._chk < 45000) return null;
-    const one = await call("GET", `/nodes/${n.id}`);
-    n._chk = Date.now();
-    const srv = one && (one.node || one);
-    if (!srv || typeof srv !== "object") return null;
-    const theirs = srv[field] == null ? "" : String(srv[field]);
-    const mine = moved ? kept.raw : n[field] == null ? "" : String(n[field]);
-    if (theirs === mine) return null;
-    const keep = window.confirm("This " + (field === "note" ? "note" : "card") + " was changed in WorkFlowy (or another tab) since you opened it.\n\nOK = replace it with your version\nCancel = keep the WorkFlowy version and drop your edit");
-    if (keep) return null;
-    n[field] = theirs; kbDirty = true;
-    return theirs;
-  } catch (e) { return null; }
+  if (!n || n.pending || !n.id) return null;
+  const kept = unsavedText.get(n.id + "|" + field), moved = !!kept && kept.raw !== (n[field] == null ? "" : String(n[field]));    // typed over an older text: the board has read a newer one since
+  if (!moved && n._chk && Date.now() - n._chk < 45000) return null;
+  const one = await call("GET", `/nodes/${n.id}`);
+  n._chk = Date.now();
+  const srv = one && (one.node || one);
+  if (!srv || typeof srv !== "object") return null;
+  const theirs = srv[field] == null ? "" : String(srv[field]);
+  const mine = moved ? kept.raw : n[field] == null ? "" : String(n[field]);
+  if (theirs === mine) return null;
+  const keep = window.confirm("This " + (field === "note" ? "note" : "card") + " was changed in WorkFlowy (or another tab) since you opened it.\n\nOK = replace it with your version\nCancel = keep the WorkFlowy version and drop your edit");
+  if (keep) return null;
+  n[field] = theirs; kbDirty = true;
+  return theirs;
 }
 function kbQueued(fn) {
   kbSaving++; kbStat("Saving…");

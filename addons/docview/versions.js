@@ -34,7 +34,8 @@ module.exports = (ctx, opts = {}) => {
   const keepAll = () => (Number(settings().keepAllDays) || 2) * DAY;
 
   /* ---------- marked lines ---------- */
-  function readMarked() { try { const d = JSON.parse(fs.readFileSync(markedFile, "utf8")); return d && d.nodes && typeof d.nodes === "object" ? d : { nodes: {} }; } catch (e) { return { nodes: {} }; } }
+  const readJson = ctx.readFileJson || ((f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return null; } });      // the board keeps a damaged file as .bad
+  function readMarked() { const d = readJson(markedFile); return d && d.nodes && typeof d.nodes === "object" ? d : { nodes: {} }; }
   // Owner-only files, written whole and then renamed. The mode is set again in case a leftover .tmp file had another one.
   function writePrivate(file, data) {
     const tmp = file + ".tmp";

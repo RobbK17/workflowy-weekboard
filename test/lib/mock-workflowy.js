@@ -1,7 +1,7 @@
 /* A fake WorkFlowy for the main board's tests: a small outline in memory that answers the endpoints the board uses.
    It copies the parts of WorkFlowy that have caused bugs: a place is "top", "bottom" or an index among all the children, and a
    new line's name has its entities decoded once. Controls, used by the tests: /__state (every line, and what was written),
-   /__edit (a change made in WorkFlowy itself, not through the board) and /__fail (refuse the next requests). */
+   /__edit (a change made in WorkFlowy itself, not through the board) and /__fail (refuse the next requests, or only those for one path). */
 "use strict";
 const http = require("http");
 const decodeOnce = (s) => String(s == null ? "" : s).replace(/&(lt|gt|amp|quot|#39);/g, (m, e) => ({ lt: "<", gt: ">", amp: "&", quot: '"', "#39": "'" })[e]);
@@ -9,7 +9,7 @@ const decodeOnce = (s) => String(s == null ? "" : s).replace(/&(lt|gt|amp|quot|#
 // seed: [{ in: parent (a day like "2027-02-10", or the name of an earlier line), name, type, done (true, or when), note }]
 function start(seed) {
   let nodes = [], seq = 0;
-  const writes = [], fail = { method: "", status: 0, left: 0 };
+  const writes = [], fail = { method: "", status: 0, left: 0, path: "" };
   let reads = 0;
   const now = () => Math.floor(Date.now() / 1000);
   const kids = (p) => nodes.filter((n) => n.parent_id === p).sort((a, b) => a.priority - b.priority);
@@ -38,9 +38,9 @@ function start(seed) {
       let b = {}; try { b = JSON.parse(raw || "{}"); } catch (e) { return send({ error: "not JSON" }, 400); }
       if (p === "/__state") return send({ nodes, writes, reads });
       if (p === "/__edit") { const n = nodes.find((x) => x.id === b.id); Object.assign(n, b.set, { modifiedAt: now() }); return send({}); }
-      if (p === "/__fail") { Object.assign(fail, b); return send({}); }
+      if (p === "/__fail") { Object.assign(fail, { path: "" }, b); return send({}); }
       if (req.headers.authorization !== "Bearer test-key") return send({ error: "unauthorized" }, 401);
-      if (fail.left > 0 && (!fail.method || fail.method === req.method)) { fail.left--; return send({ error: "refused by the test", retry_after: 1 }, fail.status); }
+      if (fail.left > 0 && (!fail.method || fail.method === req.method) && (!fail.path || fail.path === p)) { fail.left--; return send({ error: "refused by the test", retry_after: 1 }, fail.status); }
       if (req.method === "GET") reads++; else writes.push({ method: req.method, path: p, body: b });
       if (p === "/nodes-export") return send({ nodes });
       if (p === "/targets") return send({ targets: [] });

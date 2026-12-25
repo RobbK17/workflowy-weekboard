@@ -18,7 +18,6 @@
   var ITERATIONS = 600000;
   var SALT_BYTES = 16;
   var IV_BYTES = 12;
-  var TAG_BYTES = 16;
   var TOKEN_RE = /wbenc1\.[A-Za-z0-9_-]{59,}/g;      // smallest possible body: salt 16 + IV 12 + tag 16 = 44 bytes = 59 base64url characters
   var enc = new TextEncoder();
   var dec = new TextDecoder("utf-8", { fatal: true });
