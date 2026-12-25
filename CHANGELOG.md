@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.25 (2026-12-25)
+
+Fixes from a code review of the board and its add-ons. Includes Document view 1.7.26, Markdown notes 1.0.2, Encryption 0.3.3 and AI Assistant 0.6.5. Copy `index.html`, `mobile.html`, `server.js`, `web/` and `addons/`, then restart.
+
+- **Changes made elsewhere are no longer overwritten when WorkFlowy is busy.** Before saving, the board asks WorkFlowy whether the text was changed. When that question got no answer, it saved anyway; adding a priority could then put an older text back. Now a busy WorkFlowy is asked again, and when it can't be asked nothing is saved: you get a message and your text stays. Desktop, phone and Document view.
+- **Damaged settings files are kept.** Card colors, shared desktop and phone settings, custom orders, Markdown and Document view settings that couldn't be read were replaced by the next save. They are now set aside as `.bad`, like the other settings files.
+- **The warning about attached files** also works when the board has been idle for 10 minutes, and says so when it couldn't check. For this the outline copy may be downloaded again when you delete something.
+- **Dragging tasks into your own order** kept working for 500 days and items, then every save failed. Now the order saved longest ago makes room.
+- **Assistant:** a rename that puts letters right after encrypted text no longer makes it unreadable, and deleting a line at the top level can be undone.
+- **Encryption:** changing the passphrase keeps words that were changed elsewhere while it ran, and waits when WorkFlowy is busy instead of stopping halfway. In the 🔒 panel, a wrong passphrase is called that, not "No token found", and text is only encrypted with the passphrase your encrypted text already uses: the same typo twice can no longer lock you out of it.
+- **Export** no longer leaves out a line just added at the top level of the outline.
+- **Document view** says so when a version of a tracked line couldn't be saved.
+- **Markdown notes:** Enter in front of a list mark adds an empty line instead of a second mark.
+- Removed code that nothing used.
+
 ## 1.6.24 (2026-12-24)
 
 Fixes found while writing tests for Panes, Daily notes, time blocking and the phone page.

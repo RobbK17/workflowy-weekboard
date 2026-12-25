@@ -1,5 +1,10 @@
 # AI Assistant Changelog
 
+## 0.6.5
+
+- A rename that puts letters right after encrypted text no longer makes that text unreadable: a space goes in between.
+- Deleting a line at the top level of the outline can be undone too, as the approval card says.
+
 ## 0.6.4
 
 - Names and notes with a `<` in them are stored so that WorkFlowy shows them. Before, it could show them as empty. (Needs board 1.6.19.)

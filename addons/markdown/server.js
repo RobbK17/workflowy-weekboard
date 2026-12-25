@@ -11,9 +11,9 @@ const DEFAULTS = { enabled: true, defaultMode: "edit", showToolbar: true, stripS
 const BOOLS = ["enabled", "showToolbar", "stripSnippets", "shortcuts"];
 const MODES = ["edit", "preview"];
 
+let readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return null; } };
 function load() {
-  let saved = {};
-  try { saved = JSON.parse(fs.readFileSync(FILE, "utf8")) || {}; } catch (e) { /* none saved yet: the defaults */ }
+  const saved = readJson(FILE) || {};                    // none saved yet: the defaults
   const out = { ...DEFAULTS };
   for (const k of BOOLS) if (typeof saved[k] === "boolean") out[k] = saved[k];
   if (MODES.includes(saved.defaultMode)) out.defaultMode = saved.defaultMode;
@@ -30,7 +30,7 @@ function clean(x) {                                   // only known keys with th
   return out;
 }
 
-module.exports = (ctx) => ({
+module.exports = (ctx) => { if (ctx.readFileJson) readJson = ctx.readFileJson; return {      // the board keeps a damaged file as .bad
   routes: [
     { method: "GET", path: "/markdown/settings", handler: (req, res) => ctx.sendJson(res, 200, load()) },
     {
@@ -48,4 +48,4 @@ module.exports = (ctx) => ({
       },
     },
   ],
-});
+}; };

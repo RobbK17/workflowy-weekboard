@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.25) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.26) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -552,6 +552,14 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.26:
+
+- **Changes made elsewhere:** when WorkFlowy can't say whether a line was changed, your edit isn't saved over it. A busy WorkFlowy is asked again; otherwise you see that it wasn't saved, with your text. Writer doesn't join two paragraphs it couldn't check.
+- **Deleting:** says so when it couldn't check for attached files inside a line.
+- **Versions:** the Details pane says so when a version of a tracked line couldn't be saved (a full disk, say).
+- **Export:** a line just added at the top level of the outline is no longer left out.
+- A damaged settings file or list of tracked lines is kept as `.bad` instead of being written over (board 1.6.25).
 
 1.7.25:
 

@@ -1,4 +1,4 @@
-# Encryption add-on (wbcrypt) 0.3.2
+# Encryption add-on (wbcrypt) 0.3.3
 
 WorkFlowy cannot encrypt your outline end to end, so this add-on lets you encrypt the sensitive parts of your own text **before** it goes into WorkFlowy. WorkFlowy then stores unreadable text, and only someone with your passphrase can read it.
 
@@ -13,7 +13,7 @@ It comes in three forms that share one file of crypto code (`wbcrypt-core.js`), 
 ## Install (board)
 
 1. Copy this folder into the board's `addons/` folder, next to `server.js`: `addons/crypt/`. Update `server.js` and `index.html` to 1.2.1 at the same time.
-2. Restart the board. The startup line should list `crypt 0.3.2`, and `http://localhost:3000/addons` shows its status.
+2. Restart the board. The startup line should list `crypt 0.3.3`, and `http://localhost:3000/addons` shows its status.
 3. To remove it, delete the folder and restart. The board works as before, with one cosmetic difference described below.
 
 It has no server part. Its switches live in **Settings > Encryption** and are remembered per browser. It works in `local`, `vps` and `fly` modes. Browsers only allow encryption on `https://` addresses and `localhost`, which all three already use.
@@ -50,7 +50,8 @@ Unlock, open the panel, and click **Change passphrase…**. Enter the new passph
 - Only the encrypted text changes. Names, notes, tags and times around it are untouched. Notes holding encrypted text are covered too.
 - If it is interrupted, open Change passphrase again with the same old passphrase: finished items are skipped, because they no longer open with the old one.
 - Hiding the tab or the idle timer locks encryption as usual, but the change goes on to the end. You then unlock with the new passphrase.
-- Close any open item editors first, and do not edit the outline from another device while it runs.
+- Close any open item editors first, and avoid editing encrypted lines from another device while it runs. Each line is read again just before it is saved, so other words changed meanwhile stay.
+- When WorkFlowy says it is busy, the change waits and goes on.
 - Use the new passphrase on every device from now on. Other browsers keep their old check value until you unlock there and choose "Set up a new passphrase instead" once.
 - It reads your outline through the board's search, which WorkFlowy limits to about once a minute. If you just added encrypted text, wait a minute and run it again so the list is current.
 
@@ -76,7 +77,7 @@ Open the board's **Settings** window and choose the **Encryption** tab. Three sw
 
 ## Use it in the panel
 
-The panel opens when you click the green **🔓 Unlocked** button, from "Open panel instead" in the unlock dialog, or straight from the 🔒 when *Encrypt inside the item editor* is off. Type or paste text and click **Encrypt**, then copy the `wbenc1.…` result (this is also how you put encrypted text into a note). To read a token, or a line containing tokens, paste it in and click **Decrypt**. **Show tokens on this board** lists tokens found as plain text on the page, such as ones in notes. Names show as a 🔒, so use the editor to read those. The panel also has **Lock now** (which closes the panel), the idle-lock time, and **Change passphrase…**.
+The panel opens when you click the green **🔓 Unlocked** button, from "Open panel instead" in the unlock dialog, or straight from the 🔒 when *Encrypt inside the item editor* is off. Type or paste text and click **Encrypt**, then copy the `wbenc1.…` result (this is also how you put encrypted text into a note). To read a token, or a line containing tokens, paste it in and click **Decrypt**. **Show tokens on this board** lists tokens found as plain text on the page, such as ones in notes. Names show as a 🔒, so use the editor to read those. The panel also has **Lock now** (which closes the panel), the idle-lock time, and **Change passphrase…**. When you are locked, the panel first checks that the passphrase is the one your encrypted text already uses; with any other one, nothing is encrypted. Decrypting text made with another passphrase works, but the board stays locked.
 
 ## Use it standalone
 
@@ -119,7 +120,7 @@ With the add-on removed, a name holding a token still shows as a 🔒 on the boa
 
 ## Versions
 
-The add-on has its own version (`manifest.json`, currently 0.3.2). The token format has its own name, `wbenc1`, which stays stable: if the format ever changes it becomes `wbenc2` and the code will keep reading `wbenc1`.
+The add-on has its own version (`manifest.json`, currently 0.3.3). The token format has its own name, `wbenc1`, which stays stable: if the format ever changes it becomes `wbenc2` and the code will keep reading `wbenc1`.
 
 ## For developers
 

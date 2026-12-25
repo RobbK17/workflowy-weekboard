@@ -243,10 +243,10 @@
 
   // Something the typed passphrase can be tested against: a token in the open editor, the check value kept in this browser,
   // or any encrypted line the board already holds (found through the board's search). Null when there is none: then it is a first-time setup.
-  async function findProof(ed) {
+  async function findProof(ed, linesOnly) {
     var own = ed ? wbcrypt.findTokens(ed.ctx.title.value)[0] : null;
     if (own) return { token: own.token, kind: "line" };
-    var chk = storedCheck();
+    var chk = linesOnly ? null : storedCheck();
     if (chk) return { token: chk, kind: "check" };
     try {
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
@@ -529,6 +529,20 @@
   // The passphrase to use now: what is typed, otherwise the unlocked one.
   function currentPass() { return $("cryptPass").value || pass; }
 
+  // Is this the passphrase your encrypted text already uses? The same check as the unlock dialog. "" when it is (or when there is none yet), else what to say.
+  async function notMine(p) {
+    var proof = await findProof(null);
+    if (!proof || await proofHolds(proof, p)) return "";
+    if (proof.kind === "check") {                          // changed on another device since? Then your encrypted text itself says so
+      proof = await findProof(null, true);
+      if (proof && await proofHolds(proof, p)) { await saveCheck(p); return ""; }
+      if (!proof) return "That is not the passphrase set up in this browser.";
+    }
+    return "That is not the passphrase your encrypted text uses. To use a new one, unlock first, then choose Change passphrase…";
+  }
+  // After text was opened with p: unlock with it, unless it is some other passphrase (what you encrypt next would need that one).
+  async function unlockIfMine(p) { if (pass) { touch(); return true; } if (await notMine(p)) return false; unlockWith(p); return true; }
+
   async function doEncrypt() {
     var text = $("cryptText").value;
     if (!text) return setMsg("Type some text to encrypt first.", true);
@@ -537,6 +551,7 @@
     if (!pass && $("cryptPass").value !== $("cryptPass2").value) return setMsg("The two passphrases do not match.", true);
     if (pass && $("cryptPass").value && $("cryptPass").value !== pass) return setMsg("That is not the passphrase this session is unlocked with. Lock first to use a different one.", true);
     try {
+      if (!pass) { setMsg("Checking the passphrase…"); var no = await notMine(p); if (no) return setMsg(no + " Nothing was encrypted.", true); }
       $("cryptOut").value = await wbcrypt.encrypt(text, p);
       if (!pass) unlockWith(p); else touch();
       setMsg("Encrypted. Copy the result into WorkFlowy.");
@@ -549,13 +564,14 @@
     var p = currentPass();
     if (!p) return setMsg("Enter a passphrase first.", true);
     try {
-      var out = wbcrypt.isToken(text)
+      var n = 0, bad = 0, out = wbcrypt.isToken(text)
         ? await wbcrypt.decrypt(text, p)
-        : await wbcrypt.replaceTokens(text, function (t) { return wbcrypt.decrypt(t, p); });
+        : await wbcrypt.replaceTokens(text, async function (t) { n++; try { return await wbcrypt.decrypt(t, p); } catch (e) { bad++; throw e; } });
+      if (n && bad === n) return setMsg("Wrong passphrase or damaged data.", true);
       if (out === text) return setMsg("No wbenc1. token found in that text.", true);
       $("cryptOut").value = out;
-      if (!pass) unlockWith(p); else touch();     // a successful decrypt proves the passphrase is right
-      setMsg("Decrypted.");
+      var mine = await unlockIfMine(p);
+      setMsg(!mine ? "Decrypted. This isn't the passphrase your other encrypted text uses, so the board stays locked." : bad ? "Decrypted, except " + bad + " part" + (bad === 1 ? "" : "s") + " that this passphrase doesn't open." : "Decrypted.", !!bad);
     } catch (e) { setMsg(e.message, true); }
   }
 
@@ -593,13 +609,24 @@
       catch (e) { body.textContent = "(could not decrypt with this passphrase)"; bad++; }
       li.appendChild(body); li.appendChild(small); list.appendChild(li);
     }
-    if (ok && !pass) unlockWith(p); else touch();
+    if (ok) await unlockIfMine(p); else touch();
     setMsg(ok + " decrypted" + (bad ? ", " + bad + " not decryptable with this passphrase" : "") + ".", !ok);
   }
 
 
   /* ---------- change the passphrase: re-encrypt everything that already exists ---------- */
 
+  // WorkFlowy limits how fast it can be asked: when it is busy, wait as long as it says and go on, instead of stopping halfway.
+  async function patientCall(method, path, body, onWait) {
+    for (var k = 0; ; k++) {
+      try { return await call(method, path, body); }
+      catch (e) {
+        if (!e.retryAfter || k >= 8) throw e;
+        if (onWait) onWait();
+        await new Promise(function (r) { setTimeout(r, Math.min(60, e.retryAfter) * 1000 + 250); });
+      }
+    }
+  }
   async function encryptedIds(onNote) {
     var ids = [], seen = {}, offset = 0, total = null, throttled = false;
     while (total === null || offset < total) {
@@ -680,13 +707,13 @@
         throttled = r.throttled;
         for (var i = 0; i < r.ids.length; i++) {
           status.textContent = "Reading " + (i + 1) + " of " + r.ids.length + "…";
-          var one = await call("GET", "/nodes/" + r.ids[i]);
+          var one = await patientCall("GET", "/nodes/" + r.ids[i], undefined, function () { status.textContent = "Reading " + (i + 1) + " of " + r.ids.length + ". WorkFlowy is busy, waiting…"; });
           var nd = one && (one.node || one);
           if (!nd) continue;
           var body = {}, nn = await reencryptText(nd.name, oldP, newP, stats), no = await reencryptText(nd.note, oldP, newP, stats);
           if (nn !== (nd.name || "")) body.name = nn;
           if (no !== (nd.note || "")) body.note = no;
-          if (Object.keys(body).length) plan.push({ id: r.ids[i], body: body });
+          if (Object.keys(body).length) plan.push({ id: r.ids[i], body: body, name: nd.name || "", note: nd.note || "" });
         }
       } catch (e) {
         working = false; status.textContent = "Stopped before changing anything: " + e.message; btns.append(btn("Close", close)); return;
@@ -702,10 +729,10 @@
         btns.append(btn("Close", close)); return;
       }
       status.append(el("div", "crypt-warn", "Do not edit your outline from anywhere else while this runs. If it is interrupted, open Change passphrase again with the same old passphrase: finished items are skipped and it carries on."));
-      btns.append(btn("Cancel", close), btn("Re-encrypt " + plan.length + " item" + (plan.length === 1 ? "" : "s"), async function () { runStep(plan, newP, stats.skipped); }));
+      btns.append(btn("Cancel", close), btn("Re-encrypt " + plan.length + " item" + (plan.length === 1 ? "" : "s"), async function () { runStep(plan, oldP, newP, stats.skipped); }));
     }
 
-    async function runStep(plan, newP, skipped) {
+    async function runStep(plan, oldP, newP, skipped) {
       dlg.textContent = "";
       var status = el("p", "", ""), btns = el("div", "crypt-dbtns");
       dlg.append(el("h2", "", "🔑 Re-encrypting…"), status, btns);
@@ -714,7 +741,15 @@
       try {
         for (; i < plan.length; i++) {
           status.textContent = "Saving " + (i + 1) + " of " + plan.length + "…";
-          await call("POST", "/nodes/" + plan[i].id, plan[i].body);
+          var it = plan[i], body = it.body, wait = function () { status.textContent = "Saving " + (i + 1) + " of " + plan.length + ". WorkFlowy is busy, waiting…"; };
+          // Read again just before writing: words changed since the scan stay, and a line that is gone, or already done (a mirror of one above), is left alone.
+          var one = await patientCall("GET", "/nodes/" + it.id, undefined, wait), nd = one && (one.node || one);
+          if (!nd) continue;
+          if ((nd.name || "") !== it.name || (nd.note || "") !== it.note) {
+            var st = { tokens: 0, skipped: 0 }, nn = await reencryptText(nd.name, oldP, newP, st), no = await reencryptText(nd.note, oldP, newP, st);
+            body = {}; if (nn !== (nd.name || "")) body.name = nn; if (no !== (nd.note || "")) body.note = no;
+          }
+          if (Object.keys(body).length) await patientCall("POST", "/nodes/" + it.id, body, wait);
         }
       } catch (e) {
         working = false;

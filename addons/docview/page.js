@@ -253,7 +253,8 @@
 
   /* A save that first makes sure the line still says `base` in WorkFlowy (the text your edit started from). If it was
      changed elsewhere meanwhile, nothing is written and a "conflict" event lets the page ask: keep theirs, or use mine.
-     Used for the first save of each edit, so an edit made elsewhere is never overwritten without asking. */
+     Used for the first save of each edit, so an edit made elsewhere is never overwritten without asking. When WorkFlowy can't
+     be asked, the save isn't made either: a busy answer is tried again (drain), anything else is a failed save. */
   const conflicts = new Map();        // "id|field" -> the conflict event waiting for an answer
   const fieldKey = (id, field) => real(id) + "|" + field;
   function guarded(id, field, value, base, write, u) {              // u: this edit's undo; an edit that wasn't written has nothing to undo
@@ -261,8 +262,7 @@
       const held = conflicts.get(fieldKey(id, field));
       if (held) { held.mine = value; if (u) u.dead = true; return; }                     // still being asked about: nothing is written, the answer uses the newest text
       if (base === undefined) return write();
-      let live = null;
-      try { const d = await call("GET", "/nodes/" + encodeURIComponent(real(id))); live = d && d.node ? (d.node[field] || "") : null; } catch (e) { live = null; }
+      const d = await call("GET", "/nodes/" + encodeURIComponent(real(id))), live = d && d.node ? (d.node[field] || "") : null;
       if (live !== null && live !== (base || "") && live !== (value || "")) {
         const ev = { type: "conflict", id, field, theirs: live, mine: value };
         conflicts.set(fieldKey(id, field), ev); if (u) u.dead = true; emit(ev); return;
@@ -404,12 +404,12 @@
   store.fileWarning = async (id) => {
     const render = window.wbOutline.render, n = nodes.get(real(id));
     if (!n || n.mirrorOf || document.documentElement.dataset.storage === "local") return "";
-    let count = render.isFile(n) ? 1 : 0, names = count ? [render.plain(n.name).trim()] : [];
+    let count = render.isFile(n) ? 1 : 0, names = count ? [render.plain(n.name).trim()] : [], unknown = false;
     try {
       const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [real(id)] }), signal: AbortSignal.timeout(3000) });
-      if (r.ok) { const j = await r.json(); if (j.count > count) { count = j.count; names = j.names; } }
-    } catch (e) { /* an older board, or no answer: only this line is known */ }
-    if (!count) return "";
+      if (r.ok) { const j = await r.json(); unknown = !!j.unknown; if (j.count > count) { count = j.count; names = j.names; } }
+    } catch (e) { unknown = true; /* no answer: only this line is known */ }
+    if (!count) return unknown && n.childCount !== 0 ? "Couldn't check for attached files inside. Ctrl+Z brings back the lines' text, but not files." : "";
     const list = names.slice(0, 3).map((x) => "“" + x.slice(0, 60) + "”").join(", ") + (count > 3 ? " and " + (count - 3) + " more" : "");
     return "📎 " + (count === 1 ? list + " looks like an attached file. Ctrl+Z brings back the line's text, but not the file." : "These look like attached files: " + list + ". Ctrl+Z brings back the lines' text, but not the files.");
   };
@@ -2785,6 +2785,7 @@
         else if (rows.length === 1 && !all[rows[0]].changes) body.append(el("p", "olmsg", "No changes here since then."));
         return;
       }
+      if (d.tracked && d.check && d.check.error) body.append(el("p", "olmsg", "⚠ The last check couldn't save a version: " + d.check.error));
       if (!d.versions.length) {
         body.append(el("p", "olmsg", d.tracked ? "Tracking: the first version is being saved." : "Not tracked. Track saves a copy of this line and everything under it whenever it changes (checked every " + (d.check && d.check.minutes || 15) + " minutes). Copies are files next to the board; nothing is written to WorkFlowy."));
         return;
@@ -5750,6 +5751,7 @@
       const ids = [wrap, prev].filter((w) => w && w.dataset.id).map((w) => w.dataset.id);
       const live = await Promise.all(ids.map((x) => store.checkLive(x)));
       if (!wrap.isConnected || (prev && !prev.isConnected) || ids.some((x) => store.asking(x))) return;
+      if (live.some((x) => !x)) { dv.showMsg("Not joined: couldn't check if these paragraphs were changed in WorkFlowy. Press again in a moment."); return; }
       const moved = ids.filter((x, i) => live[i] && (live[i].changed.name || live[i].changed.note));
       if (moved.length) {
         for (const x of moved) { const r = live[ids.indexOf(x)]; store.adopt(x, { name: r.name, note: r.note }); bases.set(x, r.name); blocks.delete(x); }

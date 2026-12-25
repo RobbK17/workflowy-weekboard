@@ -518,6 +518,7 @@
         else if (rows.length === 1 && !all[rows[0]].changes) body.append(el("p", "olmsg", "No changes here since then."));
         return;
       }
+      if (d.tracked && d.check && d.check.error) body.append(el("p", "olmsg", "⚠ The last check couldn't save a version: " + d.check.error));
       if (!d.versions.length) {
         body.append(el("p", "olmsg", d.tracked ? "Tracking: the first version is being saved." : "Not tracked. Track saves a copy of this line and everything under it whenever it changes (checked every " + (d.check && d.check.minutes || 15) + " minutes). Copies are files next to the board; nothing is written to WorkFlowy."));
         return;

@@ -622,6 +622,7 @@
       const ids = [wrap, prev].filter((w) => w && w.dataset.id).map((w) => w.dataset.id);
       const live = await Promise.all(ids.map((x) => store.checkLive(x)));
       if (!wrap.isConnected || (prev && !prev.isConnected) || ids.some((x) => store.asking(x))) return;
+      if (live.some((x) => !x)) { dv.showMsg("Not joined: couldn't check if these paragraphs were changed in WorkFlowy. Press again in a moment."); return; }
       const moved = ids.filter((x, i) => live[i] && (live[i].changed.name || live[i].changed.note));
       if (moved.length) {
         for (const x of moved) { const r = live[ids.indexOf(x)]; store.adopt(x, { name: r.name, note: r.note }); bases.set(x, r.name); blocks.delete(x); }

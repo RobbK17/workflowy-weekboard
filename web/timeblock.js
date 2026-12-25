@@ -437,7 +437,7 @@ async function autoCompleteBlocks() {
         const tb = timeBlockOf(n);
         if (k === tk && !(tb && nowM >= tb.mins + (estOf(n) || 30))) continue;
         if (did >= 30) break;
-        const live = await liveNode(n); if (!live) continue;            // nobody is watching: without WorkFlowy's own text nothing is written
+        const live = await liveNode(n).catch(() => null); if (!live) continue;            // nobody is watching: without WorkFlowy's own text nothing is written
         if (live.name !== n.name || live.completedAt) {                 // changed elsewhere (perhaps moved to a later time): look at it again as it is now
           n.name = live.name; if (live.completedAt) n.completedAt = live.completedAt;
           const t2 = timeBlockOf(n); seen++;
@@ -699,7 +699,7 @@ function openTbEdit(n, creating) {
     if (!enc) {
       const next = note.value.replace(/\s+$/, "");
       if (next !== visibleText(n.note || "").replace(/\s+$/, "")) {
-        if (!isNew) { const theirs = await guardFresh(n._orig || n, "note"); if (theirs != null) { note.value = visibleText(theirs); showToast("This note changed elsewhere. Check it and save again.", false); return; } }
+        if (!isNew) { let theirs; try { theirs = await guardFresh(n._orig || n, "note"); } catch (e) { showError(e.message); return; } if (theirs != null) { note.value = visibleText(theirs); showToast("This note changed elsewhere. Check it and save again.", false); return; } }
         fields.note = next === "" ? "" : (isNew ? typedText(next) : applyEdit(n.note || "", next));
       }
     }

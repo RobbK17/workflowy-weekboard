@@ -39,6 +39,12 @@ const ask = (text, extra) => ({ messages: [{ role: "user", content: text }], wri
   check("renamed name keeps the original encrypted parts, in order", ren && ren.name === `Vault code ${TOK} and ${TOK2} later`, ren && ren.name.slice(0, 120));
   check("the rename's undo restores the old name", (done.undo || []).some((u) => u.body && u.body.name === `Safe code ${TOK} and ${TOK2} more`));
 
+  r = await chat([{ tool: "rename_item", input: { id: SAFE, name: "Codes ‹secret›s ‹secret›‹x" } }], ask("rename it"));
+  await post(A + "/__script", [{ text: "Renamed." }]);
+  await post(B + "/ai/chat", { resume: r.out.pending.token, decisions: { [r.out.pending.actions[0].id]: true } }, { Origin: B });
+  const joined = (await fetch(W + "/__log").then(j)).filter((x) => x.id === SAFE && x.name).pop().name, plain = await Promise.all(core.findTokens(joined).map((x) => core.decrypt(x.token, "pw").catch(() => "BROKEN")));
+  check("letters right after a secret don't become part of it", plain.join() === "4321,vault" && joined.includes(TOK + " s "), plain.join() + " " + joined.slice(0, 160));
+
   // 3. Rename that drops a secret is refused before any card
   r = await chat([{ tool: "rename_item", input: { id: SAFE, name: "Vault code only" } }, { text: "I can't do that." }], ask("rename it to Vault code only"));
   check("rename dropping a secret: no approval card", !r.out.pending);

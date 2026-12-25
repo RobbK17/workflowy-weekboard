@@ -5,7 +5,7 @@
 const { spawnSync } = require("child_process"), fs = require("fs"), path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const SUITES = [
-  ["Main board", ["--test", "test/project.test.js", "test/server.test.js", "test/board.test.js", "test/panes.test.js", "test/dailypage.test.js", "test/timeblock.test.js", "test/phone.test.js"]],
+  ["Main board", ["--test", "test/project.test.js", "test/server.test.js", "test/board.test.js", "test/panes.test.js", "test/dailypage.test.js", "test/timeblock.test.js", "test/phone.test.js", "test/addons.test.js"]],
   ["Add task words", ["test/quickadd.js"]],
   ["Document view", ["addons/docview/test/run.js"]],
   ["Document view build", ["addons/docview/build.js", "--check"]],

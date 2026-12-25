@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.24">
+<meta name="version" content="1.6.25">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -590,13 +590,19 @@ function withMarker(raw, re, token) {
 function takeMarks(text, from, kinds) {
   return kinds.reduce((t, re) => withMarker(t, re, [...plain(from).matchAll(new RegExp(re.source, "gi"))].map((m) => m[0].trim()).join(" ")), text);
 }
-// What WorkFlowy has for this line now: { name, note }, or null when it can't tell (offline, or a change to it still waiting to be sent).
+// What WorkFlowy has for this line now: { name, note }, or null when it can't tell (offline with changes kept on this phone, or a
+// change to it still waiting to be sent). When WorkFlowy can't be asked otherwise it throws, so nothing is written over text nobody could check.
 async function liveNode(n) {
   if (!n || !n.id || offQueue.some((op) => (op.id || op.tmp) === n.id)) return null;
-  try {
-    const one = await callNet("GET", `/nodes/${n.id}`), srv = one && (one.node || one);
-    return srv && typeof srv === "object" && typeof srv.name === "string" ? { name: srv.name, note: srv.note == null ? "" : String(srv.note) } : null;
-  } catch (e) { return null; }
+  let one = null;
+  for (let k = 0; ; k++) try { one = await callNet("GET", `/nodes/${n.id}`); break; } catch (e) {
+    if (netFail(e)) { if (offlineOn) return null; throw new Error(OFF_MSG); }
+    const busy = /failed \(429\)/.test(e.message);
+    if (!busy || k >= 2) throw new Error("Not saved: couldn't check if this was changed in WorkFlowy. " + (busy ? "It is busy; try again in a moment." : e.message));
+    await new Promise((r) => setTimeout(r, Math.min(5, Number((/"retry_after":\s*([\d.]+)/.exec(e.message) || [])[1]) || 2) * 1000 + 200));      // busy: ask again
+  }
+  const srv = one && (one.node || one);
+  return srv && typeof srv === "object" && typeof srv.name === "string" ? { name: srv.name, note: srv.note == null ? "" : String(srv.note) } : null;
 }
 const liveName = async (n) => { const l = await liveNode(n); return l ? l.name : n.name || ""; };
 const askMine = (theirs) => window.confirm("This was changed in WorkFlowy (or on another device) since you opened it. It now reads:\n\n“" + (shown(theirs) || "(empty)").slice(0, 200) + "”\n\nOK = replace it with your version\nCancel = keep the WorkFlowy version and drop your edit");
@@ -3085,11 +3091,12 @@ async function fileWarning(nodes) {
   const names = [], walk = (n) => { if (mirrorOrigin(n)) return; if (isFileLine(n)) names.push(plain(n.name).trim()); (n.children || []).forEach(walk); };
   nodes.forEach(walk);
   let count = names.length, list = names;
+  let unknown = false;
   try {
     const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: nodes.map((n) => n.id) }), signal: AbortSignal.timeout(3000) });
-    if (r.ok) { const j = await r.json(); if (j.count > count) { count = j.count; list = j.names; } }
-  } catch (e) { /* the lines on this page are all we know */ }
-  if (!count) return "";
+    if (r.ok) { const j = await r.json(); unknown = !!j.unknown; if (j.count > count) { count = j.count; list = j.names; } }
+  } catch (e) { unknown = true; /* the lines on this page are all we know */ }
+  if (!count) return unknown ? "Couldn't check for attached files inside. Undo brings back the lines' text, but not files." : "";
   const shown = list.slice(0, 3).map((x) => `“${x.slice(0, 60)}”`).join(", ") + (count > 3 ? ` and ${count - 3} more` : "");
   return count === 1 ? `${shown} looks like an attached file. Undo brings back the line's text, but not the file.` : `These look like attached files: ${shown}. Undo brings back the lines' text, but not the files.`;
 }

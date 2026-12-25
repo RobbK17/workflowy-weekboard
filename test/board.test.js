@@ -134,6 +134,18 @@ for (const [answer, want] of [["keep yours", "Call mom tonight"], ["keep theirs"
   const t = (await card(FRI, "Call mom")).locator("textarea.cd-live"); await t.focus(); await t.press("End"); await w.editElsewhere("Call mom", { name: "Call mom and dad" });
   await p.keyboard.type(" tonight"); await p.keyboard.press("Escape"); await until("the question", () => asked); assert.match(asked, /changed in WorkFlowy/); await stored(FRI, [want]);
 });
+board("a tag is added to the words WorkFlowy has now, also when it is busy; when it can't be asked nothing is written", WEEK, async ({ p, w, stored }) => {
+  const prio = (v) => p.evaluate(async ([k, v]) => { const n = cache[k].find((x) => x.name.startsWith("Call mom")); await setMeta(n, k, null, "prio", v); }, [FRI, v]);
+  const one = "/nodes/" + (await w.line("Call mom")).id;
+  await w.editElsewhere("Call mom", { name: "Call mom and dad" }); await w.fail("GET", 429, 1, one); await prio(1); await stored(FRI, ["Call mom and dad !p1"]);
+  await w.editElsewhere("Call mom and dad !p1", { name: "Call everyone !p1" }); await w.fail("GET", 500, 1, one); const n = (await w.writes()).length; await prio(2);
+  assert.equal((await w.writes()).length, n, "nothing written"); await until("the message", () => p.evaluate(() => /couldn't check/.test(document.body.innerText))); assert.deepEqual(await w.names(FRI), ["Call everyone !p1"]);
+});
+board("a card isn't saved when it can't be checked: the text stays, and saving again works", WEEK, async ({ p, w, card, cards, stored }) => {
+  const t = (await card(FRI, "Call mom")).locator("textarea.cd-live"); await t.focus(); await t.press("End"); await w.fail("GET", 500, 1, "/nodes/" + (await w.line("Call mom")).id); await p.keyboard.type(" at noon"); await p.keyboard.press("Escape");
+  await until("marked as not saved", () => p.locator("#board textarea.notsaved").count()); assert.deepEqual(await cards(FRI), ["Call mom at noon"]); assert.deepEqual(await w.names(FRI), ["Call mom"]);
+  const again = p.locator("#board textarea.notsaved"); await again.focus(); await p.keyboard.press("Escape"); await stored(FRI, ["Call mom at noon"]);
+});
 board("a save that fails keeps the text on the card, and it can be saved later", WEEK, async ({ p, w, card, cards, stored }) => {
   const t = (await card(FRI, "Call mom")).locator("textarea.cd-live"); await t.focus(); await t.press("End"); await w.fail("POST", 500, 1); await p.keyboard.type(" at noon"); await p.keyboard.press("Escape");
   await until("marked as not saved", () => p.locator("#board textarea.notsaved").count()); assert.deepEqual(await cards(FRI), ["Call mom at noon"]); assert.deepEqual(await w.names(FRI), ["Call mom"]);
