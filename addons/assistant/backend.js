@@ -140,8 +140,9 @@ function restoreEnc(oldRaw, newText, what = "name") {
   if (!toks.length) return noEnc(newText, "the new " + what);
   if (parts.length - 1 !== toks.length) throw new Error(`this item has ${toks.length} encrypted part${toks.length === 1 ? "" : "s"}, shown as ${SECRET}. The new ${what} must keep ${toks.length === 1 ? "it" : "all " + toks.length} exactly as ${SECRET} (the words around ${toks.length === 1 ? "it" : "them"} can change)`);
   if (/wbenc1\./.test(newText)) throw new Error(`the new ${what} can't contain encrypted text`);
+  // Encrypted text has no end mark: a letter, digit, - or _ right after it would become part of it, so a space goes in between (as the Encryption add-on does).
   let out = parts[0];
-  for (let i = 0; i < toks.length; i++) out += toks[i] + parts[i + 1];
+  for (let i = 0; i < toks.length; i++) out += toks[i] + (/^[A-Za-z0-9_-]/.test(parts[i + 1]) || (!parts[i + 1] && i + 1 < toks.length) ? " " : "") + parts[i + 1];
   return out;
 }
 
@@ -617,11 +618,10 @@ async function doWrite(name, a, ctx) {
   if (name === "delete_item") {
     const id = checkId(a.id);
     const n = await deletable(id, ctx);
-    const t = await snapTree(n);
+    const t = await snapTree(n), parent = n.parent_id || (await nodeInfo(id) || {}).parent_id || "None";      // "None": the top level of the outline
     await wfCall("DELETE", `/nodes/${id}`);
     patchIndex("DELETE", `/api/v1/nodes/${id}`, null, null);
-    const parent = n.parent_id || (await nodeInfo(id) || {}).parent_id || null;
-    return { text: `Deleted${t.cut ? " (very large: part of it can't be restored by Undo)" : ""}. ${DONE_HINT}`, undo: parent ? [{ restore: { parent, snap: t.snap } }] : [] };
+    return { text: `Deleted${t.cut ? " (very large: part of it can't be restored by Undo)" : ""}. ${DONE_HINT}`, undo: [{ restore: { parent, snap: t.snap } }] };
   }
   const id = checkId(a.id);
   if (name === "complete_task" || name === "uncomplete_task") {

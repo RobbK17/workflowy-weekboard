@@ -180,7 +180,7 @@ module.exports = (ctx, opts = {}) => {
   }
 
   /* ---------- the check every few minutes ---------- */
-  let running = false, lastCheck = 0, lastResult = "";
+  let running = false, lastCheck = 0, lastResult = "", lastError = "";      // lastError: why the last check couldn't save a version (shown in the Details pane)
   async function check() {
     const marked = Object.keys(readMarked().nodes);
     if (!settings().enabled) { lastResult = "Document view is turned off in Settings"; return; }
@@ -190,9 +190,9 @@ module.exports = (ctx, opts = {}) => {
       const idx0 = ctx.getIndex();
       const stale = !idx0 || Date.now() - idx0.at > Math.max(1, minutes) * 60 * 1000 - 30 * 1000;
       try { await ctx.ensureIndex(stale); } catch (e) { lastResult = "couldn't read the outline: " + e.message; return; }
-      let saved = 0;
-      for (const id of marked) { try { if (snapshot(id)) saved++; } catch (e) { lastResult = "couldn't save a version: " + e.message; } }
-      lastCheck = Date.now(); lastResult = saved ? `saved ${saved} new version${saved === 1 ? "" : "s"}` : "no changes";
+      let saved = 0, failed = "";
+      for (const id of marked) { try { if (snapshot(id)) saved++; } catch (e) { failed = e.message; console.error("Document view: couldn't save a version of " + id + ":", e.message); } }
+      lastError = failed; lastCheck = Date.now(); lastResult = (saved ? `saved ${saved} new version${saved === 1 ? "" : "s"}` : failed ? "" : "no changes") + (failed ? (saved ? "; " : "") + "couldn't save a version: " + failed : "");
     } finally { running = false; }
   }
   if (minutes > 0) setInterval(() => { check().catch(() => {}); }, minutes * 60 * 1000).unref();
@@ -294,7 +294,7 @@ module.exports = (ctx, opts = {}) => {
   const q = (req) => new URL(req.url, "http://x").searchParams;
   const badId = (id) => !id || !ID_RE.test(id);
 
-  // GET /docview/versions?id=…  ->  { tracked, versions: [{ file, at, lines, changes }] (newest first), check: { minutes, last, result } }
+  // GET /docview/versions?id=…  ->  { tracked, versions: [{ file, at, lines, changes }] (newest first), check: { minutes, last, result, error } }
   //   A line that isn't tracked itself but sits inside a tracked branch gets that branch's versions, counting only the
   //   changes inside the line's own branch:  { tracked: false, coveredBy: { id, name }, versions: [{ …, changes, present }] }
   async function versions(req, res) {
@@ -318,7 +318,7 @@ module.exports = (ctx, opts = {}) => {
       } catch (e) { /* skip */ }
       return { file: f, at: captured || new Date(timeOf(f)).toISOString(), lines, changes, present };
     }).reverse();
-    ctx.sendJson(res, 200, { tracked, coveredBy: cover, versions: out, ownVersions: within ? own.length : undefined, exposed: findExposed(from, snapOf).length, check: { minutes, last: lastCheck || null, result: lastResult, keepAllDays: settings().keepAllDays }, dir });
+    ctx.sendJson(res, 200, { tracked, coveredBy: cover, versions: out, ownVersions: within ? own.length : undefined, exposed: findExposed(from, snapOf).length, check: { minutes, last: lastCheck || null, result: lastResult, error: lastError, keepAllDays: settings().keepAllDays }, dir });
   }
   // POST /docview/versions/track { id, on, name }  ->  turns tracking on (and saves a first version) or off
   async function track(req, res) {

@@ -28,6 +28,9 @@ const nameOf = async (n) => (await get("/nodes/" + E(n))).name;
   }
   let r = await chat([{ tool: "delete_item", input: { id: E(30) } }]);
   check("a task with a date in it can still be deleted", r.card && /can be undone/.test(r.card.summary), r.out);
+  r = await chat([{ tool: "delete_item", input: { id: E(20) } }]);
+  const gone = await apply(r.out), back = gone.undo && gone.undo[0] && gone.undo[0].restore;
+  check("a top-level line that is deleted can be undone, as its card says", /can be undone/.test(r.card.summary) && back && back.parent === "None" && back.snap.name === "Other list" && back.snap.children.length === 1, gone.undo);
   await get("/__noexport?on=1");
   r = await chat([{ tool: "delete_item", input: { id: E(10) } }, { text: "Can't." }], C);
   check("without an outline copy nothing is deleted", !r.out.pending && /couldn't be read just now/.test(r.sent), r.out);

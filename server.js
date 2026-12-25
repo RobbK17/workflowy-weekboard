@@ -160,7 +160,7 @@ function addToKids(index, parentId, node) {
 function makeNode(r) {
   const name = r.name || "", note = r.note || "";
   return {
-    id: r.id, parent_id: r.parent_id || null, priority: r.priority || 0,
+    id: r.id, parent_id: r.parent_id && r.parent_id !== TOP ? r.parent_id : null, priority: r.priority || 0,
     name, note, lname: stripHtml(name).toLowerCase(), lnote: note ? stripHtml(note).toLowerCase() : "",
     layoutMode: (r.data && r.data.layoutMode) || "bullets",
     completedAt: r.completedAt || null, modifiedAt: r.modifiedAt || 0,
@@ -854,7 +854,7 @@ function patchIndex(method, pathname, reqBody, resBody) {
   else if (action === "move" && reqBody) {
     removeFromKids(n.parent_id, n);
     n.priority = calcPriority(reqBody.parent_id, reqBody.position);
-    n.parent_id = reqBody.parent_id || null;
+    n.parent_id = reqBody.parent_id && reqBody.parent_id !== TOP ? reqBody.parent_id : null;
     addToKids(idx, n.parent_id, n);
     n.modifiedAt = now;
   } else if (!action && reqBody) {                                   // update (a mirror's text is its origin's: change every copy)

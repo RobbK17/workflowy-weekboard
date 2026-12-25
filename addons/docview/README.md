@@ -557,6 +557,8 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 
 - **Changes made elsewhere:** when WorkFlowy can't say whether a line was changed, your edit isn't saved over it. A busy WorkFlowy is asked again; otherwise you see that it wasn't saved, with your text. Writer doesn't join two paragraphs it couldn't check.
 - **Deleting:** says so when it couldn't check for attached files inside a line.
+- **Versions:** the Details pane says so when a version of a tracked line couldn't be saved (a full disk, say).
+- **Export:** a line just added at the top level of the outline is no longer left out.
 - A damaged settings file or list of tracked lines is kept as `.bad` instead of being written over (board 1.6.25).
 
 1.7.25:

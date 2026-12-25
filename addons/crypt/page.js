@@ -666,13 +666,14 @@
     var p = currentPass();
     if (!p) return setMsg("Enter a passphrase first.", true);
     try {
-      var out = wbcrypt.isToken(text)
+      var n = 0, bad = 0, out = wbcrypt.isToken(text)
         ? await wbcrypt.decrypt(text, p)
-        : await wbcrypt.replaceTokens(text, function (t) { return wbcrypt.decrypt(t, p); });
+        : await wbcrypt.replaceTokens(text, async function (t) { n++; try { return await wbcrypt.decrypt(t, p); } catch (e) { bad++; throw e; } });
+      if (n && bad === n) return setMsg("Wrong passphrase or damaged data.", true);
       if (out === text) return setMsg("No wbenc1. token found in that text.", true);
       $("cryptOut").value = out;
       if (!pass) unlockWith(p); else touch();     // a successful decrypt proves the passphrase is right
-      setMsg("Decrypted.");
+      setMsg(bad ? "Decrypted, except " + bad + " part" + (bad === 1 ? "" : "s") + " that this passphrase doesn't open." : "Decrypted.", !!bad);
     } catch (e) { setMsg(e.message, true); }
   }
 
@@ -717,6 +718,17 @@
 
   /* ---------- change the passphrase: re-encrypt everything that already exists ---------- */
 
+  // WorkFlowy limits how fast it can be asked: when it is busy, wait as long as it says and go on, instead of stopping halfway.
+  async function patientCall(method, path, body, onWait) {
+    for (var k = 0; ; k++) {
+      try { return await call(method, path, body); }
+      catch (e) {
+        if (!e.retryAfter || k >= 8) throw e;
+        if (onWait) onWait();
+        await new Promise(function (r) { setTimeout(r, Math.min(60, e.retryAfter) * 1000 + 250); });
+      }
+    }
+  }
   async function encryptedIds(onNote) {
     var ids = [], seen = {}, offset = 0, total = null, throttled = false;
     while (total === null || offset < total) {
@@ -797,13 +809,13 @@
         throttled = r.throttled;
         for (var i = 0; i < r.ids.length; i++) {
           status.textContent = "Reading " + (i + 1) + " of " + r.ids.length + "…";
-          var one = await call("GET", "/nodes/" + r.ids[i]);
+          var one = await patientCall("GET", "/nodes/" + r.ids[i], undefined, function () { status.textContent = "Reading " + (i + 1) + " of " + r.ids.length + ". WorkFlowy is busy, waiting…"; });
           var nd = one && (one.node || one);
           if (!nd) continue;
           var body = {}, nn = await reencryptText(nd.name, oldP, newP, stats), no = await reencryptText(nd.note, oldP, newP, stats);
           if (nn !== (nd.name || "")) body.name = nn;
           if (no !== (nd.note || "")) body.note = no;
-          if (Object.keys(body).length) plan.push({ id: r.ids[i], body: body });
+          if (Object.keys(body).length) plan.push({ id: r.ids[i], body: body, name: nd.name || "", note: nd.note || "" });
         }
       } catch (e) {
         working = false; status.textContent = "Stopped before changing anything: " + e.message; btns.append(btn("Close", close)); return;
@@ -819,10 +831,10 @@
         btns.append(btn("Close", close)); return;
       }
       status.append(el("div", "crypt-warn", "Do not edit your outline from anywhere else while this runs. If it is interrupted, open Change passphrase again with the same old passphrase: finished items are skipped and it carries on."));
-      btns.append(btn("Cancel", close), btn("Re-encrypt " + plan.length + " item" + (plan.length === 1 ? "" : "s"), async function () { runStep(plan, newP, stats.skipped); }));
+      btns.append(btn("Cancel", close), btn("Re-encrypt " + plan.length + " item" + (plan.length === 1 ? "" : "s"), async function () { runStep(plan, oldP, newP, stats.skipped); }));
     }
 
-    async function runStep(plan, newP, skipped) {
+    async function runStep(plan, oldP, newP, skipped) {
       dlg.textContent = "";
       var status = el("p", "", ""), btns = el("div", "crypt-dbtns");
       dlg.append(el("h2", "", "🔑 Re-encrypting…"), status, btns);
@@ -831,7 +843,15 @@
       try {
         for (; i < plan.length; i++) {
           status.textContent = "Saving " + (i + 1) + " of " + plan.length + "…";
-          await call("POST", "/nodes/" + plan[i].id, plan[i].body);
+          var it = plan[i], body = it.body, wait = function () { status.textContent = "Saving " + (i + 1) + " of " + plan.length + ". WorkFlowy is busy, waiting…"; };
+          // Read again just before writing: words changed since the scan stay, and a line that is gone, or already done (a mirror of one above), is left alone.
+          var one = await patientCall("GET", "/nodes/" + it.id, undefined, wait), nd = one && (one.node || one);
+          if (!nd) continue;
+          if ((nd.name || "") !== it.name || (nd.note || "") !== it.note) {
+            var st = { tokens: 0, skipped: 0 }, nn = await reencryptText(nd.name, oldP, newP, st), no = await reencryptText(nd.note, oldP, newP, st);
+            body = {}; if (nn !== (nd.name || "")) body.name = nn; if (no !== (nd.note || "")) body.note = no;
+          }
+          if (Object.keys(body).length) await patientCall("POST", "/nodes/" + it.id, body, wait);
         }
       } catch (e) {
         working = false;

@@ -502,7 +502,7 @@
       /* ── Enter: auto-continue or exit list ── */
       if (e.key === "Enter" && !e.shiftKey && cur === end) {
         const m = line.match(LIST_RE);
-        if (m) {
+        if (m && cur - lineStart >= m[0].length) {           // in front of the marker, Enter is an ordinary new line
           e.preventDefault();
           const indent = m[1], marker = m[2];
           const afterMarker = line.slice(m[0].length);
