@@ -27,7 +27,7 @@ const PIN = "wbenc1.M2pgBoaqKpNJrzTMvXv-U45tb2vVfH1Tthj3qWcLfSswT4jbw8lHLfWXmCYJ
 const seed = [{ in: null, name: "PIN " + PIN, type: "bullets" }, { in: null, name: "Door " + DOOR, type: "bullets" }, { in: WED, name: "Task" }];
 board("Encryption: changing the passphrase keeps words changed meanwhile, and waits when WorkFlowy is busy", seed, async ({ w, p }) => {
   await p.evaluate(() => { document.getElementById("cryptPanel").hidden = false; });
-  await p.fill("#cryptPass", "old pass"); await p.fill("#cryptText", PIN); await p.click("#cryptDec"); await until("unlocked", async () => (await p.inputValue("#cryptOut")) === "4711");
+  await p.fill("#cryptPass", "old pass"); await p.fill("#cryptText", PIN); await p.click("#cryptDec"); await until("unlocked", () => p.evaluate(() => wbcryptLive.unlocked()), 20000); assert.equal(await p.inputValue("#cryptOut"), "4711");
   await p.click("#cryptChange"); await p.locator(".crypt-dialog input").nth(0).fill("new pass"); await p.locator(".crypt-dialog input").nth(1).fill("new pass"); await p.locator(".crypt-dialog button", { hasText: "Scan and review" }).click();
   const go = p.locator(".crypt-dialog button", { hasText: "Re-encrypt 2 items" }); await go.waitFor({ timeout: 30000 });
   await w.editElsewhere("PIN " + PIN, { name: "PIN of the new card " + PIN }); await w.fail("POST", 429, 1, "/nodes/" + node(2)); await go.click();
@@ -38,6 +38,19 @@ board("Encryption: the panel says when the passphrase is wrong", seed, async ({ 
   await p.evaluate(() => { document.getElementById("cryptPanel").hidden = false; }); const says = async (pass, text) => { await p.fill("#cryptPass", pass); await p.fill("#cryptText", text); await p.evaluate(() => { document.getElementById("cryptMsg").textContent = ""; }); await p.click("#cryptDec"); return until("a message", () => p.locator("#cryptMsg").textContent()); };
   assert.match(await says("wrong", "my PIN " + PIN), /Wrong passphrase/); assert.match(await says("wrong", "no secrets here"), /No wbenc1/);
   assert.match(await says("old pass", `my PIN ${PIN} and ${ELSE}`), /except 1 part/); assert.match(await p.inputValue("#cryptOut"), /^my PIN 4711 and wbenc1\./);
+});
+board("Encryption: the panel only encrypts with the passphrase your encrypted text uses", seed, async ({ p }) => {
+  await p.evaluate(() => { document.getElementById("cryptPanel").hidden = false; }); const locked = () => p.evaluate(() => !wbcryptLive.unlocked()), msg = (re) => until(String(re), async () => re.test(await p.locator("#cryptMsg").textContent()), 20000);
+  const encrypt = async (pass) => { await p.fill("#cryptPass", pass); await p.fill("#cryptPass2", pass); await p.fill("#cryptText", "new secret"); await p.click("#cryptEnc"); };
+  await encrypt("old pasz"); await msg(/not the passphrase your encrypted text uses.*Nothing was encrypted/); assert.equal(await p.inputValue("#cryptOut"), ""); assert.ok(await locked());
+  await p.fill("#cryptPass", "another"); await p.fill("#cryptText", ELSE); await p.click("#cryptDec"); await msg(/stays locked/); assert.equal(await p.inputValue("#cryptOut"), "x"); assert.ok(await locked(), "opened with another passphrase: not used for what comes next");
+  await encrypt("old pass"); await msg(/^Encrypted\./); assert.equal(await opened(await p.inputValue("#cryptOut"), "old pass"), "[new secret]"); assert.ok(!(await locked()));
+  await p.click("#cryptLock"); await until("locked", locked); await p.evaluate(() => { document.getElementById("cryptPanel").hidden = false; }); await encrypt("old pasz"); await msg(/not the passphrase your encrypted text uses/); assert.ok(await locked());
+  await p.evaluate((t) => localStorage.setItem("wbcrypt.check", t), ELSE); await encrypt("old pass"); await msg(/^Encrypted\./);      // changed on another device: this browser remembered an older one, but it opens your encrypted text
+});
+board("Encryption: with nothing encrypted yet, the panel takes the passphrase you choose", [{ in: WED, name: "Task" }], async ({ p }) => {
+  await p.evaluate(() => { document.getElementById("cryptPanel").hidden = false; }); await p.fill("#cryptPass", "first one"); await p.fill("#cryptPass2", "first one"); await p.fill("#cryptText", "hello"); await p.click("#cryptEnc");
+  await until("encrypted", async () => /^Encrypted\./.test(await p.locator("#cryptMsg").textContent())); assert.equal(await opened(await p.inputValue("#cryptOut"), "first one"), "[hello]");
 });
 
 board("Markdown notes: Enter in front of a list mark is an ordinary new line", [{ in: WED, name: "Task" }], async ({ p }) => {

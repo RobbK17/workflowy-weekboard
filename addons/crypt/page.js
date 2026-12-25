@@ -360,10 +360,10 @@
 
   // Something the typed passphrase can be tested against: a token in the open editor, the check value kept in this browser,
   // or any encrypted line the board already holds (found through the board's search). Null when there is none: then it is a first-time setup.
-  async function findProof(ed) {
+  async function findProof(ed, linesOnly) {
     var own = ed ? wbcrypt.findTokens(ed.ctx.title.value)[0] : null;
     if (own) return { token: own.token, kind: "line" };
-    var chk = storedCheck();
+    var chk = linesOnly ? null : storedCheck();
     if (chk) return { token: chk, kind: "check" };
     try {
       var ctl = typeof AbortController === "function" ? new AbortController() : null;
@@ -646,6 +646,20 @@
   // The passphrase to use now: what is typed, otherwise the unlocked one.
   function currentPass() { return $("cryptPass").value || pass; }
 
+  // Is this the passphrase your encrypted text already uses? The same check as the unlock dialog. "" when it is (or when there is none yet), else what to say.
+  async function notMine(p) {
+    var proof = await findProof(null);
+    if (!proof || await proofHolds(proof, p)) return "";
+    if (proof.kind === "check") {                          // changed on another device since? Then your encrypted text itself says so
+      proof = await findProof(null, true);
+      if (proof && await proofHolds(proof, p)) { await saveCheck(p); return ""; }
+      if (!proof) return "That is not the passphrase set up in this browser.";
+    }
+    return "That is not the passphrase your encrypted text uses. To use a new one, unlock first, then choose Change passphrase…";
+  }
+  // After text was opened with p: unlock with it, unless it is some other passphrase (what you encrypt next would need that one).
+  async function unlockIfMine(p) { if (pass) { touch(); return true; } if (await notMine(p)) return false; unlockWith(p); return true; }
+
   async function doEncrypt() {
     var text = $("cryptText").value;
     if (!text) return setMsg("Type some text to encrypt first.", true);
@@ -654,6 +668,7 @@
     if (!pass && $("cryptPass").value !== $("cryptPass2").value) return setMsg("The two passphrases do not match.", true);
     if (pass && $("cryptPass").value && $("cryptPass").value !== pass) return setMsg("That is not the passphrase this session is unlocked with. Lock first to use a different one.", true);
     try {
+      if (!pass) { setMsg("Checking the passphrase…"); var no = await notMine(p); if (no) return setMsg(no + " Nothing was encrypted.", true); }
       $("cryptOut").value = await wbcrypt.encrypt(text, p);
       if (!pass) unlockWith(p); else touch();
       setMsg("Encrypted. Copy the result into WorkFlowy.");
@@ -672,8 +687,8 @@
       if (n && bad === n) return setMsg("Wrong passphrase or damaged data.", true);
       if (out === text) return setMsg("No wbenc1. token found in that text.", true);
       $("cryptOut").value = out;
-      if (!pass) unlockWith(p); else touch();     // a successful decrypt proves the passphrase is right
-      setMsg(bad ? "Decrypted, except " + bad + " part" + (bad === 1 ? "" : "s") + " that this passphrase doesn't open." : "Decrypted.", !!bad);
+      var mine = await unlockIfMine(p);
+      setMsg(!mine ? "Decrypted. This isn't the passphrase your other encrypted text uses, so the board stays locked." : bad ? "Decrypted, except " + bad + " part" + (bad === 1 ? "" : "s") + " that this passphrase doesn't open." : "Decrypted.", !!bad);
     } catch (e) { setMsg(e.message, true); }
   }
 
@@ -711,7 +726,7 @@
       catch (e) { body.textContent = "(could not decrypt with this passphrase)"; bad++; }
       li.appendChild(body); li.appendChild(small); list.appendChild(li);
     }
-    if (ok && !pass) unlockWith(p); else touch();
+    if (ok) await unlockIfMine(p); else touch();
     setMsg(ok + " decrypted" + (bad ? ", " + bad + " not decryptable with this passphrase" : "") + ".", !ok);
   }
 

@@ -77,7 +77,7 @@ Open the board's **Settings** window and choose the **Encryption** tab. Three sw
 
 ## Use it in the panel
 
-The panel opens when you click the green **🔓 Unlocked** button, from "Open panel instead" in the unlock dialog, or straight from the 🔒 when *Encrypt inside the item editor* is off. Type or paste text and click **Encrypt**, then copy the `wbenc1.…` result (this is also how you put encrypted text into a note). To read a token, or a line containing tokens, paste it in and click **Decrypt**. **Show tokens on this board** lists tokens found as plain text on the page, such as ones in notes. Names show as a 🔒, so use the editor to read those. The panel also has **Lock now** (which closes the panel), the idle-lock time, and **Change passphrase…**.
+The panel opens when you click the green **🔓 Unlocked** button, from "Open panel instead" in the unlock dialog, or straight from the 🔒 when *Encrypt inside the item editor* is off. Type or paste text and click **Encrypt**, then copy the `wbenc1.…` result (this is also how you put encrypted text into a note). To read a token, or a line containing tokens, paste it in and click **Decrypt**. **Show tokens on this board** lists tokens found as plain text on the page, such as ones in notes. Names show as a 🔒, so use the editor to read those. The panel also has **Lock now** (which closes the panel), the idle-lock time, and **Change passphrase…**. When you are locked, the panel first checks that the passphrase is the one your encrypted text already uses; with any other one, nothing is encrypted. Decrypting text made with another passphrase works, but the board stays locked.
 
 ## Use it standalone
 

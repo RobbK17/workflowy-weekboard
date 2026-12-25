@@ -9,7 +9,7 @@ Fixes from a code review of the board and its add-ons. Includes Document view 1.
 - **The warning about attached files** also works when the board has been idle for 10 minutes, and says so when it couldn't check. For this the outline copy may be downloaded again when you delete something.
 - **Dragging tasks into your own order** kept working for 500 days and items, then every save failed. Now the order saved longest ago makes room.
 - **Assistant:** a rename that puts letters right after encrypted text no longer makes it unreadable, and deleting a line at the top level can be undone.
-- **Encryption:** changing the passphrase keeps words that were changed elsewhere while it ran, and waits when WorkFlowy is busy instead of stopping halfway. In the 🔒 panel, a wrong passphrase is called that, not "No token found".
+- **Encryption:** changing the passphrase keeps words that were changed elsewhere while it ran, and waits when WorkFlowy is busy instead of stopping halfway. In the 🔒 panel, a wrong passphrase is called that, not "No token found", and text is only encrypted with the passphrase your encrypted text already uses: the same typo twice can no longer lock you out of it.
 - **Export** no longer leaves out a line just added at the top level of the outline.
 - **Document view** says so when a version of a tracked line couldn't be saved.
 - **Markdown notes:** Enter in front of a list mark adds an empty line instead of a second mark.
