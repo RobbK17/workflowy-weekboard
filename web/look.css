@@ -1,0 +1,96 @@
+  /* ---------- The new look for 2.0 (Indigo focus), part 1: colors, cards, badges and checkboxes of the board ----------
+     Hidden: it only applies with data-look="new" on <html>, set by opening the board once with ?look=new (?look=old goes back).
+     When every screen is done it becomes the only look: this wrapper goes, and the old rules it replaces go with it.
+     Colors mean something: indigo is today and what is switched on, green is done, sky is a reminder or repeat, red is late or P1, amber is P2.
+     test/look.test.js measures the contrast of all text. A new color belongs in the lists below, for light and for dark. */
+  :root[data-look="new"] {
+    --bg: #f6f6f8; --col: #eeeef2; --card: #fff; --text: #1c1b22; --muted: #5f5d6b; --border: #e2e2e8;
+    --accent: #4f46e5; --accent-text: #4338ca; --today: #e9e8fd; --today-edge: #a5a0f3; --late: #fdf0f2; --soon: #ebeafe;
+    --p1: #be123c; --p2: #9a4a07; --p3: #4338ca; --p4: #5f5d6b; --s1: #fee9ed; --s2: #fdf0dc; --s3: #ebeafe;
+    --pb1: #be123c; --pb2: #9a4a07; --pb3: #4338ca;
+    --danger: #be123c; --caution: #d97706; --late-text: #be123c;
+    --done: #15803d; --remind: #075985; --remind-bg: #e0f2fe;
+    --chip: #f2f2f5; --ring: #85828f; --hair: rgba(24,20,50,.06); --tint: #e9e8fd; --lift: 0 1px 2px rgba(16,24,40,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root[data-look="new"] {
+      --bg: #111116; --col: #19191f; --card: #24242c; --text: #ececf1; --muted: #a3a1b0; --border: #31313b;
+      --accent: #655ee8; --accent-text: #aaa5ff; --today: #22213a; --today-edge: #514ca8; --late: #2c1b21; --soon: #2b2a4d;
+      --p1: #ff9aa8; --p2: #f7b873; --p3: #b3afff; --p4: #a3a1b0; --s1: #46222c; --s2: #41301d; --s3: #302f57;
+      --danger: #ff9aa8; --late-text: #ff9aa8; --remind: #7dd3fc; --remind-bg: #12344a;
+      --chip: #30303a; --ring: #7d7b8c; --hair: rgba(255,255,255,.05); --tint: #2b2a4d; --lift: none;
+    }
+  }
+  :root[data-look="new"] .col.pastcount h2 span { color: var(--p1); }        /* the old rule for dark is a strong one */
+  :where(:root[data-look="new"]) {                                   /* :where adds no weight, so every rule here counts as much as it will without the wrapper */
+    body { font-size: 14px; line-height: 1.45; }
+    button { border-radius: 8px; } button.prim { background: var(--accent); border-color: var(--accent); }
+
+    /* days: today under a solid header, late days in red text */
+    .col, .panel { border-radius: 12px; } .panel { padding: 12px; } #main { gap: 14px; }
+    .col h2 { font-weight: 650; margin-bottom: 4px; } .col h2 span { font-size: 12px; font-variant-numeric: tabular-nums; }
+    .col.pastopen { box-shadow: none; } .col.pastcount h2.tight .on { background: var(--s1); }
+    .col.today { box-shadow: inset 0 0 0 1.5px var(--today-edge); }
+    .col.today > .colhead, .wksec.istoday > .colhead { background: #4f46e5; color: #fff; margin: -8px -8px 0; padding: 8px 8px 3px; border-radius: 12px 12px 0 0; }
+    .col.today > .tasks { padding-top: 13px; }                         /* 3 + 13 is what the other days have, so first cards line up */
+    .col.wkend .wksec.istoday > .colhead { margin: 0 0 14px; padding: 6px 4px 3px; border-radius: 9px; }      /* inside the weekend column: a block of its own */
+    .col.today > .colhead, .wksec.istoday > .colhead {
+      h2 span, .sub, .calfree, .addhint, .underb, .capl, .capl b { color: #fff; }
+      .tight .on { background: rgba(0,0,0,.22); color: #fff; }
+      .dtool { color: #fff; opacity: 1; } .dtool:hover, .dtool.on { color: #fff; background: rgba(0,0,0,.18); }
+      .adband, .calev, input.add { background: var(--card); color: var(--text); }
+      .mbar { background: rgba(255,255,255,.28); } .mbar div { background: #fff; } .mbar.warn div { background: #fcd34d; } .mbar.over div { background: #ffc2cc; }
+      .cap.over .capl b, .calfree.over { color: #ffd5dc; }
+    }
+    .dtool.dtadd { font-size: 12.5px; color: var(--muted); }
+    .dtool { opacity: 1; }
+    @media (hover: hover) {                                          /* the other tools of a day wait until the mouse or the keyboard is there */
+      .col:not(.today, :hover, :focus-within) .wksec:not(.istoday) .dtool:not(.dtadd, .on), .col:not(.today, .wkend, :hover, :focus-within) > .colhead .dtool:not(.dtadd, .on) { opacity: 0; }
+    }
+    .cap .mbar div { background: var(--accent); } .cap .mbar.warn div { background: var(--caution); } .cap .mbar.over div { background: var(--danger); } .calfree.over { color: var(--late-text); }
+    .adband { background: var(--card); border-left-color: var(--accent); border-radius: 8px; } .adband textarea.ad-line:focus { background: var(--chip); }
+
+    /* cards: no colored edge; a finished one steps back */
+    .card, .grp { border: 1px solid var(--hair); border-radius: 9px; box-shadow: var(--lift); }
+    :is(.card, .dr, .kcard):is(.prio1, .prio2, .prio3, .prio4), .kcard[data-color]:is(.prio1, .prio2, .prio3, .prio4) { box-shadow: var(--lift); }
+    .si:is(.prio1, .prio2, .prio3, .prio4) { box-shadow: none; }
+    :is(.card, .grp).drag-over-above { box-shadow: inset 0 2px 0 var(--accent); } :is(.card, .grp).drag-over-below { box-shadow: inset 0 -2px 0 var(--accent); }
+    .card.done:not(.sel) { background: transparent; border-color: transparent; box-shadow: none; padding-top: 5px; padding-bottom: 5px; }
+    .card.done .txt, .si.done .st2 { text-decoration-color: var(--ring); }
+    .grp .gl, .sublist { border-left-width: 1px; border-color: var(--border); }
+    .grp .gh .gc, .subtog { background: var(--chip); color: var(--muted); border-radius: 6px; font-size: 11.5px; } .subtog { margin-top: 5px; max-width: 100%; }
+    .add::placeholder { color: var(--muted); opacity: 1; } .gadd { border-color: transparent; padding-left: 4px; }
+    .wtag { color: var(--accent-text); text-decoration: none; } .wtag:hover { text-decoration: underline; }
+
+    /* one row of badges in one shape: priority, estimate, reminder, repeat */
+    .metarow { display: inline-flex; width: 100%; vertical-align: top; flex-wrap: wrap; gap: 4px 5px; margin-top: 5px; }       /* inline, so the line through a finished task leaves its badges alone */
+    .pbadge, .ebadge, .dbadge, .bellb { display: inline-block; margin: 0 0 0 5px; padding: 0 6px; border: 0; border-radius: 6px; font-size: 11.5px; line-height: 19px; font-variant-numeric: tabular-nums; }
+    .metarow > * { margin: 0; } .metarow:empty { display: none; }
+    .pbadge { font-weight: 650; } .pbadge.p1 { background: var(--s1); color: var(--p1); } .pbadge.p2 { background: var(--s2); color: var(--p2); } .pbadge.p3 { background: var(--s3); color: var(--p3); }
+    .pbadge.p4, .ebadge, .dbadge { background: var(--chip); color: var(--muted); } .card.done .pbadge { opacity: 1; }
+    .bellb { background: var(--remind-bg); color: var(--remind); } .bellb:hover { color: var(--remind); box-shadow: inset 0 0 0 1px currentColor; } .bellb.late, .dbadge.late { background: var(--s1); color: var(--late-text); }
+    .card.hastb { padding-bottom: 30px; } .tbbadge.sched { background: var(--tint); color: var(--accent-text); } .tbbadge.now { background: var(--accent); color: #fff; } .tbbadge.conflict { background: var(--s2); color: var(--p2); } .card.done .tbbadge { opacity: 1; }
+
+    /* checkboxes: green when done, tinted by priority. */
+    input[type=checkbox] { appearance: none; box-sizing: border-box; width: 16px; height: 16px; padding: 0; border: 1.5px solid var(--ring); border-radius: 5px; background: transparent; display: inline-grid; place-content: center; flex: none; }
+    input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+    input[type=checkbox]::after { content: ""; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 1.75px 1.75px; transform: translateY(-1px) rotate(-45deg); visibility: hidden; }
+    input[type=checkbox]:checked::after { visibility: visible; }
+    input[type=checkbox]:indeterminate { background: var(--accent); border-color: var(--accent); } input[type=checkbox]:indeterminate::after { visibility: visible; height: 0; border-width: 0 0 1.75px; transform: none; }
+    input[type=checkbox]:disabled { opacity: .5; } input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    :is(.card, .si, .wgr, .dr, .kcard, .pl, .brow) input[type=checkbox]:checked { background: var(--done); border-color: var(--done); }
+    :is(.card, .si, .dr, .kcard).prio1 > input:not(:checked) { border-color: var(--p1); background: var(--s1); }
+    :is(.card, .si, .dr, .kcard).prio2 > input:not(:checked) { border-color: var(--p2); background: var(--s2); }
+    :is(.card, .si, .dr, .kcard).prio3 > input:not(:checked) { border-color: var(--p3); background: var(--s3); }
+    @media (forced-colors: active) { input[type=checkbox] { appearance: auto; } input[type=checkbox]::after { content: none; } }
+
+    /* the sidebar */
+    .panel h3 { font-weight: 650; }
+    .calhead button { border-color: transparent; background: none; color: var(--muted); } .calhead button:hover { background: var(--card); color: var(--text); }
+    .calgrid { gap: 2px 0; } .calgrid .day { border-radius: 0; } .calgrid .day:hover { border-radius: 8px; } .calgrid .day.other { opacity: 1; color: var(--muted); }
+    .calgrid .day.inwin { background: var(--tint); } .calgrid .day:nth-child(7n+1) { border-radius: 8px 0 0 8px; }
+    .calgrid .day.istoday { background: #4f46e5; color: #fff; border-radius: 8px; box-shadow: none; } .calgrid .day.istoday i { background: #fff; }
+    .calgrid .day i.late, .calgrid .day.istoday i.late { background: var(--late-text); } .calgrid .day.istoday i.late { background: #ffc2cc; }
+    .wgl { background: none; padding: 0; } .wgr { padding: 5px 4px; border-radius: 6px; } .wgl .wge { padding: 2px 4px; } .wgr .wgw.late { color: var(--late-text); }
+    .wgr.done .wgt { opacity: 1; color: var(--muted); }
+  }

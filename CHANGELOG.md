@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.27 (2026-12-25)
+
+- **Clicking 🔔 or 🔁 on a card works again** when the task also has a priority or an estimate. The click hid the row above it, so the badge moved away from under the mouse and nothing opened.
+- **The first part of the new look for 2.0** is in, but hidden: new colors, cards, badges and checkboxes for the board, in light and dark. Open the board once with `?look=new` to see it in that browser, and with `?look=old` to go back. The top bar, icons, Settings, Plan day, Panes, Document view and the phone page still have the old look, so it isn't finished. Without `?look=new` nothing changes.
+
+Copy `index.html`, `mobile.html`, `server.js` and `web/`, then restart.
+
 ## 1.6.26 (2026-12-25)
 
 - **A setting for keeping the outline somewhere else than WorkFlowy:** `STORAGE_MODULE` names a JavaScript file that keeps the outline and answers the board instead of WorkFlowy. It only works in local mode, and nothing changes unless you set it. For people who build on the board; how such a file works is in `docs/STORAGE.md`.
