@@ -69,7 +69,7 @@ module.exports = (core) => ({
 });
 ```
 
-`core` gives you `KEY`, `BASE`, `REMOTE`, `sendJson`, `readBody`, `search`, `parseQuery`, `itemTree`, `ensureIndex`, `patchIndex`, `stripHtml`, `runFilter(q, today, weekStart)` (the Saved filters engine, board 1.5.5), `getIndex()` (the board's in-memory copy of the outline), `crypto`, and `readFileJson(file)` / `saveFile(file, text)` (board 1.6.25: a settings file read and written safely; a damaged one is kept as `.bad`). Routes may be `GET` or `POST`, must look like `/lowercase/path`, and can't reuse a path the board or another add-on already has. Add-on routes sit behind the same login and cross-site checks as the rest of the board.
+`core` gives you `KEY`, `BASE`, `REMOTE`, `sendJson`, `readBody`, `search`, `parseQuery`, `itemTree`, `ensureIndex`, `patchIndex`, `stripHtml`, `runFilter(q, today, weekStart)` (the Saved filters engine, board 1.5.5), `getIndex()` (the board's in-memory copy of the outline), `crypto`, and `readFileJson(file)` / `saveFile(file, text)` (board 1.6.25: a settings file read and written safely; a damaged one is kept as `.bad`), and `storage` (board 1.6.26: `null` with WorkFlowy; with a `STORAGE_MODULE`, what that storage shares with add-ons, see `docs/STORAGE.md`). Routes may be `GET` or `POST`, must look like `/lowercase/path`, and can't reuse a path the board or another add-on already has. Add-on routes sit behind the same login and cross-site checks as the rest of the board.
 
 ### Page parts (`page.html`)
 

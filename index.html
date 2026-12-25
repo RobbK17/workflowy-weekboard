@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.25">
+<meta name="version" content="1.6.26">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -4785,8 +4785,8 @@ const WTAG_RE = /(^|[\s(])([#@][A-Za-z_][\w-]*)/g;
 /* ---------- Mirrors (WorkFlowy's live copies) ----------
    A mirror shows another line (its origin) in a second place: same text, note and done state; editing or ticking either
    changes both. Removing a mirror leaves the origin. WorkFlowy marks it in data.mirror: origin_id on the mirror,
-   mirror_ids on the origin. Idea and first version: romuloalves (pull request #2). Not on a standalone board. */
-const canMirror = () => document.documentElement.dataset.storage !== "local";
+   mirror_ids on the origin. Idea and first version: romuloalves (pull request #2). Not with a storage that has none (docs/STORAGE.md). */
+const canMirror = () => document.documentElement.dataset.mirrors !== "off";
 function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && typeof m.origin_id === "string" && m.origin_id ? m.origin_id : ""; }
 function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
 const isMirror = (n) => !!mirrorOrigin(n);
@@ -4896,7 +4896,7 @@ async function dayLineId(k) {
 }
 // Mirror tasks (or groups) onto a day; the originals stay where they are. items: [{ id, from, name, node }]. Undo removes them.
 async function mirrorMany(items, dest) {
-  if (!canMirror()) throw new Error("Mirrors need WorkFlowy (not on a standalone board).");
+  if (!canMirror()) throw new Error("This board's storage has no mirrors.");
   const here = [...(cache[dest] || []), ...(dayBullets[dest] || [])];
   const originOf = (n) => mirrorOrigin(n) || (n && n.id);
   const made = [], skipped = [];

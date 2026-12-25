@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.26 (2026-12-25)
+
+- **A setting for keeping the outline somewhere else than WorkFlowy:** `STORAGE_MODULE` names a JavaScript file that keeps the outline and answers the board instead of WorkFlowy. It only works in local mode, and nothing changes unless you set it. For people who build on the board; how such a file works is in `docs/STORAGE.md`.
+
+Copy `index.html`, `mobile.html` and `server.js`, then restart.
+
 ## 1.6.25 (2026-12-25)
 
 Fixes from a code review of the board and its add-ons. Includes Document view 1.7.26, Markdown notes 1.0.2, Encryption 0.3.3 and AI Assistant 0.6.5. Copy `index.html`, `mobile.html`, `server.js`, `web/` and `addons/`, then restart.

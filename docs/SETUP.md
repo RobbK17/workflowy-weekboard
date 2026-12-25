@@ -240,6 +240,7 @@ All settings are environment variables, set the same way as the key above.
 | `SESSION_DAYS` | No | `7` | How many days a sign-in lasts. |
 | `HOST` | No | `127.0.0.1` (`fly`: `0.0.0.0`) | Address to listen on. Rarely needed. `local` only allows `127.0.0.1`. |
 | `WORKFLOWY_BASE_URL` | No | `https://workflowy.com/api/v1` | API address. With the key proxy, your Worker's address ending in `/api/v1`. If you get errors, try `https://beta.workflowy.com/api/v1` (WorkFlowy's reference docs use that address). |
+| `STORAGE_MODULE` | No | none | Only for `local`, and only if you build on the board: a JavaScript file that keeps the outline somewhere else than WorkFlowy. See [STORAGE.md](STORAGE.md). |
 | `PORT` | No | `3000` | Port to serve the board on (`fly.toml` sets 8080). |
 | `NOTES_NAME` | No | `WB-Notes` | Name of the old notes bullet. It is only used to read days that still have one (its lines show after the new all-day notes). New notes don't use it. Set it only if you once renamed that bullet; the startup line then shows `old notes bullet: "…"`. |
 | `UPDATE_CHECK` | No | on | Set to `0` to stop the board checking GitHub for a newer version. |

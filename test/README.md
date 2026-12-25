@@ -20,6 +20,7 @@ npx playwright install chromium
 | `phone.test.js` | The phone page with touch: the sheet's buttons, groups, Past due, working offline |
 | `addons.test.js` | The add-ons on a real board: changing the passphrase, the 🔒 panel, list marks in notes, export and versions |
 | `server.test.js` | The server: sign-in, what other sites can't do, what is passed on to WorkFlowy, search, filters, repeats, settings files |
+| `storage.test.js` | `STORAGE_MODULE`: a board on another storage, and that nothing changes without it |
 | `quickadd.js` | The words Add task understands, in both pages |
 | `project.test.js` | One version number everywhere, scripts that parse, links that work |
 | `lib/` | The fake WorkFlowy and the code that starts a board for a test |

@@ -4,7 +4,7 @@ Your WorkFlowy tasks as a week: each day is a column, and everything you do on t
 
 ![The week board, with sample tasks: five days and the weekend as columns, a calendar and today's list on the right](docs/weekboard.png)
 
-**Version 1.6.25** · [What changed](CHANGELOG.md) · [Guide](docs/GUIDE.md) · [Setup](docs/SETUP.md)
+**Version 1.6.26** · [What changed](CHANGELOG.md) · [Guide](docs/GUIDE.md) · [Setup](docs/SETUP.md)
 
 ## What it does
 
