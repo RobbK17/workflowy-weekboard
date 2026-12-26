@@ -58,6 +58,7 @@
 
   /* ---------- drawing ---------- */
   const shownName = (n) => render.plain(n.name || "").trim() || n.label || "(empty)";
+  const hushed = (n) => plain(n.name || "").replace(TOKEN, "🔒").trim() || "(empty)";      // never the readable words: for what is stored, or stays on the screen
   const isTable = (n) => n && n.layoutMode === "table";
   const foldable = (n) => n.childCount !== 0;
   function flatten() {
@@ -167,7 +168,7 @@
   // The line you are on: the last one you edited, ticked, opened a menu or note of, moved or jumped to. Marked in both views.
   function mark() {
     for (const x of list.querySelectorAll(".dvcur")) { x.classList.remove("dvcur"); x.removeAttribute("aria-current"); }
-    showWhere(); const el = !ed && lines.has(doc) && byId(lines.get(doc)); if (el) { el.classList.add("dvcur"); el.setAttribute("aria-current", "true"); }
+    unlockShown(); showWhere(); const el = !ed && lines.has(doc) && byId(lines.get(doc)); if (el) { el.classList.add("dvcur"); el.setAttribute("aria-current", "true"); }
   }
   /* ---------- where you are: the small line under the name, and the list of levels it opens ---------- */
   // the lines from the document down to the one you are on, that one last; [] when there is none (or it isn't read yet)
@@ -367,7 +368,7 @@
   function startEdit(id, caret) {
     const n = st.node(id); if (!n || readOnly()) return;
     if (ed && ed.id === id) return;
-    if (edit.locked(n.name)) { finish(); toast("Encrypted text is edited on the desktop board"); return; }
+    if (edit.locked(n.name)) { finish(); lockedName(); return; }
     if (st.asking(id)) return;
     batch(() => { commit(); const v = edit.flat(n.name); ed = { id, base: n.name, value: v, start: v, caret, fresh: true }; lines.set(doc, id); });
   }
@@ -559,7 +560,7 @@
     if (n.mirrorOf || n.mirrors) return void ask("Delete this in WorkFlowy or on the desktop board", render.mirrorText(n) + ", so deleting it here could take away more than you see.", [["OK", 0, "cancel"]]);
     let inside = 0, files = "", unsure = false;
     try { [inside, files] = await Promise.all([n.childCount === 0 ? 0 : st.countInside(id), st.fileWarning(id)]); } catch (e) { unsure = true; }
-    const yes = await ask("Delete “" + shownName(n).slice(0, 80) + "”" + (inside ? ` and the ${inside} line${inside === 1 ? "" : "s"} inside it?` : "?"),
+    const yes = await ask("Delete “" + hushed(n).slice(0, 80) + "”" + (inside ? ` and the ${inside} line${inside === 1 ? "" : "s"} inside it?` : "?"),
       [unsure ? "Couldn't count what is inside it. Everything inside is deleted too." : "", inside > st.REBUILD_MAX ? "It is too big to bring back with ↶." : "↶ builds it again as new lines (links to it are lost).", (files || "").replace(/Ctrl\+Z/g, "↶")],
       [["Delete", true, "danger"], ["Cancel", false, "cancel"]]);
     if (!yes) return;
@@ -568,8 +569,9 @@
   }
   function openNoteBox(id) {
     const n = st.node(id); if (!n) return;
-    if (edit.locked(n.note)) { toast("This note has encrypted text: edit it on the desktop board"); return; }
     finish();
+    if (HAS_TOK.test(n.note || "")) { lockedNote(id); return; }
+    if (edit.locked(n.note)) { toast("This note has encrypted text that can't be read here"); return; }
     if (id !== doc) onLine(id);
     const raw = n.note || "", was = pageText(raw);
     const box = mk("div", "dvnote"), h = mk("header"), cancel = mk("button", "nbtn", "Cancel"), t = mk("div", "dvnt", shownName(n)), ok = mk("button", "nbtn go", "Save"), ta = mk("textarea", "nedit");
@@ -580,6 +582,28 @@
     ta.focus();
   }
 
+  /* ---------- encrypted text: the phone page's own unlock and note editor, so the rules are the same as for Pages ---------- */
+  function lockedName() { if (pass === null) openUnlock(); else toast("Encrypted text in a line itself is edited on the desktop board"); }
+  // A note with encrypted text opens in the editor Pages uses: Unlock, ⟦readable⟧ parts, sealed again on every save and when it locks.
+  async function lockedNote(id) {
+    try { await st.saved(); } catch (e) { return; }                     // a save on its way first
+    const n = st.node(st.realId(id)); if (!n || panel.hidden) return;
+    openNoteEditor({ id: n.id, name: n.name, note: n.note, line: true, done: (cur) => { const x = st.node(cur.id); if (x && (x.note || "") !== (cur.note || "")) { dirty = true; st.adopt(cur.id, { note: cur.note }); } else draw(); } });
+  }
+  const onScreen = () => (panel.hidden ? [] : [...new Set([doc, ...[...list.querySelectorAll("[data-id]")].map((x) => x.dataset.id)])].map((id) => st.node(id)).filter(Boolean));
+  (window.wbCrypt = window.wbCrypt || []).push({
+    tokens: onScreen,
+    changed(locked) {
+      if (!locked) return draw();
+      finish();
+      if (!panel.hidden) closeSheet();                                 // a list of headings or levels may hold readable names
+      list.textContent = title.textContent = sub.textContent = ""; shownPath = "";
+      st.invalidate();                                                 // the names tables get are kept with what was read
+    },
+  });
+  // what was just drawn has encrypted text the page hasn't opened yet: it does, and calls changed()
+  const unlockShown = () => { if (pass !== null && pendingTok.size && typeof cryptDraw === "function") runDecrypt(); };
+
   /* ---------- what the store reports ---------- */
   function lostText(why, lost, others) {
     const texts = lost.filter((x) => x.value).map((x) => (x.field === "note" ? pageText(x.value) : edit.text(x.value)));
@@ -588,7 +612,7 @@
       [...(texts.length ? [["Copy", "copy"]] : []), ["Close", 0, "cancel"]], ta).then((x) => { if (x === "copy") copyText(texts.join("\n\n")); });
   }
   async function conflict(ev) {
-    const words = (x) => (ev.field === "note" ? pageText(x) : edit.shown(x)).slice(0, 600) || "(empty)", both = mk("div", "dvboth");
+    const words = (x) => (ev.field === "note" ? pageText(x) : visibleText(x)).replace(TOKEN, "🔒").slice(0, 600) || "(empty)", both = mk("div", "dvboth");
     for (const [k, v] of [["In WorkFlowy now", ev.theirs], ["Yours", ev.mine]]) both.append(mk("b", "", k), mk("div", "", words(v)));
     const mine = await ask("This was changed somewhere else", "Nothing has been overwritten. Which text do you want to keep?", [["Keep what is in WorkFlowy", false], ["Use mine", true]], both);
     batch(() => {
@@ -625,7 +649,7 @@
 
   /* ---------- documents ---------- */
   const recent = () => readLs("recent", []).filter((x) => x && x.id);
-  function remember() { const e = st.peek(doc); if (!e) return; writeLs("last", doc); writeLs("recent", [{ id: doc, name: doc === TOP ? "Home" : shownName(e).slice(0, 120) }, ...recent().filter((x) => x.id !== doc)].slice(0, RECENT)); }
+  function remember() { const e = st.peek(doc); if (!e) return; writeLs("last", doc); writeLs("recent", [{ id: doc, name: doc === TOP ? "Home" : hushed(e).slice(0, 120) }, ...recent().filter((x) => x.id !== doc)].slice(0, RECENT)); }
   async function openDoc(id, deeper) {
     if (navigator.onLine === false) { toast("Document view needs a connection"); return; }
     finish(); closeSheet(); $("toast").style.display = "none";
@@ -657,6 +681,7 @@
       const state = (b, is) => { if (is) { b.append("  ✓"); b.disabled = true; b.setAttribute("aria-current", "true"); } };
       if (folds.length) state(act("▾ Open all branches", unfold), openNow === folds.length);
       if (folds.length) state(act("▸ Close all branches", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); }), !openNow);
+      act(pass === null ? "🔓 Unlock encryption…" : "🔒 Lock encryption", () => (pass === null ? openUnlock() : lockCrypto("Locked")));
       act("↻ Refresh from WorkFlowy", async () => { await st.saved(); await reload(true); toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
       if (!local()) act("↗ Open in WorkFlowy", () => window.open(render.link(doc), "_blank", "noopener"));
       sbtn(s, "Close", closeSheet, "cancel");

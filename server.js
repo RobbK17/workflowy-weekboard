@@ -7,7 +7,7 @@ const pages = (() => {                                    // puts the pieces in 
   try { return require("./web/pages.js"); }
   catch (e) { console.error("The web folder is missing next to server.js. Since 1.6.24 it holds parts of the board: copy it here too, then start again."); process.exit(1); }
 })();
-const VERSION = "1.6.28";
+const VERSION = "1.6.29";
 
 const http = require("http");
 const https = require("https");

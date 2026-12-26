@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.29 (2026-12-26)
+
+Includes Document view 1.7.31.
+
+- **Encrypted text in Document view on the phone works as in Pages.** Unlock once, in the phone page's ⋯ menu, in Document view's, or by tapping a 🔒 line twice, and it is readable everywhere. A note with encrypted text opens in the same editor as a page, and is saved encrypted. Lock, a reload or five minutes away hides it again.
+- For add-ons: `window.wbCrypt` and `openNoteEditor({ …, line: true, done })` on the phone page (see `addons/ADDONS.md`).
+
+Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
+
 ## Document view 1.7.30 (2026-12-26)
 
 - **Where you are, on the phone:** the small line under the document's name is now the full path, from Home to the line you are on (**…** stands for levels that don't fit). Tap it for a list of every level, from Home down to the line you are on. A level inside the document selects that line; one above it opens as the document, and **‹** comes back.
