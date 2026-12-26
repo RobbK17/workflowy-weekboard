@@ -28,7 +28,8 @@
   for (const [v, label] of [["outline", "Outline"], ["writer", "Writer"], ["info", "Info"]]) { const b = segB[v] = mk("button", "", label); b.onclick = () => switchView(v); seg.append(b); }
   const jump = mk("button", "dvjump", "☰"); jump.hidden = true; jump.setAttribute("aria-label", "Jump to heading");
   const list = mk("div", "dvlist"), bar = mk("div", "dvbar"); bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Line");
-  panel.append(head1, seg, list, jump, bar); document.body.append(panel);
+  const note = mk("div", "dvbusy"); note.hidden = true; note.setAttribute("role", "status");
+  panel.append(head1, seg, note, list, jump, bar); document.body.append(panel);
 
   let doc = null, trail = [], rows = [], ed = null, problem = "";
   let dirty = false, reloading = false, holdDraw = 0, seq = 0;
@@ -40,7 +41,12 @@
 
   // the panel is as tall as what the keyboard leaves free (iPhones and Android lay the keyboard over the page)
   const vv = window.visualViewport;
-  function fit() { if (panel.hidden || !vv) return; panel.style.top = vv.offsetTop + "px"; panel.style.height = vv.height + "px"; if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" }); }
+  // and leaves the phone page's tabs in view under it, unless its own bar, a note or the keyboard needs the room
+  function size() {
+    if (panel.hidden) return; const t = document.getElementById("tabs"), h = vv ? vv.height : window.innerHeight, room = t && !t.hidden && bar.hidden && !panel.querySelector(".dvnote") && h > window.innerHeight - 100 ? t.offsetHeight : 0;
+    panel.style.top = (vv ? vv.offsetTop : 0) + "px"; panel.style.height = h - room + "px"; panel.classList.toggle("dvtabs", !!room);
+  }
+  function fit() { if (panel.hidden) return; size(); if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" }); }
   if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
 
   /* ---------- questions: a box that waits for an answer (a sheet can be tapped away; these can't) ---------- */
@@ -206,7 +212,7 @@
   // Selected: marked, and with the bar. A tap selects a line, a tap on the selected one edits it (as on the desktop).
   let picked = false;
   const selected = () => (picked && !ed && mode !== "info" && !readOnly() && lines.has(doc) && st.node(lines.get(doc)) ? st.realId(lines.get(doc)) : null);
-  function showBar() { const s = selected(); bar.hidden = !ed && !s; bar.classList.toggle("dvsel", !!s); panel.classList.toggle("dvbarred", !bar.hidden); }
+  function showBar() { const s = selected(); bar.hidden = !ed && !s; bar.classList.toggle("dvsel", !!s); panel.classList.toggle("dvbarred", !bar.hidden); size(); }
   function select(id) { finish(); lines.set(doc, id); picked = true; showBar(); mark(); const el = byId(id); if (el) el.scrollIntoView({ block: "nearest" }); }
   function unselect() { picked = false; lines.delete(doc); showBar(); mark(); }
   function onLine(id) { lines.set(doc, st.realId(id)); mark(); }
@@ -652,9 +658,9 @@
     const raw = n.note || "", was = pageText(raw);
     const box = mk("div", "dvnote"), h = mk("header"), cancel = mk("button", "nbtn", "Cancel"), t = mk("div", "dvnt", shownName(n)), ok = mk("button", "nbtn go", "Save"), ta = mk("textarea", "nedit");
     box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Note"); ta.value = was; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note"); ta.readOnly = readOnly();
-    h.append(cancel, t, ok); box.append(h, ta); panel.append(box); ok.hidden = ta.readOnly;
-    cancel.onclick = async () => { if (ta.value !== was && !(await ask("Discard your changes to this note?", "", [["Discard", true, "danger"], ["Keep editing", false, "cancel"]]))) return; box.remove(); };
-    ok.onclick = () => { box.remove(); if (ta.value !== was) batch(() => st.setNote(id, ta.value.trim() ? pageStored(raw, ta.value) : "", { base: raw })); };
+    h.append(cancel, t, ok); box.append(h, ta); panel.append(box); ok.hidden = ta.readOnly; size();
+    cancel.onclick = async () => { if (ta.value !== was && !(await ask("Discard your changes to this note?", "", [["Discard", true, "danger"], ["Keep editing", false, "cancel"]]))) return; box.remove(); size(); };
+    ok.onclick = () => { box.remove(); size(); if (ta.value !== was) batch(() => st.setNote(id, ta.value.trim() ? pageStored(raw, ta.value) : "", { base: raw })); };
     ta.focus();
   }
 
@@ -721,6 +727,7 @@
     if (/^(changed|saved|invalidated)$/.test(ev.type)) counted = null;
     if (panel.hidden) return;
     if (ev.type === "invalidated" && !ev.id) { if (!reloading) reload(false); return; }
+    if (ev.type === "loaded" && busy) return;                          // drawn level by level then, not for every list
     draw();
   });
 
@@ -736,6 +743,7 @@
     if (notesLoc && id === notesLoc.id) { if (mode !== "writer") { viewBefore = mode; mode = "writer"; } }
     else if (viewBefore && !deeper) { mode = viewBefore; viewBefore = null; }
   }
+  const tabsAgain = () => { if (typeof drawTabs === "function") drawTabs(); };      // the Doc tab is lit while this is open
   async function openDoc(id, deeper) {
     if (navigator.onLine === false) { toast("Document view needs a connection"); return; }
     finish(); closeSheet(); $("toast").style.display = "none";
@@ -743,13 +751,13 @@
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
     steps = []; viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
     if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
-    panel.hidden = false; fit(); draw(); list.scrollTop = 0;
+    panel.hidden = false; tabsAgain(); fit(); draw(); list.scrollTop = 0;
     try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode !== "writer") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
     catch (e) { if (my === seq) { problem = "Couldn't open this document: " + e.message; draw(); } }
   }
   function close() {
     finish(); if (doc) scrolls.set(mode + doc, list.scrollTop);
-    panel.hidden = true; picked = false; seq++;
+    panel.hidden = true; picked = false; seq++; tabsAgain();
     if (!dirty) return; dirty = false;
     st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
   }
@@ -768,17 +776,33 @@
       if (folds.length) state(act("▾ Open all branches", unfold), openNow === folds.length);
       if (folds.length) state(act("▸ Close all branches", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); }), !openNow);
       act(pass === null ? "🔓 Unlock encryption…" : "🔒 Lock encryption", () => (pass === null ? openUnlock() : lockCrypto("Locked")));
-      act("↻ Refresh from WorkFlowy", async () => { await st.saved(); await reload(true); toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
+      act("↻ Refresh from WorkFlowy", async () => { if (busy) return; working("Getting a fresh copy from WorkFlowy…"); try { await st.saved(); await reload(true); } finally { working(""); } toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
       if (!local()) act("↗ Open in WorkFlowy", () => window.open(render.link(doc), "_blank", "noopener"));
       sbtn(s, "Close", closeSheet, "cancel");
     });
   };
+  // Something that takes a moment says so above the list, until it is done
+  let busy = "";
+  function working(text) { busy = text; note.textContent = text; note.hidden = !text; }
+  // Level by level, a few lists at a time; each level is shown as soon as it is there
   async function unfold() {
-    let left = UNFOLD_MAX, more = false; reloading = true;
-    try { for (let level = [doc]; level.length;) { const next = []; for (const id of level) { const e = await st.load(id); for (const c of e.children) { if (c.childCount === 0 || (hideDone && c.completedAt) || next.includes(c.id)) continue; if (open.has(c.id) || left-- > 0) { if (!open.has(c.id)) open.add(c.id); if (!isTable(c) && left > 0) next.push(c.id); } else more = true; } } level = left > 0 ? next : []; if (left <= 0) more = true; } }
-    catch (e) { toast(e.message); }
-    finally { reloading = false; keepOpen(); draw(); }
-    if (more) toast("A big document: opened the first part of it");
+    if (busy) return; let left = UNFOLD_MAX, more = false, count = 0; const my = seq, gone = () => my !== seq || panel.hidden;
+    working("Opening all branches…");
+    try {
+      for (let level = [doc]; level.length;) {
+        const lists = new Array(level.length); let k = 0;
+        await Promise.all(Array.from({ length: Math.min(AT_ONCE, level.length) }, async () => { while (k < level.length && !gone()) { const at = k++; lists[at] = await st.load(level[at]); } }));
+        if (gone()) return; const next = [];
+        for (const e of lists) for (const c of e.children) {
+          if (c.childCount === 0 || (hideDone && c.completedAt) || next.includes(c.id)) continue;
+          if (!open.has(c.id)) { if (left-- <= 0) { more = true; continue; } open.add(c.id); }
+          count++; if (!isTable(c)) next.push(c.id);
+        }
+        keepOpen(); level = next; working(`Opening all branches… ${count.toLocaleString()} so far`); draw();
+      }
+      toast(more ? "A big document: opened the first part of it" : "All branches are open");
+    } catch (e) { if (!gone()) toast("Couldn't open all of them: " + e.message); }
+    finally { working(""); if (!gone()) draw(); }
   }
   function choose() {
     openSheet((s) => {
@@ -819,6 +843,6 @@
   const enter = () => { if (navigator.onLine === false) { closeSheet(); toast("Document view needs a connection"); return; } const last = readLs("last", null); if (last) openDoc(last); else choose(); };
   (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view" + (navigator.onLine === false ? " (needs a connection)" : ""), enter); });
   (window.wbItemMenu = window.wbItemMenu || []).push((s, n) => { if (on && n && n.id && !/^(tmp|off)/.test(n.id)) sbtn(s, "📄 Open as document", () => openDoc(n.id)); });
-  (window.wbTabs = window.wbTabs || []).push({ id: "doc", icon: "📄", label: "Doc", says: "Document view", available: () => on, open: enter });      // its switch is in the phone page's Settings
+  (window.wbTabs = window.wbTabs || []).push({ id: "doc", icon: "📄", label: "Doc", says: "Document view", available: () => on, open: enter, active: () => !panel.hidden, close });      // its switch is in the phone page's Settings
   ol.phone = { open: openDoc, close };
 })();

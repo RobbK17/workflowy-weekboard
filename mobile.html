@@ -2015,7 +2015,8 @@ function drawExtras() {
 }
 /* ---------- the tabs at the bottom: Week, and the places you chose ----------
    Settings has a switch for each; what is switched off is kept on this phone (m.tabsOff). An add-on puts its own tab in
-   window.wbTabs (board 1.6.31): { id, icon, label, says, available(), open() }; open() shows its own screen. */
+   window.wbTabs (board 1.6.31): { id, icon, label, says, available(), open(), active(), close() }; open() shows its own screen, active()
+   says whether it is showing (it leaves room for the tabs), and close() is called when another tab is tapped. */
 let tabsOff = new Set(); try { tabsOff = new Set(JSON.parse(store.get("m.tabsOff", "[]"))); } catch (e) { /* all on */ }
 const TABS = [
   { id: "inbox", icon: "📥", label: "Inbox", available: () => !!inbox, count: () => (inbox.id in allOf ? inboxCount() : 0), open: () => { view = "inbox"; draw(); loadInbox().then(draw).catch((e) => err(e.message)); } },
@@ -2026,12 +2027,12 @@ const addonTabs = () => (window.wbTabs || []).filter((t) => { try { return t && 
 const tabsNow = () => [...TABS.filter((t) => t.available()), ...addonTabs()].filter((t) => !tabsOff.has(t.id));
 function drawTabs() {
   const bar = $("tabs"), list = tabsNow(); bar.textContent = ""; bar.hidden = !list.length; document.body.classList.toggle("hastabs", !!list.length); if (!list.length) return;
-  const week = { id: "week", icon: "🗓", label: "Week", open: () => { view = "day"; draw(); } }, now = list.some((t) => t.id === view) ? view : "week";
+  const week = { id: "week", icon: "🗓", label: "Week", open: () => { view = "day"; draw(); } }, screen = addonTabs().find((t) => t.active && t.active()), now = screen ? screen.id : list.some((t) => t.id === view) ? view : "week";
   for (const t of [week, ...list]) {
     const b = document.createElement("button"), i = document.createElement("span"), l = document.createElement("small"), n = t.count ? t.count() : 0, off = t.needsNotes && !wf.notes; b.type = "button"; b.dataset.tab = t.id;
     i.textContent = t.icon; i.setAttribute("aria-hidden", "true"); l.textContent = t.label; b.append(i, l); if (n) { const u = document.createElement("b"); u.textContent = n > 99 ? "99+" : n; b.append(u); }
     b.setAttribute("aria-label", (t.says || t.label) + (n ? `, ${n} open` : "")); if (t.id === now) { b.className = "on"; b.setAttribute("aria-current", "page"); } if (off) { b.style.opacity = ".45"; b.title = wfHint; }
-    b.onclick = () => { if (off) { toast(wfHint + "."); return; } if (TABS.includes(t) || t === week) { zoom = []; closeSheet(); $("list").scrollTop = 0; } t.open(); };
+    b.onclick = () => { if (off) { toast(wfHint + "."); return; } if (screen && screen.id === t.id) return; if (screen) screen.close(); if (TABS.includes(t) || t === week) { zoom = []; closeSheet(); $("list").scrollTop = 0; } t.open(); };
     bar.append(b);
   }
 }

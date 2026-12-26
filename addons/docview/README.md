@@ -319,7 +319,7 @@ Mark a line with **Track** (in the Details pane's **Versions** section) and the 
 
 ## On the phone
 
-With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in three views: **Outline**, an indented list like the [Outline view](#outline-view), **Writer**, the document as a page, and **Info**, what is inside a line and numbers about it. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with the **Doc** tab at the bottom (a switch in the phone page's own Settings takes it away).
+With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in three views: **Outline**, an indented list like the [Outline view](#outline-view), **Writer**, the document as a page, and **Info**, what is inside a line and numbers about it. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with the **Doc** tab at the bottom (a switch in the phone page's own Settings takes it away). The tabs stay in view under a document; while a line is selected or you type, Document view's own bar takes their place.
 
 In **Outline**:
 
