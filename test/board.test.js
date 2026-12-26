@@ -35,6 +35,12 @@ board("with Tasks under bullets off, a day says what it leaves out", WEEK, async
   await col(WED).locator(".underb").click(); await until("they show", async () => (await count(WED)) === "4");
 }, { storage: { nested: "off" } });
 
+board("clicking a reminder opens it on a task with a priority, and typing hides the badges", [...WEEK, { in: WED, name: "Pay rent @3pm !p2 ~15m !every week" }], async ({ p, card }) => {
+  const c = await card(WED, "Pay rent"), open = p.locator(".movepop");
+  for (const i of [0, 1]) { await c.locator(".bellb").nth(i).click(); await until("the box", () => open.isVisible()); await p.keyboard.press("Escape"); await until("closed", async () => !(await open.count())); }
+  await c.locator("textarea.cd-live").click(); await until("the badges to go", async () => !(await c.locator(".pbadge").isVisible()));
+});
+
 /* ---------- Add task (review 3, 4 and 7; the words themselves are in quickadd.js) ---------- */
 board("Add task is a labelled button, and puts the cursor in the box", WEEK, async ({ p, col }) => {
   for (const d of [MON, TUE, WED, THU, FRI]) assert.equal(await col(d).locator(".dtadd").first().innerText(), "+ Add task");
