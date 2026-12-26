@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.28 (2026-12-26)
+
+Includes Document view 1.7.27.
+
+- **Document view on the phone:** open any line of your outline as a document on the phone page and work in it as an indented list: fold, edit, add, move, complete, delete, notes and Undo. Off until you tick **Show on the phone** in Settings > Document view. It is then in the phone page's ⋯ menu, and as **Open as document** in the menu of a task, group or list. It needs a connection.
+- For add-ons: `window.wbItemMenu` puts items in those menus on the phone (see `addons/ADDONS.md`).
+
+Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
+
 ## 1.6.27 (2026-12-25)
 
 - **Clicking 🔔 or 🔁 on a card works again** when the task also has a priority or an estimate. The click hid the row above it, so the badge moved away from under the mouse and nothing opened.

@@ -142,6 +142,7 @@ Notes:
 - The phone page has no settings tab for add-ons and no `page.html` parts. Keep an add-on's settings on the server (a route in `backend.js`) so both pages read the same ones; the Markdown add-on does this with `/markdown/settings`.
 - Both scripts run after the page's own script and can use its top-level functions and variables (the phone's include `toast()`, `draw()` and `view`).
 - **Phone menu items (board 1.5.5):** push a function onto `window.wbMenu` and it is called with the ⋯ menu's sheet each time the menu opens, so it can add a button with `sbtn(sheet, label, fn)` (call `closeSheet()` before opening your own screen). A failing item is logged and skipped. The Assistant uses this for **✨ Assistant…**. An old `mobile.html` without the add-on placeholders is served unchanged, so the phone just has no add-ons.
+- **Items in a line's menu (board 1.6.28):** push a function onto `window.wbItemMenu` and it is called with `(sheet, line)` each time the menu of a task, a group, an opened line or a list opens on the phone. `line` has at least `id` and `name`; a line added offline has an id starting with `off`. Document view uses this for **📄 Open as document**.
 - Page code should treat the add-on as off until it knows otherwise (for example until its settings have loaded) and must never break the page if its route is missing.
 - The pages show the version of the running `server.js`, so the first page load after an upgrade needs no edit to the HTML.
 

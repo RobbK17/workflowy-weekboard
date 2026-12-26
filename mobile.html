@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.27">
+<meta name="version" content="1.6.28">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -1708,6 +1708,7 @@ function openListMenu(n) {
     sbtn(s, "Show on a day…", () => openListDay(n));
     if (plainEditable(n)) sbtn(s, "✎ Rename", () => openRenameList(n));
     else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); }
+    addonItems(s, n);
     sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
     sbtn(s, "Close", closeSheet, "cancel");
   });
@@ -2812,6 +2813,7 @@ function openZoomMenu(n) {
     }));
     if (inbox && top.id !== inbox.id) sbtn(s, "📥 Move to " + inbox.name, () => zoomMove(n, inbox.id, "to " + inbox.name));
     sbtn(s, "⇄ Change type…", () => openType(n));
+    addonItems(s, n);
     sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
     sbtn(s, "Close", closeSheet, "cancel");
   });
@@ -2868,6 +2870,8 @@ async function doUndo() {
 }
 const shortText = (n) => { const x = shown(n.name) || "task"; return x.length > 32 ? x.slice(0, 31) + "…" : x; };
 
+// add-ons put their own items in the menu of a task, a group, an opened line or a list here (window.wbItemMenu, board 1.6.28)
+function addonItems(s, n) { for (const add of window.wbItemMenu || []) { try { add(s, n); } catch (e) { console.error("Add-on menu item failed:", e); } } }
 function openMenu(n) {
   openSheet((s) => {
     head(s, shown(n.name) || "(empty)");
@@ -2892,6 +2896,7 @@ function openMenu(n) {
       if (moveTargets(n, w).length) sbtn(s, inInbox ? "⇥ Move under…" : "⇥ Move to group…", () => openMoveToGroup(n));
     }
     if (inbox && w && w.day === inbox.id) sbtn(s, "⇄ Change type…", () => openType(n));          // only in the Inbox: days list tasks and groups only
+    addonItems(s, n);
     sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
     sbtn(s, "Close", closeSheet, "cancel");
   });
@@ -2909,6 +2914,7 @@ function openGroupMenu(b) {
     if (w && w.day !== tk) sbtn(s, "↦ Move group to today", () => moveGroup(b, tk));
     sbtn(s, "→ Move group to another day…", () => openMoveGroup(b));
     if (inbox && w && w.day === inbox.id) sbtn(s, "⇄ Change type…", () => openType(b));
+    addonItems(s, b);
     if (!cnt) sbtn(s, "🗑 Delete group", () => openDelete(b), "danger");
     sbtn(s, "Close", closeSheet, "cancel");
   });

@@ -1,0 +1,83 @@
+/* Document view on the phone page: turned on from the desktop's settings, then folding, editing, moving and deleting by touch. */
+"use strict";
+const assert = require("node:assert/strict");
+const { board, until, sleep, WED } = require("./lib/board.js");
+const SEED = [{ in: WED, name: "Budget" }, { in: WED, name: "Plan", type: "bullets" }, { in: "Plan", name: "First <b>big</b> step", type: "bullets" }, { in: "First <b>big</b> step", name: "Inside", type: "bullets" },
+  { in: "Plan", name: "Buy wood" }, { in: "Plan", name: "Paint", type: "bullets" }];
+function doc(name, fn, seed = SEED) {
+  board("Phone Document view: " + name, seed, async (t) => {
+    await t.w.api("POST", "/docview/settings", { enabled: true, onPhone: true });
+    const m = await t.phone(), list = m.locator("#dvPhone .dvlist"), text = () => m.evaluate(() => [...document.querySelectorAll("#dvPhone .dvr")].map((r) => { const b = r.querySelector("textarea"), d = Math.round(parseFloat(r.style.getPropertyValue("--d")) || 0); return "-".repeat(d) + (b ? "|" + b.value : r.querySelector(".dvt").textContent); }));
+    const line = (s) => list.locator(".dvr", { hasText: s }).first(), key = (label) => m.locator("#dvPhone .dvbar").getByLabel(label, { exact: true }).tap(), shows = (want) => until(JSON.stringify(want), async () => { const got = await text(); if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(JSON.stringify(got)); return true; });
+    await m.locator("#list .gh, #list .card", { hasText: "Plan" }).first().waitFor();
+    const h = { ...t, m, line, key, shows, text, list, saved: () => until("saved", async () => !/Saving/.test(await m.locator("#dvPhone header small").innerText())),
+      tap: (s) => line(s).locator(".dvt").tap(), fold: (s) => line(s).locator("button.dvf").tap(), sheet: (s) => m.locator("#sheet button", { hasText: s }).first().tap(), answer: (s) => m.locator(".dvask button", { hasText: s }).tap() };
+    h.open = async () => { await until("the menu item", async () => { await m.locator("#menu").tap(); if (await m.locator("#sheet button", { hasText: "Document view" }).count()) return true; await m.evaluate(() => closeSheet()); return false; });
+      await h.sheet("Document view"); await m.locator("#sheet .dvfind").fill("Plan"); await m.clock.fastForward(400); await m.locator("#sheet .dvhits button", { hasText: "Plan" }).first().tap(); await shows(["First big step", "Buy wood", "Paint"]); };
+    await fn(h);
+  });
+}
+board("Phone Document view: off until it is ticked, and gone when Document view is off", SEED, async ({ w, p, phone }) => {
+  const items = async () => { const m = await phone(); await sleep(400); await m.locator("#menu").tap(); const n = await m.locator("#sheet button", { hasText: "Document view" }).count(); await m.context().close(); return n; };
+  assert.equal(await items(), 0); await w.api("POST", "/docview/settings", { enabled: true }); assert.equal(await items(), 0); await w.api("POST", "/docview/settings", { onPhone: true }); assert.equal(await items(), 1);
+  await w.api("POST", "/docview/settings", { enabled: false }); assert.equal(await items(), 0);
+  await p.reload(); await until("the setting", () => p.evaluate(() => { const c = document.getElementById("olOptPhone"); return c && c.checked && c.disabled; }));      // on the desktop: ticked, but greyed while Document view is off
+  assert.equal((await w.api("POST", "/docview/settings", { onPhone: "yes" })).status, 400);
+});
+doc("reading writes nothing; folding is remembered; the way back", async ({ w, m, open, fold, shows }) => {
+  await open(); await fold("First"); await shows(["First big step", "-Inside", "Buy wood", "Paint"]);
+  await m.locator("#dvPhone header").getByLabel("Back").tap(); assert.equal(await m.locator("#dvPhone").isVisible(), false);
+  await m.locator("#menu").tap(); await m.locator("#sheet button", { hasText: "Document view" }).tap(); await shows(["First big step", "-Inside", "Buy wood", "Paint"]); assert.deepEqual(await w.writes(), []);
+});
+doc("from a group's menu, and deeper into a line and back", async ({ m, line, sheet, shows }) => {
+  await m.evaluate(() => openGroupMenu(bullets[sel].find((b) => b.name === "Plan"))); await sheet("Open as document"); await shows(["First big step", "Buy wood", "Paint"]);
+  await line("First").locator(".dvmore").tap(); await sheet("Open as document"); await shows(["Inside"]); await m.locator("#dvPhone header").getByLabel("Back").tap(); await shows(["First big step", "Buy wood", "Paint"]);
+});
+doc("editing keeps the formatting, and Enter goes on to a new line", async ({ w, m, open, tap, shows, stored, saved }) => {
+  await open(); await tap("First"); await m.keyboard.press("End"); await m.keyboard.type(" today"); await m.keyboard.press("Enter"); await m.keyboard.type("Second"); await m.keyboard.press("Enter"); await m.keyboard.press("Enter");
+  await shows(["First big step today", "Second", "Buy wood", "Paint"]); await saved(); await stored("Plan", ["First <b>big</b> step today", "Second", "Buy wood", "Paint"]); assert.equal((await w.writes()).length, 2);
+});
+doc("the bar moves the line while you type, and the text box is never replaced", async ({ m, open, tap, key, shows, stored, saved }) => {
+  await open(); await tap("Buy wood"); await m.evaluate(() => { window.box = document.querySelector("#dvPhone textarea"); window.blurs = 0; window.box.addEventListener("blur", () => window.blurs++); });
+  await key("Under the line above"); await shows(["First big step", "-Inside", "-|Buy wood", "Paint"]); await key("Move up"); await shows(["First big step", "-|Buy wood", "-Inside", "Paint"]);
+  await m.keyboard.type("!"); await key("Out one level"); await shows(["First big step", "-Inside", "|Buy wood!", "Paint"]); await key("Move down"); await shows(["First big step", "-Inside", "Paint", "|Buy wood!"]);
+  assert.deepEqual(await m.evaluate(() => [window.box === document.activeElement, window.blurs]), [true, 0]); await key("Done"); await saved(); await stored("Plan", ["First <b>big</b> step", "Paint", "Buy wood!"]);
+});
+doc("a new line goes under the one above before it has text; an empty one leaves nothing", async ({ w, m, open, key, shows, stored, saved, list }) => {
+  await open(); await list.locator(".dvadd").tap(); await key("Under the line above"); await shows(["First big step", "Buy wood", "Paint", "-|"]); await m.keyboard.type("[ ] Brush"); await key("Done"); await saved(); await stored("Paint", ["Brush"]);
+  assert.equal((await w.line("Brush")).data.layoutMode, "todo"); const n = (await w.writes()).length; await list.locator(".dvadd").tap(); await key("Done"); await sleep(200); assert.equal((await w.writes()).length, n);
+});
+doc("completing, hiding completed lines, and Undo", async ({ w, m, open, line, sheet, shows, saved }) => {
+  await open(); await line("Buy wood").locator(".dvck").tap(); await until("done", async () => (await w.line("Buy wood")).completed); await m.locator("#dvPhone header").getByLabel("Document menu").tap(); await sheet("Hide completed"); await shows(["First big step", "Paint"]);
+  await m.locator("#dvPhone header").getByLabel("Undo").tap(); await shows(["First big step", "Buy wood", "Paint"]); await saved(); assert.ok(!(await w.line("Buy wood")).completed);
+});
+doc("deleting asks, says how much is inside, and Undo builds it again", async ({ m, open, line, sheet, answer, shows, stored }) => {
+  await open(); await line("First").locator(".dvmore").tap(); await sheet("Delete"); await m.locator(".dvask", { hasText: "1 line inside" }).waitFor(); await answer("Cancel"); await shows(["First big step", "Buy wood", "Paint"]);
+  await line("First").locator(".dvmore").tap(); await sheet("Delete"); await answer("Delete"); await stored("Plan", ["Buy wood", "Paint"]); await m.locator("#dvPhone header").getByLabel("Undo").tap(); await stored("Plan", ["First <b>big</b> step", "Buy wood", "Paint"]); await stored("First <b>big</b> step", ["Inside"]);
+});
+doc("notes: added, and kept when they were changed elsewhere", async ({ w, m, open, line, sheet, answer, saved }) => {
+  const box = m.locator("#dvPhone .dvnote textarea"), save = m.locator("#dvPhone .dvnote button", { hasText: "Save" });
+  await open(); await line("Paint").locator(".dvmore").tap(); await sheet("Add a note"); await box.fill("Two coats\n5 < 6"); await save.tap(); await saved(); await until("the note", async () => (await w.line("Paint")).note === "Two coats\n5 &lt; 6");
+  await line("Paint").locator(".dvn").tap(); await box.fill("Three coats"); await w.editElsewhere("Paint", { note: "Blue paint" }); await save.tap(); await answer("Keep what is in WorkFlowy"); await line("Blue paint").waitFor(); assert.equal((await w.line("Paint")).note, "Blue paint");
+});
+doc("a line changed elsewhere isn't overwritten without asking", async ({ w, m, open, tap, key, answer, stored, shows }) => {
+  await open(); await tap("Paint"); await m.keyboard.press("End"); await m.keyboard.type(" red"); await w.editElsewhere("Paint", { name: "Paint blue" }); await key("Done"); await m.locator(".dvask", { hasText: "Paint blue" }).waitFor(); await stored("Plan", ["First <b>big</b> step", "Buy wood", "Paint blue"]);
+  await answer("Use mine"); await stored("Plan", ["First <b>big</b> step", "Buy wood", "Paint red"]); await shows(["First big step", "Buy wood", "Paint red"]);
+});
+doc("a save that fails gives your text back, and nothing is kept for later", async ({ w, m, open, tap, key, answer }) => {
+  await m.evaluate(() => localStorage.setItem("m.offline", "1")); await open(); await tap("Paint"); await m.keyboard.press("End"); await m.keyboard.type(" red"); await m.context().setOffline(true); await key("Done");
+  await m.locator(".dvask .dvlost").waitFor(); assert.equal(await m.locator(".dvask .dvlost").inputValue(), "Paint red"); await answer("Close"); assert.equal(await m.evaluate(() => offQueue.length), 0); await m.context().setOffline(false); assert.deepEqual(await w.writes(), []);
+});
+doc("hold and drag: the place by up and down, the level by left and right", async ({ m, open, line, shows, stored, saved, fold }) => {
+  await open(); await fold("First"); await shows(["First big step", "-Inside", "Buy wood", "Paint"]); const c = await m.context().newCDPSession(m), mid = async (s) => { const b = await line(s).boundingBox(); return { x: b.x + 150, y: b.y + b.height / 2, h: b.height }; };
+  const drag = async (from, dx, y) => { const a = await mid(from), at = (type, x, yy) => c.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: yy }] }); await at("touchStart", a.x, a.y); await m.clock.runFor(600); await m.locator(".dvdrop").waitFor(); for (let i = 1; i <= 4; i++) await at("touchMove", a.x + (dx * i) / 4, a.y + ((y - a.y) * i) / 4); await at("touchEnd"); };
+  let to = await mid("Inside"); await drag("Paint", 24, to.y + to.h / 2 + 4); await shows(["First big step", "-Inside", "-Paint", "Buy wood"]); await saved(); await stored("First <b>big</b> step", ["Inside", "Paint"]);
+  await m.clock.runFor(500); to = await mid("First"); await drag("Paint", -40, to.y - 10); await shows(["Paint", "First big step", "-Inside", "Buy wood"]); await saved(); await stored("Plan", ["Paint", "First <b>big</b> step", "Buy wood"]);
+});
+doc("the day behind it shows what you changed", async ({ m, open, tap, key }) => {
+  await open(); await tap("Buy wood"); await m.keyboard.press("End"); await m.keyboard.type(" and glue"); await key("Done"); await m.locator("#dvPhone header").getByLabel("Back").tap(); await m.locator("#list").getByText("Buy wood and glue").waitFor();
+});
+doc("tables and encrypted text are shown, not edited", async ({ w, m, fold, tap, line, text }) => {
+  await m.locator("#menu").tap(); await m.evaluate(() => closeSheet()); await m.evaluate(async () => window.wbOutline.phone.open((bullets[sel].find((b) => b.name === "Plan")).id)); await line("Prices").waitFor(); await fold("Prices"); await m.locator(".dvgrid td", { hasText: "Oak" }).waitFor(); assert.deepEqual(await m.locator(".dvgrid tr").evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.textContent))), [["Wood", "Cost"], ["Oak", "40"]]);
+  await tap("🔒"); await m.locator("#toast", { hasText: "Encrypted" }).waitFor(); assert.equal(await m.locator("#dvPhone textarea").count(), 0); assert.ok(!(await text()).join().includes("wbenc1")); assert.deepEqual(await w.writes(), []);
+}, [...SEED, { in: "Plan", name: "Prices", type: "table" }, { in: "Prices", name: "row 0", type: "bullets" }, { in: "row 0", name: "Wood" }, { in: "row 0", name: "Cost" }, { in: "Prices", name: "row 1", type: "bullets" }, { in: "row 1", name: "Oak" }, { in: "row 1", name: "40" }, { in: "Plan", name: "wbenc1." + "A".repeat(70), type: "bullets" }]);

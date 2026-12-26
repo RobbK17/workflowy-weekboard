@@ -19,6 +19,7 @@ npx playwright install chromium
 | `look.test.js` | The new look (`?look=new`): text contrast in light and dark, badges, today's header, and that nothing changes without it |
 | `panes.test.js`, `dailypage.test.js`, `timeblock.test.js` | Panes, the Daily notes panel, and time blocking with real drags |
 | `phone.test.js` | The phone page with touch: the sheet's buttons, groups, Past due, working offline |
+| `docphone.test.js` | Document view on the phone page: the setting, editing with the bar, dragging, notes, changes made elsewhere, failed saves |
 | `addons.test.js` | The add-ons on a real board: changing the passphrase, the 🔒 panel, list marks in notes, export and versions |
 | `server.test.js` | The server: sign-in, what other sites can't do, what is passed on to WorkFlowy, search, filters, repeats, settings files |
 | `storage.test.js` | `STORAGE_MODULE`: a board on another storage, and that nothing changes without it |
