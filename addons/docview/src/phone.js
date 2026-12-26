@@ -732,9 +732,16 @@
     if (/^(changed|saved|invalidated)$/.test(ev.type)) counted = null;
     if (panel.hidden) return;
     if (ev.type === "invalidated" && !ev.id) { if (!reloading) reload(false); return; }
-    if (ev.type === "loaded" && busy) return;                          // drawn level by level then, not for every list
+    if (ev.type === "loaded") { if (!busy) drawSoon(); return; }        // while busy: drawn level by level, not for every list
     draw();
   });
+  // A big document is read again list by list, hundreds within a second: the first is drawn at once, the ones right after it together
+  let soon = 0, drewAt = 0;
+  function drawSoon() {
+    if (soon) return; const left = 250 - (performance.now() - drewAt);
+    if (left <= 0) { draw(); drewAt = performance.now(); return; }
+    soon = setTimeout(() => { soon = 0; draw(); drewAt = performance.now(); }, left);
+  }
 
   /* ---------- documents ---------- */
   const recent = () => readLs("recent", []).filter((x) => x && x.id);
