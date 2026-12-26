@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.28">
+<meta name="version" content="1.6.29">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -523,7 +523,13 @@ async function encryptToken(text, passphrase) {
   return "wbenc1." + b64u(out);
 }
 function tokensOf(list, set) { for (const n of list || []) for (const f of [n.name, n.note]) { const m = String(f || "").match(TOKEN); if (m) m.forEach((t) => set.add(t)); } }
+// An add-on that shows encrypted text puts { tokens(), changed(locked) } in window.wbCrypt (board 1.6.29): tokens() gives the lines
+// ({ name, note }) it has on the screen, to check a passphrase against; changed() is called when there is something to draw again,
+// with true when encryption was locked and nothing readable may stay on the screen.
+function cryptDraw(locked) { draw(); for (const x of window.wbCrypt || []) { try { x.changed(!!locked); } catch (e) { console.error("Add-on encryption hook failed:", e); } } }
 function findTokens() {                                    // what the current view shows first, else anything loaded
+  const own = new Set(); for (const x of window.wbCrypt || []) { try { tokensOf(x.tokens(), own); } catch (e) { console.error("Add-on encryption hook failed:", e); } }
+  if (own.size) return [...own];
   const set = new Set(), k = view === "inbox" && inbox ? inbox.id : sel;
   if (zoom.length) tokensOf(zkids[zoom[zoom.length - 1].id], set);
   tokensOf(allOf[k], set); for (const b of bullets[k] || []) { tokensOf((nest[b.id] || {}).todos, set); tokensOf(sect[b.id], set); }
@@ -537,11 +543,11 @@ async function runDecrypt() {
       const t = pendingTok.values().next().value; pendingTok.delete(t); const p0 = pass;
       try { const txt = await decryptToken(t, p0); if (pass !== p0) break; decCache.set(t, txt); passOk = true; }
       catch (e) { if (pass !== p0) break; if (!passOk) { lockCrypto("That passphrase doesn't open this text"); break; } failedTok.add(t); }
-      clearTimeout(decDraw); decDraw = setTimeout(draw, 120);
+      clearTimeout(decDraw); decDraw = setTimeout(cryptDraw, 120);
     }
   } finally { decRunning = false; }
 }
-function lockCrypto(msg) { pass = null; passOk = false; decCache.clear(); failedTok.clear(); pendingTok.clear(); lockNoteEditor(); draw(); if (msg) toast(msg); }
+function lockCrypto(msg) { pass = null; passOk = false; decCache.clear(); failedTok.clear(); pendingTok.clear(); lockNoteEditor(); cryptDraw(true); if (msg) toast(msg); }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") hiddenAt = Date.now();
   else if (pass !== null && hiddenAt && Date.now() - hiddenAt > 5 * 60000) lockCrypto("Encryption locked after 5 minutes away");
@@ -2240,7 +2246,7 @@ async function showNoteOpen(cur, p) {                     // false if the passph
   if (!r || currentNote !== cur) return false;
   const ta = $("noteText"), title = $("noteTitle");
   noteEnc = { originals: r.originals, pass: p }; noteRev++; ta.value = r.text; ta.readOnly = false;
-  title.readOnly = HAS_TOK.test(cur.name || ""); noteLockUi();
+  title.readOnly = !!cur.line || HAS_TOK.test(cur.name || ""); noteLockUi();
   return true;
 }
 async function lockNoteEditor() {                         // Lock (or 5 minutes away): save what's open, sealed, then show it locked
@@ -2270,7 +2276,7 @@ function askNotePass(onOk) {
         catch (e) { msg.textContent = "That passphrase doesn't open your encrypted text."; g.disabled = false; p1.select(); return; }
       }
       if (pass !== v) { pass = v; passOk = !!proof; failedTok.clear(); }            // the rest of the page unlocks too
-      closeSheet(); draw(); onOk(v);
+      closeSheet(); cryptDraw(); onOk(v);
     };
     [p1, p2].forEach((i) => { if (i) i.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); g.onclick(); } }; });
     row.append(c, g); s.appendChild(row);
@@ -2308,12 +2314,14 @@ $("noteLock").addEventListener("pointerdown", (e) => e.preventDefault());       
 $("noteLock").addEventListener("mousedown", (e) => e.preventDefault());
 $("noteLock").onclick = noteCryptTap;
 $("noteUnlockBig").onclick = noteCryptTap;
+// note.line: any line of the outline, opened by an add-on (Document view) for its note. Its name isn't edited here, it can't be deleted here,
+// nothing is kept for later when offline, and note.done(note) is called when the editor closes.
 async function openNoteEditor(note) {
   const ed = $("noteEditor"), title = $("noteTitle"), text = $("noteText"), status = $("noteStatus");
-  noteEnc = null; noteRev++;
+  noteEnc = null; noteRev++; $("noteBack").textContent = note && note.line ? "‹ Back" : "‹ Pages"; $("noteBack").setAttribute("aria-label", note && note.line ? "Back" : "Back to pages");
   if (note) {
     const cur = currentNote = { ...note, isNew: false };
-    title.value = secretText(plain(note.name)) || ""; title.readOnly = HAS_TOK.test(note.name || "");
+    title.value = secretText(plain(note.name)) || ""; title.readOnly = !!note.line || HAS_TOK.test(note.name || "");
     if (HAS_TOK.test(note.note || "")) {
       showNoteLocked(cur);
       if (pass !== null && passOk) { text.value = "Opening…"; if (!(await showNoteOpen(cur, pass)) && currentNote === cur) showNoteLocked(cur); }
@@ -2337,10 +2345,11 @@ async function openNoteEditor(note) {
 }
 function closeNoteEditor() {
   if (noteSaveTimer) { clearTimeout(noteSaveTimer); noteSaveTimer = null; }
-  $("noteEditor").classList.remove("open");
+  const was = currentNote;
+  $("noteEditor").classList.remove("open"); $("noteText").value = "";
   currentNote = null; noteEnc = null;
   wbNotes.state({ shown: false, id: null, rev: noteRev, readOnly: true, locked: false, whole: false, unlocked: false });   // a preview drops its readable text
-  draw();
+  draw(); if (was && was.done) was.done(was);
 }
 wbNotes.start({ text: $("noteText"), bar: $("noteBar"), view: $("noteView"), box: $("noteEditor"), refreshList: () => { if (view === "notes") draw(); } });
 let noteSaveChain = Promise.resolve();            // saves run one after another, so a slow first save can't be followed by a second "create"
@@ -2401,7 +2410,7 @@ async function doSaveNote() {
       const body = {}; if (text !== (cur.note || "")) body.note = text;
       if (titled) { const nm = noteNameFromInput(); if (nm && nm !== cur.name) body.name = nm; }
       if (Object.keys(body).length && await noteFresh(cur, body, typed)) {
-        await call("POST", `/nodes/${cur.id}`, body); cur._chk = Date.now(); cur._wrote = true;
+        await (cur.line ? callNet : call)("POST", `/nodes/${cur.id}`, body); cur._chk = Date.now(); cur._wrote = true;
         const x = notesCache[cur.id];                      // cur.note: what WorkFlowy now holds (sealed), so a later lock shows the right 🔒s
         if (body.note !== undefined) { cur.note = text; if (x) { x.note = text; x.enc = HAS_TOK.test(text); } }
         if (body.name) { cur.name = body.name; if (x) x.name = body.name; }
@@ -2455,7 +2464,7 @@ $("noteMenu").onclick = () => {
   openSheet((s) => {
     head(s, secretText(plain(currentNote.name)) || "(untitled)", "Page options");
     if (pass !== null || noteEnc) sbtn(s, "Lock encryption", () => { closeSheet(); lockCrypto("Locked"); });
-    sbtn(s, "🗑 Delete page", () => {
+    if (!currentNote.line) sbtn(s, "🗑 Delete page", () => {
       openSheet((s2) => {
         head(s2, "Delete page?", "This can't be undone.");
         sbtn(s2, "Delete", async () => {
@@ -3647,7 +3656,7 @@ function openSettings() {
 function openUnlock() {
   openSheet((s) => {
     if (!(window.crypto && crypto.subtle)) { head(s, "Encryption", "Unlocking needs a secure address (https, or localhost). Open the board through its https address."); sbtn(s, "Close", closeSheet, "cancel"); return; }
-    head(s, "Unlock encryption", "Encrypted text is shown, and can be edited in Pages (Encrypt and Unlock in a page). The passphrase stays in this page's memory only; locking or closing the page forgets it.");
+    head(s, "Unlock encryption", "Encrypted text is shown, and can be edited in Pages and in the notes of Document view. The passphrase stays in this page's memory only; locking or closing the page forgets it.");
     const inp = document.createElement("input"); inp.type = "password"; inp.placeholder = "Passphrase"; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Passphrase");
     inp.style.cssText = "width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);margin-top:8px;";
     s.appendChild(inp);
@@ -3661,7 +3670,7 @@ function openUnlock() {
       try {
         const toks = findTokens();
         if (toks.length) decCache.set(toks[0], await decryptToken(toks[0], p0));          // proves the passphrase on real text
-        pass = p0; passOk = toks.length > 0; failedTok.clear(); closeSheet(); draw();
+        pass = p0; passOk = toks.length > 0; failedTok.clear(); closeSheet(); cryptDraw();
         toast(toks.length ? "Unlocked" : "Unlocked. The passphrase is checked when encrypted text appears");
       } catch (e) { msg.textContent = "That passphrase doesn't open the encrypted text on this page."; g.disabled = false; inp.select(); }
     };
