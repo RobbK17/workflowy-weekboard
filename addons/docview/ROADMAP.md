@@ -91,6 +91,26 @@ Constraint behind all three: WorkFlowy's API stores only a line's name, note, ty
 - Which fields to start with?
 - Filters: in Columns only, or also in the Outline view?
 
+### 4. Formatting on the phone
+
+Discussed on 26 Dec 2026, after Document view came to the phone page (1.7.27). For later fine-tuning.
+
+*Today:* tapping a line on the phone edits its plain words, like F2 on the desktop. Formatting already there is kept, but none can be added.
+
+**Design**
+
+- **⋯ > Edit formatting** opens the line in a screen of its own, like the desktop's editor popup: the name with its marks (`**bold**`, `*italics*`, `~~struck~~`), and a bar with **B**, *I* and ~~S~~ for the selected words. Saved as WorkFlowy's own formatting.
+- Tapping a line stays as it is, so everyday typing has no marks in it.
+- `src/namemd.js` already turns a name into marks and back; add it to the phone's files in `build.js`. The save keeps the change check (`base`).
+- Not chosen: marks in the line itself (colors and dates would show as long tags on a small screen), and a box that shows formatting as you type (trouble with autocorrect and the cursor on phones).
+- Effort: small to medium.
+
+**Open questions**
+
+- Names only at first, or notes too?
+- Also underline, links, colors and highlights, or only B / I / S?
+- `**word**` typed in a new line on the phone: check that WorkFlowy makes it bold, as it does for the desktop's new lines.
+
 ### Also parked: Details pane extras
 
 From the Details pane redesign (0.4), on hold:
