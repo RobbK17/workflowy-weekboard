@@ -794,7 +794,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   back.setAttribute("aria-label", "Back"); undoB.setAttribute("aria-label", "Undo"); moreB.setAttribute("aria-label", "Document menu");
   const title = mk("span", "dvtitle"), sub = mk("small"), names = mk("div", "dvname"); name.append(title); where.append(sub); where.setAttribute("aria-label", "Where you are"); names.append(name, where); head1.append(back, names, undoB, moreB);
   const seg = mk("div", "dvseg"), segB = {}; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "View");
-  for (const [v, label] of [["outline", "Outline"], ["writer", "Writer"]]) { const b = segB[v] = mk("button", "", label); b.onclick = () => switchView(v); seg.append(b); }
+  for (const [v, label] of [["outline", "Outline"], ["writer", "Writer"], ["info", "Info"]]) { const b = segB[v] = mk("button", "", label); b.onclick = () => switchView(v); seg.append(b); }
   const jump = mk("button", "dvjump", "☰"); jump.hidden = true; jump.setAttribute("aria-label", "Jump to heading");
   const list = mk("div", "dvlist"), bar = mk("div", "dvbar"); bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Line");
   panel.append(head1, seg, list, jump, bar); document.body.append(panel);
@@ -802,7 +802,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   let doc = null, trail = [], rows = [], ed = null, problem = "";
   let dirty = false, reloading = false, holdDraw = 0, seq = 0;
   let open = new Set(readLs("open", [])), hideDone = readLs("hideDone", false);
-  let mode = readLs("view", "outline") === "writer" ? "writer" : "outline";
+  let mode = ["writer", "info"].includes(readLs("view", "outline")) ? readLs("view", "outline") : "outline";
   const scrolls = new Map(), lines = new Map();                       // for each document: how far it was scrolled, and the line you are on
   const keepOpen = () => writeLs("open", [...open].filter((x) => !String(x).startsWith("tmp-")).slice(-500));
   st.onWrite = () => { dirty = true; };                               // the day behind this screen has to be read again
@@ -900,13 +900,14 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     showWhere();
     undoB.disabled = !st.undoMark() && !ed; showBar();
     for (const v in segB) segB[v].setAttribute("aria-pressed", String(v === mode));
-    list.classList.toggle("dvw", mode === "writer"); jump.hidden = true;
+    list.classList.toggle("dvw", mode === "writer"); list.classList.toggle("dvi", mode === "info"); jump.hidden = true;
     if (!e) {
       ed = null; showBar(); list.textContent = "";
       const m = mk("div", "empty", problem || "Loading…"); list.append(m);
       if (problem) { const again = mk("button", "nbtn", "Try again"), other = mk("button", "nbtn", "Choose another document"); again.onclick = () => openDoc(doc); other.onclick = choose; const w = mk("div", "dvfix"); w.append(again, other); list.append(w); }
       return;
     }
+    if (mode === "info") return drawInfo();
     rows = flatten();
     if (mode === "outline") for (const r of rows) if (r.kind === "wait") st.load(r.parent).catch(() => {});
     let editing = ed && rows.find((r) => (ed.draft ? r.kind === "draft" : r.kind === "line" && r.id === ed.id));
@@ -973,7 +974,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
 
   // Selected: marked, and with the bar. A tap selects a line, a tap on the selected one edits it (as on the desktop).
   let picked = false;
-  const selected = () => (picked && !ed && !readOnly() && lines.has(doc) && st.node(lines.get(doc)) ? st.realId(lines.get(doc)) : null);
+  const selected = () => (picked && !ed && mode !== "info" && !readOnly() && lines.has(doc) && st.node(lines.get(doc)) ? st.realId(lines.get(doc)) : null);
   function showBar() { const s = selected(); bar.hidden = !ed && !s; bar.classList.toggle("dvsel", !!s); panel.classList.toggle("dvbarred", !bar.hidden); }
   function select(id) { finish(); lines.set(doc, id); picked = true; showBar(); mark(); const el = byId(id); if (el) el.scrollIntoView({ block: "nearest" }); }
   function unselect() { picked = false; lines.delete(doc); showBar(); mark(); }
@@ -1088,17 +1089,92 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   const upFrom = (id) => { const up = []; for (let p = st.parentOf(id); p && p !== doc && !up.includes(p); p = st.parentOf(p)) up.push(p); return up; };
   let came = null;
   function switchView(v) {
-    if (v === mode) return; finish();
+    if (v === mode) return; finish(); steps = [];
     // what to keep in view: the line you are on, if it is on the screen; else the top of what you were reading
     const cur = lines.has(doc) && byId(lines.get(doc)), box = list.getBoundingClientRect(), c = cur && cur.getBoundingClientRect(), mine = c && c.bottom > box.top + 4 && c.top < box.bottom - 20 ? { id: cur.dataset.id, off: c.top - box.top } : null;
-    if (mine && v === "outline") { for (const p of upFrom(mine.id)) open.add(p); keepOpen(); }      // it may be inside a folded line
+    const cur0 = mode === "info" && lines.has(doc) ? st.realId(lines.get(doc)) : mine && mine.id;
+    if (cur0 && v === "outline") { for (const p of upFrom(cur0)) open.add(p); keepOpen(); }      // it may be inside a folded line
     const back = came && came.doc === doc && Math.abs(came.y - list.scrollTop) < 2 && came.line === lines.get(doc);
-    const at = back ? came.at : mine || (list.scrollTop > 0 ? placeNow() : null);      // back: nothing moved since the last switch: the place it came from
+    const at = back ? came.at : mode === "info" ? (lines.has(doc) ? { id: st.realId(lines.get(doc)), off: box.height / 3 } : null) : mine || (list.scrollTop > 0 ? placeNow() : null);      // back: nothing moved since the last switch: the place it came from
     mode = v; viewBefore = null; writeLs("view", v); keep = v === "writer" ? at : null; list.scrollTop = 0; lastPage = 0; list.textContent = ""; draw();
     if (v === "outline" && at) for (const id of [at.id, ...upFrom(at.id)]) {      // the same line, or the folded one it is in
       const el = [...list.querySelectorAll(".dvr")].find((x) => x.dataset.id === id); if (el) { list.scrollTop = el.offsetTop - Math.max(0, at.off); break; }
     }
     came = { doc, at, y: list.scrollTop, line: lines.get(doc) };
+  }
+  /* ---------- Info: what is inside the line you are on, and numbers about it ----------
+     Counted by the server (info.js) from its copy of the outline, so a big branch costs the phone one request. A tap on a
+     line inside makes that the line, like opening the next column on the desktop; ‹ goes back the same way. */
+  let counted = null, counting = "", steps = [], whole = true;
+  const shut = new Set(readLs("infoShut", []));
+  const infoLine = () => { const l = levels(); return l.length ? l[l.length - 1] : doc; };
+  function leaveInfo() { if (mode === "info") switchView("outline"); }
+  const many = (n, one, more) => n.toLocaleString() + " " + (n === 1 ? one : more || one + "s");
+  function dayTime(at) {
+    if (!at) return "Not known"; const d = new Date(typeof at === "number" && at < 1e12 ? at * 1000 : at), now = new Date(), t = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); if (isNaN(d)) return "Not known";
+    const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    return days === 0 ? "Today, " + t : days === 1 ? "Yesterday, " + t : d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+  }
+  async function count(id) {
+    if (counting === id) return; counting = id; let r;
+    try { await st.saved(); r = { id, d: await api("/docview/info?id=" + encodeURIComponent(st.realId(id))) }; } catch (e) { r = { id, error: e.message }; }
+    if (counting !== id) return; counting = ""; if (st.pending) return draw();      // written meanwhile: count again
+    counted = r; draw();
+    if (r.error || id === TOP) return;
+    try { const v = await api("/docview/versions?id=" + encodeURIComponent(st.realId(id))); if (counted === r) { r.v = v; draw(); } } catch (e) { if (counted === r) { r.v = { error: true }; draw(); } }
+  }
+  // Goes to a line of the list; its parents are read first, so it is known here and has a path
+  async function stepTo(id, through) {
+    try { for (const x of through || []) await st.load(x); if (id !== doc) await st.load(id); } catch (e) { toast("Couldn't open it: " + e.message); return; }
+    if (id === doc) lines.delete(doc); else lines.set(doc, id); picked = false; list.scrollTop = 0; draw();
+  }
+  // through: the lines it is in, from the one shown down
+  const go = (id, through) => { const from = infoLine(); if (from === id) return; steps.push(from); stepTo(id, through); };
+  function drawInfo() {
+    const id = infoLine(), e = st.peek(doc), n = id === doc ? { ...e, id: doc, name: doc === TOP ? "Home" : e.name } : st.node(id), now = counted && counted.id === id ? counted : null, d = now && now.d, out = [], y = list.scrollTop;
+    if (!now) count(id);
+    const card = (cls) => { const c = mk("div", "dvsheet " + (cls || "")); out.push(c); return c; };
+    const top = card("dvitop"), h = mk("h2"); top.dataset.id = id; if (n.layoutMode === "todo") h.append(render.glyph(n) + " "); h.append(render.name(n.name)); if (n.completedAt) h.classList.add("done"); top.append(h);
+    if (now && now.error) { top.append(mk("p", "dvisub", "Couldn't count this: " + now.error)); const b = mk("button", "nbtn", "Try again"); b.onclick = () => { counted = null; draw(); }; top.append(b); }
+    else top.append(mk("p", "dvisub", d ? [many(d.all.words, "word"), many(d.all.lines, "line") + " inside", ...(d.all.tasks ? [`${d.all.done} of ${d.all.tasks} done`] : [])].join(" · ") : "Counting…"));
+    if (n.note) { const x = mk("div", "dvbn"); x.append(render.name(n.note, { links: true })); x.onclick = (ev) => { if (!ev.target.closest("a")) openNoteBox(id); }; top.append(x); }
+    if (id !== doc) { const r = mk("div", "dviact"), a = mk("button", "nbtn", "Show in Outline"), m = mk("button", "nbtn", "⋯"); a.onclick = () => { switchView("outline"); select(id); }; m.setAttribute("aria-label", "Menu for " + shownName(n)); m.onclick = () => lineMenu(id); if (!readOnly()) { const ed1 = mk("button", "nbtn", "✎ Edit"); ed1.onclick = () => startEdit(id); r.append(ed1); } r.append(a, m); top.append(r); }
+    if (d) {
+      const inside = card(), kids = d.children.filter((c) => !(hideDone && c.completedAt)), gone = d.children.length - kids.length;
+      inside.append(mk("h3", "", isTable(n) ? "The table" : `What is inside (${(d.children.length + d.hidden).toLocaleString()})`));
+      if (isTable(n)) inside.append(tableEl(id)); else if (!d.children.length) inside.append(mk("p", "dvisub", "Nothing yet"));
+      let num = 0;
+      const row = (c, deep, says, through) => { const b = mk("button", "dvirow" + (deep ? " deep" : "") + (c.completedAt ? " done" : "")), t = mk("span", "dvt"); b.dataset.go = c.id; const g = { todo: c.completedAt ? "☑" : "☐", numbered: ++num + ".", table: "▦", h1: "H1", h2: "H2", h3: "H3" }[c.layoutMode] || (c.mirror ? "◆" : "•"); if (c.layoutMode !== "numbered") num = 0; b.append(mk("span", "dvm", g)); t.append(render.name(c.name)); b.append(t); if (says) b.append(mk("small", "", says)); if (!deep && (c.lines || c.rows)) b.append(mk("span", "dvigo", "›")); b.onclick = () => go(c.id, through); inside.append(b); };
+      const size = (c) => (c.rows !== undefined ? many(c.rows, "row") : c.lines ? many(c.lines, "line") : "");
+      for (const c of kids) {
+        row(c, false, size(c) + (c.lines && c.rows === undefined ? " · " + many(c.words, "word") : ""), [id]); const n0 = num; num = 0;
+        for (const k of c.children) if (!(hideDone && k.completedAt)) row(k, true, size(k), [id, c.id]);
+        if (c.more) { const b = mk("button", "dvirow deep more", `and ${c.more.toLocaleString()} more`); b.onclick = () => go(c.id, [id]); inside.append(b); } num = n0;
+      }
+      if (gone) inside.append(mk("p", "dvisub", many(gone, "completed line") + " hidden")); if (d.hidden) inside.append(mk("p", "dvisub", `and ${d.hidden.toLocaleString()} more`));
+      const fold = (key, label) => { const c = card(), b = mk("button", "dvifold", label + (shut.has(key) ? "  ▸" : "  ▾")); b.setAttribute("aria-expanded", String(!shut.has(key))); b.onclick = () => { if (shut.has(key)) shut.delete(key); else shut.add(key); writeLs("infoShut", [...shut]); draw(); }; c.append(b); return shut.has(key) ? null : c; };
+      const x = whole ? d.all : d.own, num1 = fold("numbers", "Numbers");
+      if (num1) {
+        const sw = mk("div", "dvisw"); for (const [v, label] of [[true, "With everything inside"], [false, "This line only"]]) { const b = mk("button", "", label); b.setAttribute("aria-pressed", String(whole === v)); b.onclick = () => { whole = v; draw(); }; sw.append(b); } num1.append(sw);
+        const grid = mk("div", "dvigrid"), cell = (v, label) => { const c = mk("div"); c.append(mk("b", "", typeof v === "number" ? v.toLocaleString() : v), mk("span", "", label)); grid.append(c); };
+        const w = (v, one, more) => cell(v, v === 1 ? one : more || one + "s");
+        w(x.words, "word"); w(x.chars, "character"); cell(x.words ? Math.max(1, Math.round(x.words / 230)) + " min" : "0 min", "to read");
+        if (whole) { cell(x.lines, x.lines === 1 ? "line inside" : "lines inside"); w(x.heads, "heading"); cell(x.depth, x.depth === 1 ? "level deep" : "levels deep"); }
+        w(x.links, "link"); if (whole) { w(x.tables, "table"); w(x.mirrors, "mirror"); } num1.append(grid);
+        if (whole && x.tasks) { num1.append(mk("p", "dvitask", `Tasks: ${x.done} of ${x.tasks} done`)); const p = mk("div", "dvibar"), i = mk("i"); i.style.width = Math.round((100 * x.done) / x.tasks) + "%"; p.append(i); num1.append(p); }
+        if (x.secret) num1.append(mk("p", "dvisub", `🔒 ${many(x.secret, "encrypted text")} not counted in the words`));
+      }
+      const det = fold("details", "Details");
+      if (det) {
+        const kv = (k, v) => { const r = mk("div", "dvikv"); r.append(mk("span", "", k), mk("em", "", v)); det.append(r); }, v = now.v;
+        kv("Type", { todo: "Task", numbered: "Numbered", h1: "Heading 1", h2: "Heading 2", h3: "Heading 3", "quote-block": "Quote", "code-block": "Code", table: "Table" }[n.layoutMode] || "Bullet");
+        kv("Last changed", dayTime(d.own.changedAt)); if (d.all.changedAt > d.own.changedAt) kv("Changed inside", dayTime(d.all.changedAt));
+        kv(whole ? "Words in notes" : "Words in its note", x.noteWords ? `${x.noteWords.toLocaleString()} of ${x.words.toLocaleString()}` : "None");
+        if (n.mirrorOf || n.mirrors) kv("Mirror", render.mirrorText(n));
+        if (id !== TOP) kv("Versions kept", !v ? "…" : v.error ? "Couldn't be read" : v.coveredBy ? "In those of “" + v.coveredBy.name.replace(TOKEN, "🔒").slice(0, 40) + "”" : v.versions.length ? `${v.versions.length}, newest ${dayTime(v.versions[0].at).replace(/^[TY]/, (c) => c.toLowerCase())}${v.tracked ? "" : " (no longer tracked)"}` : v.tracked ? "None yet" : "None: not tracked");
+      }
+    }
+    list.replaceChildren(...out); list.scrollTop = y; mark();
   }
   let lastY = 0;
   list.addEventListener("scroll", () => { if (mode !== "writer") return; const y = list.scrollTop; if (Math.abs(y - lastY) < 6) return; jump.classList.toggle("away", y > lastY && y > 40); lastY = y; }, { passive: true });
@@ -1135,7 +1211,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   }
   function finish() { if (!ed) return; batch(() => { picked = !!commit(); ed = null; }); }      // the line stays selected
   function startEdit(id, caret) {
-    const n = st.node(id); if (!n || readOnly()) return;
+    leaveInfo(); const n = st.node(id); if (!n || readOnly()) return;
     if (ed && ed.id === id) return;
     if (edit.locked(n.name)) { finish(); lockedName(); return; }
     if (st.asking(id)) return;
@@ -1309,8 +1385,8 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
         if (!edit.locked(n.name)) act("✎ Edit", () => startEdit(id));
         act(n.note ? "≡ Edit note" : "≡ Add a note", () => openNoteBox(id));
         if (n.layoutMode === "todo") act(n.completedAt ? "☐ Mark as not done" : "☑ Mark as done", () => tick(id));
-        act("＋ Add line below", () => batch(() => { rows = flatten(); const r = rowOf(id); if (r) startDraft(r.parent, r.index + 1, n.layoutMode === "todo" ? "todo" : "bullets"); }));
-        if (!isTable(n)) act("＋ Add line inside", async () => { try { const kids = (await st.load(id)).children; batch(() => { open.add(id); keepOpen(); startDraft(id, kids.length, "bullets"); }); } catch (e) { toast(e.message); } });
+        act("＋ Add line below", () => { leaveInfo(); batch(() => { rows = flatten(); const r = rowOf(id); if (r) startDraft(r.parent, r.index + 1, n.layoutMode === "todo" ? "todo" : "bullets"); }); });
+        if (!isTable(n)) act("＋ Add line inside", async () => { leaveInfo(); try { const kids = (await st.load(id)).children; batch(() => { open.add(id); keepOpen(); startDraft(id, kids.length, "bullets"); }); } catch (e) { toast(e.message); } });
         if (!isTable(n)) sbtn(s, "⇄ Change type…", () => openSheet((s2) => {
           head(s2, "Change type", shownName(n));
           for (const [v, label] of [["todo", "☐ Task"], ["bullets", "• Bullet"], ["numbered", "1. Numbered"], ["h1", "H1 Heading 1"], ["h2", "H2 Heading 2"], ["h3", "H3 Heading 3"], ["quote-block", "❝ Quote"], ["code-block", "{ } Code"]])
@@ -1411,6 +1487,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
       if (doc === ev.from) { doc = ev.to; remember(); }
     }
     if (ev.type === "rebuilt") open.add(ev.id);
+    if (/^(changed|saved|invalidated)$/.test(ev.type)) counted = null;
     if (panel.hidden) return;
     if (ev.type === "invalidated" && !ev.id) { if (!reloading) reload(false); return; }
     draw();
@@ -1433,10 +1510,10 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     finish(); closeSheet(); $("toast").style.display = "none";
     const wasOpen = !panel.hidden;
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
-    viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
+    steps = []; viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
     if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
     panel.hidden = false; fit(); draw(); list.scrollTop = 0;
-    try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode === "outline") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
+    try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode !== "writer") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
     catch (e) { if (my === seq) { problem = "Couldn't open this document: " + e.message; draw(); } }
   }
   function close() {
@@ -1445,7 +1522,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (!dirty) return; dirty = false;
     st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
   }
-  back.onclick = () => { finish(); if (!trail.length) return close(); const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; };
+  back.onclick = () => { finish(); if (mode === "info" && steps.length) return stepTo(steps.pop()); if (!trail.length) return close(); const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; };
   undoB.onclick = () => { finish(); const m = st.undo(); toast(m || "Nothing to undo"); draw(); };
   name.onclick = () => { finish(); choose(); };
   moreB.onclick = () => {

@@ -55,6 +55,19 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
     r = await get("/docview/children?id=" + ID(40));
     check("a huge list is capped at 2000 and says so", r.json.children.length === 2000 && r.json.truncated === 2100, r.json.children.length + "/" + r.json.truncated);
 
+    r = await get("/docview/info?id=" + ID(10));
+    const all = r.json && r.json.all, own = r.json && r.json.own;
+    check("info counts a line and what is inside it", r.status === 200 && all.lines === 5 && all.depth === 1 && all.tasks === 2 && all.done === 1 && all.words === 17 && own.words === 1 && own.lines === 0, JSON.stringify(all));
+    check("info: links count, encrypted text doesn't", all.links === 2 && all.secret === 1 && all.chars < 100, JSON.stringify(all));
+    check("info lists what is inside, two levels", r.json.children.length === 5 && r.json.children[1].completedAt === 1790000000 && !JSON.stringify((await get("/docview/info?id=" + ID(1))).json.children[1].children).includes("Scene"));
+    r = await get("/docview/info?id=" + ID(1));
+    check("info: headings and levels", r.json.all.heads === 4 && r.json.all.depth === 4 && r.json.all.lines === 10 && r.json.children[1].lines === 3, JSON.stringify(r.json.all));
+    r = await get("/docview/info?id=" + ID(600));
+    check("info: a table is one line, its cells add words", r.json.all.lines === 1 && r.json.all.tables === 1 && r.json.all.heads === 0 && r.json.all.words > 20 && r.json.children[0].rows === 4, JSON.stringify(r.json.all));
+    r = await get("/docview/info?id=" + ID(40));
+    check("info: a huge list is counted, and its list cut", r.json.all.lines === 2100 && r.json.children.length === 500 && r.json.hidden === 1600);
+    check("info: the whole outline, a line that isn't there, an odd id", (await get("/docview/info?id=None")).json.all.lines > 2100 && (await get("/docview/info?id=" + ID(77777))).status === 404 && (await get("/docview/info?id=a%20b")).status === 400);
+
     r = await get("/docview/children?id=" + ID(601));
     check("a table comes with its rows and cells", r.json.table && r.json.table.rows.length === 4 && r.json.table.rows[0].cells.map((c) => c.name).join("|") === "Week|Weekly Focus|Progress", JSON.stringify(r.json.table && r.json.table.rows[0]));
     check("each table row lists its cells", r.json.children[1].cells && r.json.children[1].cells[0] === "1", JSON.stringify(r.json.children[1]));

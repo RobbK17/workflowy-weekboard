@@ -1,5 +1,11 @@
 # Changelog
 
+## Document view 1.7.33 (2026-12-26)
+
+- **Info on the phone:** a third view beside Outline and Writer. It shows what is inside the line you are on, two levels deep with their sizes, and a tap goes into one. Below are numbers (words, characters, reading time, lines, headings, levels, links, tables, mirrors, tasks) and details (type, last changed, words in notes, versions kept).
+
+Copy the `addons/docview` folder, then restart. It works with board 1.6.30.
+
 ## 1.6.30 (2026-12-26)
 
 Includes Document view 1.7.32.
