@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.30">
+<meta name="version" content="1.6.31">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -97,12 +97,20 @@
   .tbb { float: right; margin: 1px 0 2px 8px; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
   .tbb.sched { background: var(--accent); color: #fff; } .tbb.now { background: #22c55e; color: #fff; } .tbb.conflict { background: #eab308; color: #000; }
   .card.done .tbb { opacity: .5; }
-  #extras { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 0 10px 6px; }
-  #extras .erow { display: flex; gap: 8px; }
-  #extras button { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 14px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #extras button b { font-weight: 700; }
-  #extras button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  #extras button.hot:not(.on) b { color: #d43b3b; }
+  #extras { flex: none; display: flex; gap: 4px; padding: 0 6px 4px; }
+  #extras button { padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 14px; cursor: pointer; white-space: nowrap; }
+  #extras button b { color: var(--text); font-weight: 700; }
+  #extras button.on { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+  #extras button.hot b { color: #d43b3b; }
+  /* the tabs at the bottom */
+  #tabs { flex: none; display: flex; padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); border-top: 1px solid var(--border); background: var(--card); }
+  #tabs[hidden] { display: none; }
+  #tabs button { position: relative; flex: 1; min-width: 0; min-height: 46px; padding: 3px 0 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  #tabs span { display: block; font-size: 19px; line-height: 1.25; }
+  #tabs small { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #tabs .on { color: var(--accent); font-weight: 700; }
+  #tabs b { position: absolute; top: 0; left: calc(50% + 7px); min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--col); color: var(--text); font-size: 10px; line-height: 16px; }
+  .hastabs #addbar { padding-bottom: 8px; } .hastabs #toast { bottom: calc(130px + env(safe-area-inset-bottom)); }
   .sec { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 10px 0 6px; padding: 4px 4px; border: none; background: none; text-align: left; font-weight: 600; cursor: pointer; }
   .sec span { font-weight: 400; font-size: 12px; color: var(--muted); }
   .bulk { display: block; width: 100%; margin: 4px 0 6px; padding: 12px; border: 1px solid var(--accent); border-radius: 10px; background: none; color: var(--accent); font-weight: 600; cursor: pointer; }
@@ -267,6 +275,7 @@
   <input id="addin" type="text" placeholder="+ Add task" enterkeyhint="done" aria-label="Add task to this day" autocapitalize="sentences">
   <button type="submit">Add</button>
 </form>
+<nav id="tabs" aria-label="Places" hidden></nav>
 <div id="shade"></div>
 <div id="sheet" role="dialog" aria-modal="true"></div>
 <div id="toast"></div>
@@ -1942,7 +1951,7 @@ function drawView() {
     el.onclick = () => { view = "day"; sel = k; draw(); loadNest(k).then(draw); };
     strip.appendChild(el);
   });
-  $("strip").style.display = zoom.length ? "none" : ""; if (zoom.length) $("extras").style.display = "none";
+  $("strip").style.display = zoom.length || !["day", "late", "soon"].includes(view) ? "none" : "";      // a place needs no week above it if (zoom.length) $("extras").style.display = "none";
   $("addbar").style.display = !zoom.length && (view === "day" || view === "inbox") ? "flex" : "none";
   $("addin").placeholder = view === "inbox" ? "+ Add to " + inbox.name : "+ Add task";
   $("doneLabel").style.display = view === "day" && !zoom.length ? "" : "none";
@@ -1990,52 +1999,41 @@ function openIn(keys) {
   }
   return out;
 }
+// Past due and Upcoming: a quiet line above the day. The places (Inbox, Pages …) are the tabs at the bottom.
 function drawExtras() {
   const box = $("extras"); box.textContent = "";
-  const row1 = document.createElement("div"); row1.className = "erow";
-  const row2 = document.createElement("div"); row2.className = "erow";
-  const mk = (parent, v, label, items) => {
-    const b = document.createElement("button"); b.type = "button"; b.className = (view === v ? "on" : "") + (v === "late" && items.length ? " hot" : "");
-    const c = document.createElement("b"); c.textContent = extrasReady ? String(items.length) : "…";
-    b.append(label + " ", c);
-    b.onclick = () => { view = view === v ? "day" : v; draw(); };
-    parent.appendChild(b);
-  };
   if (view === "late" && !showLate) view = "day";
   if (view === "soon" && !showSoon) view = "day";
-  if (view === "inbox" && !inbox) view = "day";
-  if (view === "notes" && !notesLoc) view = "day";
-  if (view === "lists" && !listsLoc) view = "day";
-  if (showLate) mk(row1, "late", "Past due", openIn(lateKeys()));
-  if (showSoon) mk(row1, "soon", "Upcoming", openIn(soonKeys()));
-  if (inbox) {
-    const b = document.createElement("button"); b.type = "button"; b.className = view === "inbox" ? "on" : "";
-    const c = document.createElement("b"); c.textContent = inbox.id in allOf ? String(inboxCount()) : "…";
-    b.append("📥 " + (inbox.name.length > 12 ? inbox.name.slice(0, 11) + "… " : inbox.name + " "), c);
-    b.onclick = () => { view = view === "inbox" ? "day" : "inbox"; draw(); if (view === "inbox") loadInbox().then(draw).catch((e) => err(e.message)); };
-    row1.appendChild(b);
+  if (!["day", "late", "soon"].includes(view) && !tabsNow().some((t) => t.id === view)) view = "day";       // its place was removed, or its tab switched off
+  for (const [v, label, on, keys] of [["late", "Past due", showLate, lateKeys], ["soon", "Upcoming", showSoon, soonKeys]]) {
+    if (!on) continue; const items = openIn(keys()), b = document.createElement("button"), c = document.createElement("b"); b.type = "button";
+    b.className = (view === v ? "on" : "") + (v === "late" && items.length ? " hot" : ""); b.setAttribute("aria-pressed", String(view === v)); c.textContent = extrasReady ? String(items.length) : "…"; b.append(label + " ", c);
+    b.onclick = () => { view = view === v ? "day" : v; draw(); }; box.appendChild(b);
   }
-  if (notesLoc) {
-    const b = document.createElement("button"); b.type = "button"; b.className = view === "notes" ? "on" : "";
-    if (wf.notes) { const c = document.createElement("b"); c.textContent = notesLoaded ? String(Object.keys(notesCache).length) : "…"; b.append("📝 Pages ", c); }
-    else { b.textContent = "📝 Pages · off"; b.style.opacity = ".5"; b.title = wfHint; }
-    b.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } view = view === "notes" ? "day" : "notes"; draw(); if (view === "notes") loadNotes().catch((e) => err(e.message)); };
-    row2.appendChild(b);
+  box.style.display = box.children.length && ["day", "late", "soon"].includes(view) ? "" : "none";
+  drawTabs();
+}
+/* ---------- the tabs at the bottom: Week, and the places you chose ----------
+   Settings has a switch for each; what is switched off is kept on this phone (m.tabsOff). An add-on puts its own tab in
+   window.wbTabs (board 1.6.31): { id, icon, label, says, available(), open() }; open() shows its own screen. */
+let tabsOff = new Set(); try { tabsOff = new Set(JSON.parse(store.get("m.tabsOff", "[]"))); } catch (e) { /* all on */ }
+const TABS = [
+  { id: "inbox", icon: "📥", label: "Inbox", available: () => !!inbox, count: () => (inbox.id in allOf ? inboxCount() : 0), open: () => { view = "inbox"; draw(); loadInbox().then(draw).catch((e) => err(e.message)); } },
+  { id: "notes", icon: "📝", label: "Pages", needsNotes: true, available: () => !!notesLoc, open: () => { view = "notes"; draw(); loadNotes().catch((e) => err(e.message)); } },
+  { id: "lists", icon: "☑", label: "Lists", says: "Checklists", needsNotes: true, available: () => !!listsLoc, count: () => (listsLoaded ? listsCache.filter((x) => { const p = clProg[x.id]; return p && p.done < p.total; }).length : 0), open: () => { view = "lists"; draw(); loadLists().catch((e) => err(e.message)); } },
+];
+const addonTabs = () => (window.wbTabs || []).filter((t) => { try { return t && t.id && t.available(); } catch (e) { console.error("Add-on tab failed:", e); return false; } });
+const tabsNow = () => [...TABS.filter((t) => t.available()), ...addonTabs()].filter((t) => !tabsOff.has(t.id));
+function drawTabs() {
+  const bar = $("tabs"), list = tabsNow(); bar.textContent = ""; bar.hidden = !list.length; document.body.classList.toggle("hastabs", !!list.length); if (!list.length) return;
+  const week = { id: "week", icon: "🗓", label: "Week", open: () => { view = "day"; draw(); } }, now = list.some((t) => t.id === view) ? view : "week";
+  for (const t of [week, ...list]) {
+    const b = document.createElement("button"), i = document.createElement("span"), l = document.createElement("small"), n = t.count ? t.count() : 0, off = t.needsNotes && !wf.notes; b.type = "button"; b.dataset.tab = t.id;
+    i.textContent = t.icon; i.setAttribute("aria-hidden", "true"); l.textContent = t.label; b.append(i, l); if (n) { const u = document.createElement("b"); u.textContent = n > 99 ? "99+" : n; b.append(u); }
+    b.setAttribute("aria-label", (t.says || t.label) + (n ? `, ${n} open` : "")); if (t.id === now) { b.className = "on"; b.setAttribute("aria-current", "page"); } if (off) { b.style.opacity = ".45"; b.title = wfHint; }
+    b.onclick = () => { if (off) { toast(wfHint + "."); return; } if (TABS.includes(t) || t === week) { zoom = []; closeSheet(); $("list").scrollTop = 0; } t.open(); };
+    bar.append(b);
   }
-  if (listsLoc) {
-    const b = document.createElement("button"); b.type = "button"; b.className = view === "lists" ? "on" : "";
-    if (wf.notes) {
-      const c = document.createElement("b");
-      c.textContent = listsLoaded ? String(listsCache.filter((x) => { const p = clProg[x.id]; return p && p.done < p.total; }).length) : "…";
-      b.append("☑ Checklists ", c);
-    } else { b.textContent = "☑ Checklists · off"; b.style.opacity = ".5"; b.title = wfHint; }
-    b.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } view = view === "lists" ? "day" : "lists"; draw(); if (view === "lists") loadLists().catch((e) => err(e.message)); };
-    row2.appendChild(b);
-  }
-  for (const add of window.wbExtras || []) { try { add(row2); } catch (e) { console.error("Add-on button failed:", e); } }      // add-ons put a button beside Pages and Checklists here (window.wbExtras, board 1.6.30)
-  if (row1.children.length) box.appendChild(row1);
-  if (row2.children.length) box.appendChild(row2);
-  box.style.display = box.children.length ? "" : "none";
 }
 // Everything in the Inbox, in outline order: tasks, groups (a bullet or heading holding tasks) and plain lines (bullets, headings, numbered)
 function inboxEntries() {
@@ -3468,7 +3466,11 @@ function openSettings() {
     row("Hide estimates", "Hides the ⏱ badge. Time blocks still show their length.", check(hideEst, (v) => { hideEst = v; store.set("m.hideEst", v ? "1" : "0"); draw(); }));
     row("Show past due", "Open tasks from the last 14 days.", check(showLate, (v) => { showLate = v; store.set("m.showLate", v ? "1" : "0"); if (!v && view === "late") view = "day"; draw(); if (v) loadWeek(true); }));
     row("Show upcoming", "Tasks in the next 14 days.", check(showSoon, (v) => { showSoon = v; store.set("m.showSoon", v ? "1" : "0"); if (!v && view === "soon") view = "day"; draw(); if (v) loadWeek(true); }));
-    for (const add of window.wbSettings || []) { try { add({ row, check, pick }); } catch (e) { console.error("Add-on setting failed:", e); } }      // and their own switches here: row(title, text, control)
+const th = document.createElement("div"); th.className = "sub"; th.style.margin = "14px 0 0"; th.textContent = "Tabs at the bottom. Kept on this phone."; s.appendChild(th);
+    for (const t of [...TABS, ...addonTabs()]) {
+      const can = t.available(), c = check(can && !tabsOff.has(t.id), (v) => { if (v) tabsOff.delete(t.id); else tabsOff.add(t.id); store.set("m.tabsOff", JSON.stringify([...tabsOff])); draw(); }); c.disabled = !can;
+      const r = row(t.icon + " " + (t.says || t.label), can ? "" : "Choose it below first.", c); r.classList.add("tabrow"); if (!can) r.style.opacity = ".55";
+    }
     const calBox = check(calShow, (v) => { calShow = v; store.set("m.cal", v ? "1" : "0"); draw(); });
     const calRow = row("Show calendar agenda", "Checking the calendar…", calBox), calSub = calRow.querySelector("small");
     let calHrsRow = null;
@@ -3523,7 +3525,7 @@ function openSettings() {
       rm.onclick = () => { inbox = null; inboxGone = true; store.set("m.inbox", "null"); if (view === "inbox") view = "day"; closeSheet(); draw(); toast("Inbox removed"); };
       ir.appendChild(rm);
     } else {
-      it.querySelector("small").textContent = "The Inbox button opens this node. Paste a WorkFlowy link.";
+      it.querySelector("small").textContent = "The Inbox tab opens this node. Paste a WorkFlowy link.";
       const li = document.createElement("input"); li.type = "text"; li.value = WF_LINK; for (const ev of ["focus", "click", "touchend"]) li.addEventListener(ev, () => setTimeout(() => { if (li.value === WF_LINK) try { li.setSelectionRange(li.value.length, li.value.length); } catch (e) { /* not supported */ } }, 0));  li.placeholder = "Paste a WorkFlowy node link here"; li.style.cssText = "flex-basis:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);";
       li.setAttribute("autocapitalize", "off"); li.setAttribute("autocorrect", "off");
       const ab = document.createElement("button"); ab.type = "button"; ab.textContent = "Add Inbox"; ab.className = "sbtn"; ab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
@@ -3558,7 +3560,7 @@ function openSettings() {
       nrm.onclick = () => { notesLoc = null; notesLocGone = true; store.set("m.notesLoc", "null"); if (view === "notes") view = "day"; closeSheet(); draw(); toast("Pages removed"); };
       nr.appendChild(nrm);
     } else {
-      nt.querySelector("small").textContent = "The Pages button opens this node. Use the same node as the desktop Pages setting.";
+      nt.querySelector("small").textContent = "The Pages tab opens this node. Use the same node as the desktop Pages setting.";
       const nli = document.createElement("input"); nli.type = "text"; nli.value = WF_LINK; for (const ev of ["focus", "click", "touchend"]) nli.addEventListener(ev, () => setTimeout(() => { if (nli.value === WF_LINK) try { nli.setSelectionRange(nli.value.length, nli.value.length); } catch (e) { /* not supported */ } }, 0));  nli.placeholder = "Paste a WorkFlowy node link here"; nli.style.cssText = "flex-basis:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);";
       nli.setAttribute("autocapitalize", "off"); nli.setAttribute("autocorrect", "off");
       const nab = document.createElement("button"); nab.type = "button"; nab.textContent = "Set Pages"; nab.className = "sbtn"; nab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";
@@ -3592,7 +3594,7 @@ function openSettings() {
       lrm.onclick = () => { listsLoc = null; listsLocGone = true; listsCache = []; listsLoaded = false; store.set("m.listsLoc", "null"); if (view === "lists") view = "day"; closeSheet(); draw(); toast("Checklists removed"); };
       lr.appendChild(lrm);
     } else {
-      lt.querySelector("small").textContent = "The Checklists button opens this node. Paste a WorkFlowy link.";
+      lt.querySelector("small").textContent = "The Checklists tab opens this node. Paste a WorkFlowy link.";
       const lli = document.createElement("input"); lli.type = "text"; lli.value = WF_LINK; for (const ev of ["focus", "click", "touchend"]) lli.addEventListener(ev, () => setTimeout(() => { if (lli.value === WF_LINK) try { lli.setSelectionRange(lli.value.length, lli.value.length); } catch (e) { /* not supported */ } }, 0)); lli.placeholder = "Paste a WorkFlowy node link here"; lli.style.cssText = "flex-basis:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);";
       lli.setAttribute("autocapitalize", "off"); lli.setAttribute("autocorrect", "off");
       const lab = document.createElement("button"); lab.type = "button"; lab.textContent = "Set Checklists"; lab.className = "sbtn"; lab.style.cssText = "flex-basis:100%;text-align:center;color:var(--accent);font-weight:600;";

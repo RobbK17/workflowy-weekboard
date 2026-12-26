@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.33) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.34) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -319,7 +319,7 @@ Mark a line with **Track** (in the Details pane's **Versions** section) and the 
 
 ## On the phone
 
-With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in three views: **Outline**, an indented list like the [Outline view](#outline-view), **Writer**, the document as a page, and **Info**, what is inside a line and numbers about it. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with a **📄 Document** button beside Pages and Checklists (tick **Document button** in the phone page's own Settings; it is kept on that phone).
+With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in three views: **Outline**, an indented list like the [Outline view](#outline-view), **Writer**, the document as a page, and **Info**, what is inside a line and numbers about it. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with the **Doc** tab at the bottom (a switch in the phone page's own Settings takes it away).
 
 In **Outline**:
 
@@ -600,6 +600,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.34:
+
+- **On the phone page:** Document view has a tab at the bottom (board 1.6.31), instead of the Document button of 1.7.32. See [On the phone](#on-the-phone).
 
 1.7.33:
 

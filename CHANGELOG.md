@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.31 (2026-12-26)
+
+Includes Document view 1.7.34.
+
+- **A calmer phone page:** Inbox, Pages, Checklists and Document view are tabs at the bottom, with **Week** to go back to your day. Past due and Upcoming are a quiet line above the day, with the same numbers. The six boxed buttons are gone, and a place has the whole screen: no week above it.
+- **You choose the tabs:** the phone page's Settings has a switch for each, under *Tabs at the bottom*. They are kept on that phone. With none on, there is no bar.
+- The Document button of 1.6.30 is the **Doc** tab now.
+- For add-ons: `window.wbTabs` instead of `window.wbExtras` and `window.wbSettings` (see `addons/ADDONS.md`).
+
+Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
+
 ## Document view 1.7.33 (2026-12-26)
 
 - **Info on the phone:** a third view beside Outline and Writer. It shows what is inside the line you are on, two levels deep with their sizes, and a tap goes into one. Below are numbers (words, characters, reading time, lines, headings, levels, links, tables, mirrors, tasks) and details (type, last changed, words in notes, versions kept).

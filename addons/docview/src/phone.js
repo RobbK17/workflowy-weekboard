@@ -813,14 +813,12 @@
   }
 
   /* ---------- on or off, and the ways in ---------- */
-  let button = readLs("button", false);                               // a button beside Pages and Checklists: on this phone only, off until it is ticked
   let on = readLs("on", false);                                       // the last answer, so the menu knows it offline too
-  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on && button) window.draw(); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
+  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on) window.draw(); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
   ask4(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ask4(); });
   const enter = () => { if (navigator.onLine === false) { closeSheet(); toast("Document view needs a connection"); return; } const last = readLs("last", null); if (last) openDoc(last); else choose(); };
   (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view" + (navigator.onLine === false ? " (needs a connection)" : ""), enter); });
   (window.wbItemMenu = window.wbItemMenu || []).push((s, n) => { if (on && n && n.id && !/^(tmp|off)/.test(n.id)) sbtn(s, "📄 Open as document", () => openDoc(n.id)); });
-  (window.wbExtras = window.wbExtras || []).push((row) => { if (!on || !button) return; const b = mk("button", "", "📄 Document"); b.onclick = enter; row.append(b); row.classList.add("dvrow"); });
-  (window.wbSettings = window.wbSettings || []).push(({ row, check }) => { if (on) row("Document button", "Opens Document view, beside Pages and Checklists. On this phone only.", check(button, (v) => { button = v; writeLs("button", v); window.draw(); })); });
+  (window.wbTabs = window.wbTabs || []).push({ id: "doc", icon: "📄", label: "Doc", says: "Document view", available: () => on, open: enter });      // its switch is in the phone page's Settings
   ol.phone = { open: openDoc, close };
 })();
