@@ -16,6 +16,7 @@ npx playwright install chromium
 | File | Checks |
 |---|---|
 | `board.test.js` | The desktop board and the phone page in a browser: counts that agree, Add task, refreshing, editing, moving, deleting, Undo, failed saves, reminders |
+| `look.test.js` | The new look (`?look=new`): text contrast in light and dark, badges, today's header, and that nothing changes without it |
 | `panes.test.js`, `dailypage.test.js`, `timeblock.test.js` | Panes, the Daily notes panel, and time blocking with real drags |
 | `phone.test.js` | The phone page with touch: the sheet's buttons, groups, Past due, working offline |
 | `addons.test.js` | The add-ons on a real board: changing the passphrase, the 🔒 panel, list marks in notes, export and versions |
