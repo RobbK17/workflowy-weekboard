@@ -34,7 +34,7 @@
   let dirty = false, reloading = false, holdDraw = 0, seq = 0;
   let open = new Set(readLs("open", [])), hideDone = readLs("hideDone", false);
   let mode = readLs("view", "outline") === "writer" ? "writer" : "outline";
-  const scrolls = new Map();
+  const scrolls = new Map(), lines = new Map();                       // for each document: how far it was scrolled, and the line you are on
   const keepOpen = () => writeLs("open", [...open].filter((x) => !String(x).startsWith("tmp-")).slice(-500));
   st.onWrite = () => { dirty = true; };                               // the day behind this screen has to be read again
 
@@ -96,7 +96,7 @@
   function lineEl(r) {
     const n = r.n, isDone = !!n.completedAt, el = mk("div", "dvr dv-" + (n.layoutMode || "bullets") + (isDone ? " done" : "")); el.dataset.id = n.id;
     if (foldable(n)) {
-      const on = open.has(n.id), f = mk("button", "dvf", on ? "▾" : "▸"); f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Fold " : "Unfold ") + shownName(n)); el.append(f);
+      const on = open.has(n.id), f = mk("button", "dvf", on ? "▾" : "▸"); f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Close " : "Open ") + shownName(n)); el.append(f);
     } else el.append(mk("span", "dvf"));
     if (n.layoutMode === "todo") { const c = mk("button", "dvm dvck", render.glyph(n)); c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", String(isDone)); c.setAttribute("aria-label", shownName(n)); el.append(c); }
     else el.append(mk("span", "dvm", render.glyph(n)));
@@ -128,11 +128,11 @@
     const e = doc && st.peek(doc);
     title.textContent = doc === TOP ? "Home" : e ? shownName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
     sub.textContent = st.pending ? "Saving…" : e && doc !== TOP ? e.path.map((p) => render.plain(p.name)).join(" › ") || "Top level" : "Your whole outline";
-    undoB.disabled = !st.undoMark() && !ed; bar.hidden = !ed;
+    undoB.disabled = !st.undoMark() && !ed; showBar();
     for (const v in segB) segB[v].setAttribute("aria-pressed", String(v === mode));
     list.classList.toggle("dvw", mode === "writer"); jump.hidden = true;
     if (!e) {
-      ed = null; list.textContent = "";
+      ed = null; showBar(); list.textContent = "";
       const m = mk("div", "empty", problem || "Loading…"); list.append(m);
       if (problem) { const again = mk("button", "nbtn", "Try again"), other = mk("button", "nbtn", "Choose another document"); again.onclick = () => openDoc(doc); other.onclick = choose; const w = mk("div", "dvfix"); w.append(again, other); list.append(w); }
       return;
@@ -141,7 +141,7 @@
     if (mode === "outline") for (const r of rows) if (r.kind === "wait") st.load(r.parent).catch(() => {});
     let editing = ed && rows.find((r) => (ed.draft ? r.kind === "draft" : r.kind === "line" && r.id === ed.id));
     if (ed && !editing) {                                             // the line went away (deleted elsewhere) while it was being edited
-      const was = ed; ed = null; bar.hidden = true;
+      const was = ed; ed = null; showBar();
       if (was.ta && was.ta.value.trim() && was.ta.value !== was.start) lostText("The line you were editing isn't there any more", [{ value: was.ta.value }], 0);
     }
     if (mode === "writer") return drawPage(e, editing);
@@ -158,12 +158,24 @@
       const k = made.indexOf(pivot); pivot.before(...made.slice(0, k)); pivot.after(...made.slice(k + 1), ...end);
     } else list.replaceChildren(...made, ...end);
     list.scrollTop = at;
-    if (editing) focusEd();
+    if (editing) focusEd(); mark();
   }
   function focusEd() {
     grow(ed.ta);
     if (ed.fresh) { const p = ed.caret === undefined ? ed.ta.value.length : ed.caret; ed.fresh = false; ed.ta.focus({ preventScroll: true }); ed.ta.setSelectionRange(p, p); ed.el.scrollIntoView({ block: "nearest" }); }
   }
+  // The line you are on: the last one you edited, ticked, opened a menu or note of, moved or jumped to. Marked in both views.
+  function mark() {
+    for (const x of list.querySelectorAll(".dvcur")) { x.classList.remove("dvcur"); x.removeAttribute("aria-current"); }
+    const el = !ed && lines.has(doc) && byId(lines.get(doc)); if (el) { el.classList.add("dvcur"); el.setAttribute("aria-current", "true"); }
+  }
+  // Selected: marked, and with the bar. A tap selects a line, a tap on the selected one edits it (as on the desktop).
+  let picked = false;
+  const selected = () => (picked && !ed && !readOnly() && lines.has(doc) && st.node(lines.get(doc)) ? st.realId(lines.get(doc)) : null);
+  function showBar() { const s = selected(); bar.hidden = !ed && !s; bar.classList.toggle("dvsel", !!s); panel.classList.toggle("dvbarred", !bar.hidden); }
+  function select(id) { finish(); lines.set(doc, id); picked = true; showBar(); mark(); const el = byId(id); if (el) el.scrollIntoView({ block: "nearest" }); }
+  function unselect() { picked = false; lines.delete(doc); showBar(); mark(); }
+  function onLine(id) { lines.set(doc, st.realId(id)); mark(); }
   // several changes, one redraw
   function batch(fn) { holdDraw++; try { return fn(); } finally { holdDraw--; draw(); } }
 
@@ -262,8 +274,8 @@
     const el = at && (box ? (editing ? ed.el : null) : byId(at.id));
     if (el) list.scrollTop += el.getBoundingClientRect().top - from() - at.off;
     keep = reading && !box ? at : null; lastY = list.scrollTop;
-    jump.hidden = heads.length < 2 || !!editing;
-    if (editing) focusEd();
+    jump.hidden = heads.length < 2 || !!editing; showBar();
+    if (editing) focusEd(); mark();
   }
   const byId = (id) => [...list.querySelectorAll("[data-id]")].find((x) => x.dataset.id === id);
   // the first line you can see, and how far it is from the top
@@ -275,12 +287,16 @@
   let came = null;
   function switchView(v) {
     if (v === mode) return; finish();
-    const at = came && came.doc === doc && Math.abs(came.y - list.scrollTop) < 2 ? came.at : list.scrollTop > 0 ? placeNow() : null;      // not scrolled since the last switch: the place it came from
+    // what to keep in view: the line you are on, if it is on the screen; else the top of what you were reading
+    const cur = lines.has(doc) && byId(lines.get(doc)), box = list.getBoundingClientRect(), c = cur && cur.getBoundingClientRect(), mine = c && c.bottom > box.top + 4 && c.top < box.bottom - 20 ? { id: cur.dataset.id, off: c.top - box.top } : null;
+    if (mine && v === "outline") { for (const p of upFrom(mine.id)) open.add(p); keepOpen(); }      // it may be inside a folded line
+    const back = came && came.doc === doc && Math.abs(came.y - list.scrollTop) < 2 && came.line === lines.get(doc);
+    const at = back ? came.at : mine || (list.scrollTop > 0 ? placeNow() : null);      // back: nothing moved since the last switch: the place it came from
     mode = v; writeLs("view", v); keep = v === "writer" ? at : null; list.scrollTop = 0; lastPage = 0; list.textContent = ""; draw();
     if (v === "outline" && at) for (const id of [at.id, ...upFrom(at.id)]) {      // the same line, or the folded one it is in
       const el = [...list.querySelectorAll(".dvr")].find((x) => x.dataset.id === id); if (el) { list.scrollTop = el.offsetTop - Math.max(0, at.off); break; }
     }
-    came = { doc, at, y: list.scrollTop };
+    came = { doc, at, y: list.scrollTop, line: lines.get(doc) };
   }
   let lastY = 0;
   list.addEventListener("scroll", () => { if (mode !== "writer") return; const y = list.scrollTop; if (Math.abs(y - lastY) < 6) return; jump.classList.toggle("away", y > lastY && y > 40); lastY = y; }, { passive: true });
@@ -290,7 +306,7 @@
     head(s, "Jump to heading"); const inp = mk("input", "dvfind"), out = mk("div", "dvhits"); inp.type = "search"; inp.placeholder = "Find a heading"; inp.setAttribute("aria-label", "Find a heading"); inp.autocapitalize = "off";
     const fill = () => {
       const q = inp.value.trim().toLowerCase(), hits = heads.filter((h) => h.text.toLowerCase().includes(q)); out.textContent = "";
-      for (const h of hits) { const b = mk("button", "sbtn dvgo" + (h === now ? " now" : ""), h.text); b.style.setProperty("--d", q ? 0 : Math.min(h.depth, 4)); if (h === now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); const x = h.el.isConnected && h.el.dataset.id ? h.el : byId(h.id); if (x) { keep = null; list.scrollTop += x.getBoundingClientRect().top - list.getBoundingClientRect().top - 12; } }; out.append(b); }
+      for (const h of hits) { const b = mk("button", "sbtn dvgo" + (h === now ? " now" : ""), h.text); b.style.setProperty("--d", q ? 0 : Math.min(h.depth, 4)); if (h === now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); picked = false; onLine(h.id); showBar(); const x = h.el.isConnected && h.el.dataset.id ? h.el : byId(h.id); if (x) { keep = null; list.scrollTop += x.getBoundingClientRect().top - list.getBoundingClientRect().top - 12; } }; out.append(b); }
       if (!hits.length) out.append(mk("div", "sub", "No heading like that."));
     };
     inp.oninput = fill; s.append(inp, out); sbtn(s, "Cancel", closeSheet, "cancel"); fill(); const cur = out.querySelector(".now"); if (cur) out.scrollTop = cur.offsetTop - out.offsetTop - 60;
@@ -306,7 +322,7 @@
       const m = edit.mark(v, ""), text = m ? m.text : v; if (!text.trim()) return null;
       const raw = edit.newName(text), id = st.create(ed.parent, ed.index, raw, m ? m.layout : ed.layout);
       if (m && m.done) st.setDone(id, true);
-      Object.assign(ed, { draft: false, id, base: raw, start: text }); if (ed.ta && m) ed.ta.value = text;
+      lines.set(doc, id); Object.assign(ed, { draft: false, id, base: raw, start: text }); if (ed.ta && m) ed.ta.value = text;
       return id;
     }
     const n = st.node(ed.id); if (!n) return null;
@@ -315,13 +331,13 @@
     if (m) { if (ed.ta) ed.ta.value = text; st.setLayout(ed.id, m.layout); if (m.done) st.setDone(ed.id, true); }
     return ed.id;
   }
-  function finish() { if (!ed) return; batch(() => { commit(); ed = null; }); }
+  function finish() { if (!ed) return; batch(() => { picked = !!commit(); ed = null; }); }      // the line stays selected
   function startEdit(id, caret) {
     const n = st.node(id); if (!n || readOnly()) return;
     if (ed && ed.id === id) return;
     if (edit.locked(n.name)) { finish(); toast("Encrypted text is edited on the desktop board"); return; }
     if (st.asking(id)) return;
-    batch(() => { commit(); const v = edit.flat(n.name); ed = { id, base: n.name, value: v, start: v, caret, fresh: true }; });
+    batch(() => { commit(); const v = edit.flat(n.name); ed = { id, base: n.name, value: v, start: v, caret, fresh: true }; lines.set(doc, id); });
   }
   function startDraft(parent, index, layout) { ed = { draft: true, parent, index, layout: layout || "bullets", value: "", start: "", fresh: true }; }
   function newLine() {                                               // Enter: a line after this one (after everything inside it), as on the desktop
@@ -362,25 +378,25 @@
   function siblingAbove(parent, index) { const kids = st.peek(parent).children; for (let i = index - 1; i >= 0; i--) if (visible(kids[i])) return i; return -1; }
   function siblingBelow(parent, index) { const kids = st.peek(parent).children; for (let i = index + 1; i < kids.length; i++) if (visible(kids[i])) return i; return -1; }
   // where the line being edited (or the new one) is now
-  function here() { rows = flatten(); return ed.draft ? { draft: true, parent: ed.parent, index: ed.index } : rowOf(ed.id); }
+  function here() { rows = flatten(); if (!ed) { const id = selected(); return id ? rowOf(id) : undefined; } return ed.draft ? { draft: true, parent: ed.parent, index: ed.index } : rowOf(ed.id); }
   async function putInside(id, target) {                              // at the end of target's lines
     const kids = (await st.load(target)).children;
     if (!st.node(id)) return;
     batch(() => { open.add(st.realId(target)); keepOpen(); st.move(id, target, kids.length); });
   }
   async function indent() {
-    if (!ed) return; const me = ed;
+    if (!ed && !selected()) return; const me = ed;
     batch(() => commit()); const r = here(); if (!r) return;
     const k = siblingAbove(r.parent, r.index); if (k < 0) return;
     const above = st.peek(r.parent).children[k]; if (isTable(above)) return;
     try {
       if (!r.draft) return await putInside(r.id, above.id);
       const kids = (await st.load(above.id)).children;
-      if (ed === me && me.draft) batch(() => { open.add(above.id); keepOpen(); me.parent = above.id; me.index = kids.length; });
+      if (me && ed === me && me.draft) batch(() => { open.add(above.id); keepOpen(); me.parent = above.id; me.index = kids.length; });
     } catch (e) { toast("Couldn't open the line above: " + e.message); }
   }
   function outdent() {
-    if (!ed) return;
+    if (!ed && !selected()) return;
     batch(() => {
       commit(); const r = here(); if (!r || r.parent === doc) return;
       const p = rowOf(r.parent) || rowOf(st.realId(r.parent)); if (!p) return;
@@ -388,21 +404,22 @@
     });
   }
   function shift(step) {
-    if (!ed) return;
+    if (!ed && !selected()) return;
     batch(() => {
       commit(); const r = here(); if (!r || r.draft) return;
       const k = step < 0 ? siblingAbove(r.parent, r.index) : siblingBelow(r.parent, r.index); if (k >= 0) st.move(r.id, r.parent, k);
     });
-    if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" });
+    const el = ed ? ed.el : byId(selected()); if (el) el.scrollIntoView({ block: "nearest" });
   }
-  function tick(id) { const n = st.node(id); if (!n) return; batch(() => { if (n.layoutMode === "todo") st.setDone(id, !n.completedAt); else st.setLayout(id, "todo"); }); }
+  const target = () => (ed ? commit() : selected());
+  function tick(id) { const n = st.node(id); if (!n) return; lines.set(doc, id); batch(() => { if (n.layoutMode === "todo") st.setDone(id, !n.completedAt); else st.setLayout(id, "todo"); }); }
 
   /* ---------- the bar above the keyboard ---------- */
-  for (const [label, says, fn] of [
+  for (const [label, says, fn, when] of [
     ["⇤", "Out one level", outdent], ["⇥", "Under the line above", indent], ["↑", "Move up", () => shift(-1)], ["↓", "Move down", () => shift(1)],
-    ["☐", "Task, or complete it", () => { if (!ed) return; if (ed.draft && !ed.ta.value.trim()) { ed.layout = ed.layout === "todo" ? "bullets" : "todo"; draw(); } else { const id = commit(); if (id) tick(id); } }],
-    ["≡", "Note", () => { const id = ed && commit(); if (id) openNoteBox(id); }], ["⋯", "More", () => { const id = ed && commit(); if (id) lineMenu(id); }], ["✓", "Done", () => finish()],
-  ]) { const b = mk("button", "", label); b.setAttribute("aria-label", says); b.onclick = fn; bar.append(b); }
+    ["☐", "Task, or complete it", () => { if (ed && ed.draft && !ed.ta.value.trim()) { ed.layout = ed.layout === "todo" ? "bullets" : "todo"; draw(); } else { const id = target(); if (id) tick(id); } }],
+    ["≡", "Note", () => { const id = target(); if (id) openNoteBox(id); }], ["⋯", "More", () => { const id = target(); if (id) lineMenu(id); }], ["✓", "Done", () => finish(), "dvtyping"], ["✎", "Edit the text", () => { const id = selected(); if (id) startEdit(id); }, "dvpicked"], ["✕", "Unselect", unselect, "dvpicked"],
+  ]) { const b = mk("button", when || "", label); b.setAttribute("aria-label", says); b.onclick = fn; bar.append(b); }
   bar.addEventListener("mousedown", (e) => e.preventDefault());        // a tap here must not put the keyboard away
 
   /* ---------- taps ---------- */
@@ -413,6 +430,8 @@
       const r = document.createRange(); r.setStart(t, 0); r.setEnd(q.node, q.at); return r.toString().length;
     } catch (e) { return undefined; }
   }
+  // while you are typing in one line, a tap on another goes on typing there: the keyboard is open already
+  function tapped(id, caret) { if (readOnly()) return; if (ed || selected() === st.realId(id)) startEdit(id, caret); else select(st.realId(id)); }
   let swallow = false;
   list.addEventListener("click", (e) => {
     if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
@@ -420,16 +439,16 @@
     if (b) {                                                          // Writer
       if (e.target.closest("a")) return; const id = b.dataset.id, picked = window.getSelection(); if (picked && !picked.isCollapsed) return;      // words being selected to copy
       if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); } else if (e.target.closest(".dvbn")) openNoteBox(id);
-      else if (e.target.closest(".dvbl")) startEdit(id, caretAt(b.querySelector(".dvt"), e.clientX, e.clientY));
+      else if (e.target.closest(".dvbl")) tapped(id, caretAt(b.querySelector(".dvt"), e.clientX, e.clientY));
       return;
     }
     const row = e.target.closest(".dvr"); if (!row || row.classList.contains("dved") || e.target.closest("a")) return;
     const id = row.dataset.id, n = st.node(id); if (!n) return;
-    if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
+    if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; picked = false; lines.set(doc, id); if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
     if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); return; }
     if (e.target.closest(".dvmore")) { finish(); lineMenu(id); return; }
     if (e.target.closest(".dvn")) { finish(); openNoteBox(id); return; }
-    const t = row.querySelector(".dvt"); startEdit(id, caretAt(t, e.clientX, e.clientY));
+    const t = row.querySelector(".dvt"); tapped(id, caretAt(t, e.clientX, e.clientY));
   }, true);
 
   /* ---------- hold and drag: up and down for the place, left and right for the level ---------- */
@@ -442,7 +461,7 @@
     const els = [...list.querySelectorAll(":scope > .dvr")], byId = new Map(els.map((x) => [x.dataset.id, x]));
     drag = { r, x0: press.x, y: press.y, x: press.x, rest: rows.filter((q, i) => q.kind === "line" && (i < k || i >= end)).map((q) => ({ ...q, el: byId.get(q.id) })).filter((q) => q.el), raf: 0, to: null };
     for (const q of rows.slice(k, end)) { const x = q.id && byId.get(q.id); if (x) x.classList.add("dvlift"); }
-    press = null; swallow = true; if (navigator.vibrate) navigator.vibrate(40);
+    lines.set(doc, press.id); press = null; swallow = true; if (navigator.vibrate) navigator.vibrate(40);
     list.append(line);
     const loop = () => { if (!drag) return; const b = list.getBoundingClientRect(); if (drag.y < b.top + 50) list.scrollTop -= 8; else if (drag.y > b.bottom - 50) list.scrollTop += 8; aim(); drag.raf = requestAnimationFrame(loop); };
     loop();
@@ -480,7 +499,7 @@
 
   /* ---------- a line's menu, its note, deleting it ---------- */
   function lineMenu(id) {
-    const n = st.node(id); if (!n) return; const ro = readOnly();
+    const n = st.node(id); if (!n) return; const ro = readOnly(); onLine(id);
     openSheet((s) => {
       head(s, shownName(n), render.mirrorText(n));
       const act = (label, fn, cls) => sbtn(s, label, () => { closeSheet(); fn(); }, cls);
@@ -519,6 +538,7 @@
     const n = st.node(id); if (!n) return;
     if (edit.locked(n.note)) { toast("This note has encrypted text: edit it on the desktop board"); return; }
     finish();
+    if (id !== doc) onLine(id);
     const raw = n.note || "", was = pageText(raw);
     const box = mk("div", "dvnote"), h = mk("header"), cancel = mk("button", "nbtn", "Cancel"), t = mk("div", "dvnt", shownName(n)), ok = mk("button", "nbtn go", "Save"), ta = mk("textarea", "nedit");
     box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Note"); ta.value = was; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note"); ta.readOnly = readOnly();
@@ -562,6 +582,7 @@
     if (ev.type === "id") {
       if (open.delete(ev.from)) { open.add(ev.to); keepOpen(); }
       if (ed) { if (ed.id === ev.from) ed.id = ev.to; if (ed.parent === ev.from) ed.parent = ev.to; }
+      for (const [d, x] of lines) if (x === ev.from) lines.set(d, ev.to);
       if (doc === ev.from) { doc = ev.to; remember(); }
     }
     if (ev.type === "rebuilt") open.add(ev.id);
@@ -578,7 +599,7 @@
     finish(); closeSheet(); $("toast").style.display = "none";
     const wasOpen = !panel.hidden;
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
-    doc = id; const my = ++seq; problem = ""; forget(); keep = null;
+    doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
     if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
     panel.hidden = false; fit(); draw(); list.scrollTop = 0;
     try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode === "outline") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
@@ -586,7 +607,7 @@
   }
   function close() {
     finish(); if (doc) scrolls.set(mode + doc, list.scrollTop);
-    panel.hidden = true; seq++;
+    panel.hidden = true; picked = false; seq++;
     if (!dirty) return; dirty = false;
     st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
   }
@@ -599,8 +620,11 @@
       head(s, title.textContent, "Document view"); const act = (label, fn) => sbtn(s, label, () => { closeSheet(); fn(); });
       sbtn(s, "📄 Choose another document…", choose);
       act(hideDone ? "Show completed lines" : "Hide completed lines", () => { hideDone = !hideDone; writeLs("hideDone", hideDone); draw(); });
-      if (mode === "outline") act("▾ Unfold everything", unfold);
-      if (mode === "outline") act("▸ Fold everything", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); });
+      // the one the outline is in already has a ✓ and does nothing
+      const folds = mode === "outline" ? flatten().filter((r) => r.kind === "line" && foldable(r.n)) : [], openNow = folds.filter((r) => open.has(r.id)).length;
+      const state = (b, is) => { if (is) { b.append("  ✓"); b.disabled = true; b.setAttribute("aria-current", "true"); } };
+      if (folds.length) state(act("▾ Open all branches", unfold), openNow === folds.length);
+      if (folds.length) state(act("▸ Close all branches", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); }), !openNow);
       act("↻ Refresh from WorkFlowy", async () => { await st.saved(); await reload(true); toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
       if (!local()) act("↗ Open in WorkFlowy", () => window.open(render.link(doc), "_blank", "noopener"));
       sbtn(s, "Close", closeSheet, "cancel");
@@ -611,7 +635,7 @@
     try { for (let level = [doc]; level.length;) { const next = []; for (const id of level) { const e = await st.load(id); for (const c of e.children) { if (c.childCount === 0 || (hideDone && c.completedAt) || next.includes(c.id)) continue; if (open.has(c.id) || left-- > 0) { if (!open.has(c.id)) open.add(c.id); if (!isTable(c) && left > 0) next.push(c.id); } else more = true; } } level = left > 0 ? next : []; if (left <= 0) more = true; } }
     catch (e) { toast(e.message); }
     finally { reloading = false; keepOpen(); draw(); }
-    if (more) toast("A big document: unfolded the first part of it");
+    if (more) toast("A big document: opened the first part of it");
   }
   function choose() {
     openSheet((s) => {
