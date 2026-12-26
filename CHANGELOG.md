@@ -1,5 +1,11 @@
 # Changelog
 
+## Document view 1.7.30 (2026-12-26)
+
+- **Where you are, on the phone:** the small line under the document's name is now the full path, from Home to the line you are on (**…** stands for levels that don't fit). Tap it for a list of every level, from Home down to the line you are on. A level inside the document selects that line; one above it opens as the document, and **‹** comes back.
+
+Copy the `addons/docview` folder, then restart. It works with board 1.6.28.
+
 ## Document view 1.7.29 (2026-12-26)
 
 - **On the phone, you can see which line you are on:** the last line you edited, ticked, moved or jumped to stays marked, and switching between Outline and Writer keeps that same line in view.

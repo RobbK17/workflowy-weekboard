@@ -21,9 +21,9 @@
 
   /* ---------- the screen ---------- */
   const panel = mk("section", "dvp"); panel.id = "dvPhone"; panel.hidden = true; panel.setAttribute("aria-label", "Document view");
-  const head1 = mk("header"), back = mk("button", "ib", "‹"), name = mk("button", "dvname"), undoB = mk("button", "ib", "↶"), moreB = mk("button", "ib", "⋯");
+  const head1 = mk("header"), back = mk("button", "ib", "‹"), name = mk("button", "dvpick"), where = mk("button", "dvwhere"), undoB = mk("button", "ib", "↶"), moreB = mk("button", "ib", "⋯");
   back.setAttribute("aria-label", "Back"); undoB.setAttribute("aria-label", "Undo"); moreB.setAttribute("aria-label", "Document menu");
-  const title = mk("span", "dvtitle"), sub = mk("small"); name.append(title, sub); head1.append(back, name, undoB, moreB);
+  const title = mk("span", "dvtitle"), sub = mk("small"), names = mk("div", "dvname"); name.append(title); where.append(sub); where.setAttribute("aria-label", "Where you are"); names.append(name, where); head1.append(back, names, undoB, moreB);
   const seg = mk("div", "dvseg"), segB = {}; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "View");
   for (const [v, label] of [["outline", "Outline"], ["writer", "Writer"]]) { const b = segB[v] = mk("button", "", label); b.onclick = () => switchView(v); seg.append(b); }
   const jump = mk("button", "dvjump", "☰"); jump.hidden = true; jump.setAttribute("aria-label", "Jump to heading");
@@ -127,7 +127,7 @@
     if (panel.hidden || reloading || holdDraw || drag) return;
     const e = doc && st.peek(doc);
     title.textContent = doc === TOP ? "Home" : e ? shownName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
-    sub.textContent = st.pending ? "Saving…" : e && doc !== TOP ? e.path.map((p) => render.plain(p.name)).join(" › ") || "Top level" : "Your whole outline";
+    showWhere();
     undoB.disabled = !st.undoMark() && !ed; showBar();
     for (const v in segB) segB[v].setAttribute("aria-pressed", String(v === mode));
     list.classList.toggle("dvw", mode === "writer"); jump.hidden = true;
@@ -167,8 +167,40 @@
   // The line you are on: the last one you edited, ticked, opened a menu or note of, moved or jumped to. Marked in both views.
   function mark() {
     for (const x of list.querySelectorAll(".dvcur")) { x.classList.remove("dvcur"); x.removeAttribute("aria-current"); }
-    const el = !ed && lines.has(doc) && byId(lines.get(doc)); if (el) { el.classList.add("dvcur"); el.setAttribute("aria-current", "true"); }
+    showWhere(); const el = !ed && lines.has(doc) && byId(lines.get(doc)); if (el) { el.classList.add("dvcur"); el.setAttribute("aria-current", "true"); }
   }
+  /* ---------- where you are: the small line under the name, and the list of levels it opens ---------- */
+  // the lines from the document down to the one you are on, that one last; [] when there is none (or it isn't read yet)
+  function levels() {
+    const id = lines.has(doc) && st.realId(lines.get(doc)); if (!id || !st.node(id)) return [];
+    const up = upFrom(id); return st.parentOf(up.length ? up[up.length - 1] : id) === doc ? [...up.reverse(), id] : [];
+  }
+  let shownPath = "";
+  function showWhere() {
+    if (st.pending) { sub.textContent = "Saving…"; shownPath = ""; return; }
+    const e = st.peek(doc); if (!e) { sub.textContent = ""; shownPath = ""; return; }
+    // the whole way: Home, what the document is in, the document, down to the line you are on
+    const all = ["Home", ...(doc === TOP ? [] : [...e.path.map((p) => render.plain(p.name).trim() || "(empty)"), shownName(e)]), ...levels().map((id) => shownName(st.node(id)))];
+    const key = all.join("\n") + sub.clientWidth; if (key === shownPath) return; shownPath = key;
+    // too long: levels in the middle become "…", never Home or the line itself
+    const put = (l) => { sub.textContent = l.join(" › "); return sub.scrollWidth <= sub.clientWidth; };
+    if (put(all)) return;
+    for (let from = 2; from < all.length; from++) if (put(["Home", "…", ...all.slice(from)])) return;
+  }
+  // a level inside the document: that line, on the screen and selected
+  function goTo(id) { for (const p of upFrom(id)) open.add(p); keepOpen(); keep = null; draw(); select(id); const el = byId(id); if (el) el.scrollIntoView({ block: "center" }); }
+  where.onclick = () => {
+    finish(); const e = st.peek(doc); if (!e) return; const inside = levels();
+    openSheet((s) => {
+      head(s, "Where you are"); const out = mk("div", "dvhits"); s.append(out);
+      const row = (depth, label, fn, now) => { const b = mk("button", "sbtn dvgo" + (now ? " now" : ""), label); b.style.setProperty("--d", Math.min(depth, 6)); if (now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); fn(); }; out.append(b); };
+      if (doc !== TOP) { out.append(mk("div", "dvgrp", "Above this document")); row(0, "Home", () => openDoc(TOP, true)); e.path.forEach((p, k) => row(k + 1, render.plain(p.name).trim() || "(empty)", () => openDoc(p.id, true))); }
+      out.append(mk("div", "dvgrp", "In this document")); row(0, title.textContent, () => { unselect(); keep = null; list.scrollTop = 0; }, !inside.length);
+      inside.forEach((id, k) => row(k + 1, shownName(st.node(id)), () => goTo(id), k === inside.length - 1));
+      sbtn(s, "Cancel", closeSheet, "cancel"); const now = out.querySelector(".now"); if (now) now.scrollIntoView({ block: "nearest" });
+    });
+  };
+
   // Selected: marked, and with the bar. A tap selects a line, a tap on the selected one edits it (as on the desktop).
   let picked = false;
   const selected = () => (picked && !ed && !readOnly() && lines.has(doc) && st.node(lines.get(doc)) ? st.realId(lines.get(doc)) : null);
