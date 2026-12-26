@@ -2036,10 +2036,10 @@ function drawView() {
   list.scrollTop = keep;
   paintOffNote();
 }
-// The top row on Inbox, Pages and Checklists: the place's name instead of the week, with the number its tab shows
+// The top row on Inbox, Pages and Checklists: the place's name instead of the week, with the number its tab shows (Pages: how many there are; nothing in it is open or done)
 function placeHead() {
   const t = TABS.find((x) => x.id === view), n = t && t.count ? t.count() : 0; document.body.classList.toggle("place", !!t); document.body.classList.toggle("zoomed", !!zoom.length);
-  $("title").firstChild.data = !t ? "Week Board" : t.id === "inbox" ? inbox.name : t.says || t.label; if (t) $("range").textContent = n ? n.toLocaleString() + " open" : "";
+  $("title").firstChild.data = !t ? "Week Board" : t.id === "inbox" ? inbox.name : t.says || t.label; if (t) $("range").textContent = t.total ? t.total() : n ? n.toLocaleString() + " open" : "";
 }
 // open tasks (top level and under bullets) of the given days, oldest first, with where each one sits
 function openIn(keys) {
@@ -2086,7 +2086,7 @@ function tabIcon(icon, on) {                                 // a pair of outlin
 }
 const TABS = [
   { id: "inbox", icon: TAB_ICONS.inbox, label: "Inbox", available: () => !!inbox, count: () => (inbox.id in allOf ? inboxCount() : 0), open: () => { view = "inbox"; draw(); loadInbox().then(draw).catch((e) => err(e.message)); } },
-  { id: "notes", icon: TAB_ICONS.notes, label: "Pages", needsNotes: true, available: () => !!notesLoc, open: () => { view = "notes"; draw(); loadNotes().catch((e) => err(e.message)); } },
+  { id: "notes", icon: TAB_ICONS.notes, label: "Pages", needsNotes: true, available: () => !!notesLoc, total: () => { const n = notesLoaded ? Object.keys(notesCache).length : 0; return n ? n.toLocaleString() + (n === 1 ? " page" : " pages") : ""; }, open: () => { view = "notes"; draw(); loadNotes().catch((e) => err(e.message)); } },
   { id: "lists", icon: TAB_ICONS.lists, label: "Lists", says: "Checklists", needsNotes: true, available: () => !!listsLoc, count: () => (listsLoaded ? listsCache.filter((x) => { const p = clProg[x.id]; return p && p.done < p.total; }).length : 0), open: () => { view = "lists"; draw(); loadLists().catch((e) => err(e.message)); } },
 ];
 const addonTabs = () => (window.wbTabs || []).filter((t) => { try { return t && t.id && t.available(); } catch (e) { console.error("Add-on tab failed:", e); return false; } });
