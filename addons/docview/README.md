@@ -1,10 +1,10 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.26) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.27) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
-Contents: [Using Document view](#using-document-view) · [Manual columns](#manual-columns) · [Outline view](#outline-view) · [Writer view](#writer-view) · [Editing](#editing) · [Deleting](#deleting) · [Versions](#versions) · [Keyboard and mouse](#keyboard-and-mouse) · [Where the data comes from](#where-the-data-comes-from) · [What is remembered](#what-is-remembered) · [How it is built](#how-it-is-built) · [Server route](#server-route) · [Tests](#tests) · [Limits](#limits) · [Changes](#changes)
+Contents: [Using Document view](#using-document-view) · [Manual columns](#manual-columns) · [Outline view](#outline-view) · [Writer view](#writer-view) · [Editing](#editing) · [Deleting](#deleting) · [Versions](#versions) · [On the phone](#on-the-phone) · [Keyboard and mouse](#keyboard-and-mouse) · [Where the data comes from](#where-the-data-comes-from) · [What is remembered](#what-is-remembered) · [How it is built](#how-it-is-built) · [Server route](#server-route) · [Tests](#tests) · [Limits](#limits) · [Changes](#changes)
 
 ---
 
@@ -21,6 +21,7 @@ Document view is **off until you turn it on**: open the board's **⚙ Settings**
 | **Open the Inbox in** | The view it opens in: **Outline** (the default), Auto columns, Manual columns, Writer, or *the view I used last*. |
 | **Open Pages in Document view** | Off by default. On: the 📝 **Pages** button and the **N** key open your Pages node in the **Writer** view, at the top of the page. |
 | **Edit notes in the editor popup** | On by default. Shift+Enter, Edit / + Add a note, or a click on a note in Writer opens the [editor popup](#the-editor-popup). Off: the note opens in a plain box in the Details pane instead (as before 1.3.0); **Shift+Enter** or **Esc** finishes it. |
+| **Show on the phone** | Off by default. On: Document view is on the phone page too, see [On the phone](#on-the-phone). |
 | **Keep every version for** | 2 (the default), 3, 5, 7 or 10 days. Versions of tracked lines younger than this are all kept; older ones are thinned out (see [Versions](#versions)). Lowering it removes the extra older versions the next time each tracked line saves a new version. |
 
 With the Inbox or Pages opened this way, going back to the board (**Board**, **Ctrl+`**, Esc) puts back the document you had, in its view, so the next **Document** opens it again. Choosing another document while you are there keeps that one instead. **Shift+click** the button, or **Shift+I** / **Shift+N**, opens the board's own window instead. Dropping a task on the Inbox button still sends it to the Inbox. The two options can't be ticked while Document view is off, and they need the Inbox / Pages node set in Settings > Week board.
@@ -316,6 +317,28 @@ Mark a line with **Track** (in the Details pane's **Versions** section) and the 
 
 ---
 
+## On the phone
+
+With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, as an indented list like the [Outline view](#outline-view). Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), or from the menu of a task, a group or a list: **📄 Open as document**.
+
+| To | Do |
+|----|----|
+| Choose a document | Tap its name at the top: recent ones, the top level of your outline, a search, or a pasted WorkFlowy link |
+| Fold and unfold | Tap **▾** / **▸**. What is open is remembered on this phone |
+| Edit a line | Tap its text. It saves when you tap elsewhere, press Enter or put the keyboard away. Formatting is kept |
+| Add a line | **Enter** adds one below the line you are editing (after everything inside it); Enter on an empty one stops. Or **+ Add line** at the bottom. `[ ] `, `1. `, `# ` and `- ` at the start set its type |
+| Indent, move, complete | The bar above the keyboard: **⇤ ⇥** out / under the line above, **↑ ↓** move, **☐** make it a task or complete it, **≡** note, **⋯** more, **✓** done |
+| Move by hand | Hold a line, then drag: up and down for the place, left and right for the level |
+| Everything else | The line's **⋯**: note, type, a line inside it, open it as the document, delete |
+| Undo | **↶** at the top |
+
+**‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, folds or unfolds everything and gets a fresh copy from WorkFlowy.
+
+- **It needs a connection.** Changes here never go into the phone page's *Make changes offline* queue. When a save fails, you get what you typed back, to copy.
+- A line or note changed elsewhere is never overwritten: it asks which text to keep.
+- Tables are shown, not edited. So are lines with encrypted text (🔒), and Unlock on the phone page doesn't open them here. Mirrored lines can't be deleted here.
+- Not on the phone: the other views, the editor popup with its preview, formatting buttons, versions and export.
+
 ## Keyboard and mouse
 
 While Document view is open it takes these keys before the board does, so the board's single-letter shortcuts (I, N, B…) don't fire underneath. Ctrl/Cmd shortcuts, such as Ctrl+K for search, still reach the board. **Ctrl+`** switches between the week board and Document view from anywhere, also while typing.
@@ -418,14 +441,17 @@ The keys start with `ol.` from the add-on's first name; they were kept through t
 | `server.js` | The read-only `/docview/children` route, `/docview/cm` (the editor popup's CodeMirror), and the settings and versions routes from `settings.js` and `versions.js`. |
 | `settings.js` | The add-on's settings (on/off, Inbox and Pages in Document view, the editor popup, days every version is kept): `docview-settings.json` and its route. |
 | `versions.js` | Versions of tracked lines: the 15-minute check, snapshot files in `workflowy_version.py`'s format, thinning, the diff, and their routes. |
-| `build.js` | Joins `src/` into `page.js` (the board loads exactly one script per add-on). |
+| `src/phone.js`, `src/phoneglue.js` | The phone page's list, and the few desktop functions the shared files need there. |
+| `mobile.js` | **Generated** too: `phoneglue.js`, `store.js`, `render.js`, `edit.js` and `phone.js`, for the phone page. |
+| `mobile.css` | Its styles. |
+| `build.js` | Joins `src/` into `page.js` and `mobile.js` (the board loads one script per add-on on each page). |
 | `vendor/codemirror.js` | CodeMirror 6 (MIT licence) for the editor popup, built into one file. Served at `/docview/cm`, loaded only when the popup first opens. |
 | `vendor/cm-src/` | How `codemirror.js` is built: `entry.js` (the editor setup), `html-stub.js`, `build.sh` (needs Node and npm) and CodeMirror's licence. |
 | `test/run.js`, `test/mock-workflowy.js` | Tests against a fake WorkFlowy. |
 | `test/client.js` | Tests of the page code that needs no browser (`edit.js`, `namemd.js`, `store.js`); `run.js` runs them. |
 | `README.md` | This file. |
 
-After editing anything in `src/`, run `node build.js` from the add-on's folder; `node build.js --check` exits 1 if `page.js` is out of date. Restart the server after any change: the board reads add-on files only when it starts.
+After editing anything in `src/`, run `node build.js` from the add-on's folder; `node build.js --check` exits 1 if `page.js` or `mobile.js` is out of date. Restart the server after any change: the board reads add-on files only when it starts.
 
 ### The store (`src/store.js`)
 
@@ -552,6 +578,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.27:
+
+- **On the phone page:** Document view as an indented list, with folding, editing, dragging, notes and Undo. Off until **Show on the phone** is ticked; the ⋯ menu item works with an older board, **Open as document** needs board 1.6.28. See [On the phone](#on-the-phone).
 
 1.7.26:
 

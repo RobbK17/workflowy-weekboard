@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.28 (2026-12-26)
+
+Includes Document view 1.7.27.
+
+- **Document view on the phone:** open any line of your outline as a document on the phone page and work in it as an indented list: fold, edit, add, move, complete, delete, notes and Undo. Off until you tick **Show on the phone** in Settings > Document view. It is then in the phone page's ⋯ menu, and as **Open as document** in the menu of a task, group or list. It needs a connection.
+- For add-ons: `window.wbItemMenu` puts items in those menus on the phone (see `addons/ADDONS.md`).
+
+Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
+
 ## 1.6.26 (2026-12-25)
 
 - **A setting for keeping the outline somewhere else than WorkFlowy:** `STORAGE_MODULE` names a JavaScript file that keeps the outline and answers the board instead of WorkFlowy. It only works in local mode, and nothing changes unless you set it. For people who build on the board; how such a file works is in `docs/STORAGE.md`.

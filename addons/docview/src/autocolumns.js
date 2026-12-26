@@ -2817,7 +2817,7 @@
      switch and Ctrl+`; the panel opens again after a reload only while it is on. */
   let enabled = false, settingsLoaded = false;
   const switchEl = btn.closest(".olswitch"), optOn = $("olOptEnabled"), optKeep = $("olOptKeep"), setMsg = $("olSetMsg");
-  const optInbox = $("olOptInbox"), optInboxView = $("olOptInboxView"), optPages = $("olOptPages"), optPopup = $("olOptPopup");
+  const optInbox = $("olOptInbox"), optInboxView = $("olOptInboxView"), optPages = $("olOptPages"), optPopup = $("olOptPopup"), optPhone = $("olOptPhone");
   function applySettings(s) {
     enabled = !!s.enabled;
     if (switchEl) switchEl.hidden = !enabled;
@@ -2825,10 +2825,11 @@
     if (optKeep && s.keepAllDays) optKeep.value = String(s.keepAllDays);
     prefs = { inboxInDoc: !!s.inboxInDoc, inboxView: s.inboxView || "outline", pagesInDoc: !!s.pagesInDoc, notePopup: s.notePopup !== false };
     if (optPopup) optPopup.checked = prefs.notePopup;
+    if (optPhone) optPhone.checked = !!s.onPhone;
     if (optInbox) optInbox.checked = prefs.inboxInDoc;
     if (optInboxView) { optInboxView.value = prefs.inboxView; optInboxView.disabled = !enabled || !prefs.inboxInDoc; }
     if (optPages) optPages.checked = prefs.pagesInDoc;
-    for (const c of [optInbox, optPages]) if (c) { c.disabled = !enabled; c.closest("label").setAttribute("aria-disabled", String(!enabled)); }
+    for (const c of [optInbox, optPages, optPhone]) if (c) { c.disabled = !enabled; c.closest("label").setAttribute("aria-disabled", String(!enabled)); }
     const vr = $("olOptInboxViewRow"); if (vr) vr.setAttribute("aria-disabled", String(!enabled || !prefs.inboxInDoc));
     if (!enabled && !panel.hidden) close();
     if (enabled && !settingsLoaded && ssGet("open", false)) open(true);       // back after a reload, like Panes
@@ -2854,6 +2855,7 @@
   if (optInboxView) optInboxView.addEventListener("change", () => saveSetting({ inboxView: optInboxView.value }));
   if (optPages) optPages.addEventListener("change", () => saveSetting({ pagesInDoc: optPages.checked }));
   if (optPopup) optPopup.addEventListener("change", () => saveSetting({ notePopup: optPopup.checked }));
+  if (optPhone) optPhone.addEventListener("change", () => saveSetting({ onPhone: optPhone.checked }));
   const setTab = document.querySelector('[data-sec="docview"][role="tab"]');
   if (setTab) setTab.addEventListener("click", () => { if (setMsg) setMsg.textContent = ""; loadSettings(); });    // another browser may have changed them
   loadSettings();

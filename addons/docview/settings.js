@@ -11,8 +11,9 @@
      pagesInDoc   The Pages button (and N) opens your Pages node in Document view's Writer view.
      notePopup    Shift+Enter / Edit opens the editor popup (name and note, Markdown editor with a preview); off: the
                   note box in the Details pane. On by default.
+     onPhone      Document view on the phone page (/m) too, while enabled is on. Off by default.
 
-     GET  /docview/settings  ->  { enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, notePopup, choices }
+     GET  /docview/settings  ->  { enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, notePopup, onPhone, choices }
      POST /docview/settings  { any of those }  ->  the same */
 "use strict";
 const fs = require("fs");
@@ -20,8 +21,8 @@ const path = require("path");
 
 const DAYS = [2, 3, 5, 7, 10];
 const VIEWS = ["outline", "columns", "manual", "writer", "last"];
-const DEFAULTS = { enabled: false, keepAllDays: 2, inboxInDoc: false, inboxView: "outline", pagesInDoc: false, notePopup: true };
-const FLAGS = ["enabled", "inboxInDoc", "pagesInDoc", "notePopup"];
+const DEFAULTS = { enabled: false, keepAllDays: 2, inboxInDoc: false, inboxView: "outline", pagesInDoc: false, notePopup: true, onPhone: false };
+const FLAGS = ["enabled", "inboxInDoc", "pagesInDoc", "notePopup", "onPhone"];
 
 module.exports = (ctx) => {
   const file = path.resolve(process.env.DOCVIEW_SETTINGS_FILE || path.join(__dirname, "..", "..", "docview-settings.json"));

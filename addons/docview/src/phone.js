@@ -1,0 +1,507 @@
+/* Document view on the phone page (/m): one node of the outline as an indented list you fold and edit in place. It uses
+   the same store, drawing and editing helpers as the desktop (store.js, render.js, edit.js); build.js puts those and this
+   file into mobile.js. It works online only: its saves never go into the phone page's offline queue.
+
+   Off until Settings > Document view > "Show on the phone" is ticked on the desktop board. Opened from the ⋯ menu
+   (window.wbMenu) or from a task's or group's menu, "Open as document" (window.wbItemMenu, board 1.6.28).
+
+   While a line is being edited its row (and so its text box) is never taken out of the page, only what is around it is
+   drawn again. Taking it out would close the keyboard. */
+(function () {
+  "use strict";
+  const ol = window.wbOutline, st = ol.store, render = ol.render, edit = ol.edit, TOP = ol.TOP;
+  if (typeof store === "undefined" || typeof openSheet !== "function") return;      // not the phone page
+  const ls = store;                                                  // the page's localStorage helper
+  const readLs = (k, d) => { try { const v = JSON.parse(ls.get("m.doc." + k, "null")); return v === null ? d : v; } catch (e) { return d; } };
+  const writeLs = (k, v) => ls.set("m.doc." + k, JSON.stringify(v));
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (tag === "button") e.type = "button"; return e; };
+  const local = () => document.documentElement.dataset.storage === "local";      // no WorkFlowy behind this board
+  const RECENT = 8, STEP = 22, HOLD = 450, UNFOLD_MAX = 400;
+
+  /* ---------- the screen ---------- */
+  const panel = mk("section", "dvp"); panel.id = "dvPhone"; panel.hidden = true; panel.setAttribute("aria-label", "Document view");
+  const head1 = mk("header"), back = mk("button", "ib", "‹"), name = mk("button", "dvname"), undoB = mk("button", "ib", "↶"), moreB = mk("button", "ib", "⋯");
+  back.setAttribute("aria-label", "Back"); undoB.setAttribute("aria-label", "Undo"); moreB.setAttribute("aria-label", "Document menu");
+  const title = mk("span", "dvtitle"), sub = mk("small"); name.append(title, sub); head1.append(back, name, undoB, moreB);
+  const list = mk("div", "dvlist"), bar = mk("div", "dvbar"); bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Line");
+  panel.append(head1, list, bar); document.body.append(panel);
+
+  let doc = null, trail = [], rows = [], ed = null, problem = "";
+  let dirty = false, reloading = false, holdDraw = 0, seq = 0;
+  let open = new Set(readLs("open", [])), hideDone = readLs("hideDone", false);
+  const scrolls = new Map();
+  const keepOpen = () => writeLs("open", [...open].filter((x) => !String(x).startsWith("tmp-")).slice(-500));
+  st.onWrite = () => { dirty = true; };                               // the day behind this screen has to be read again
+
+  // the panel is as tall as what the keyboard leaves free (iPhones and Android lay the keyboard over the page)
+  const vv = window.visualViewport;
+  function fit() { if (panel.hidden || !vv) return; panel.style.top = vv.offsetTop + "px"; panel.style.height = vv.height + "px"; if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" }); }
+  if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
+
+  /* ---------- questions: a box that waits for an answer (a sheet can be tapped away; these can't) ---------- */
+  let asking = Promise.resolve();
+  function ask(heading, text, buttons, extra) {
+    const run = () => new Promise((done) => {
+      const shade = mk("div", "dvask"), box = mk("div", "dvbox"); shade.setAttribute("role", "alertdialog"); shade.setAttribute("aria-modal", "true"); shade.setAttribute("aria-label", heading);
+      box.append(mk("h3", "", heading)); for (const t of [].concat(text || [])) if (t) box.append(mk("p", "", t));
+      if (extra) box.append(extra);
+      for (const [label, value, cls] of buttons) { const b = mk("button", "sbtn " + (cls || ""), label); b.onclick = () => { shade.remove(); done(value); }; box.append(b); }
+      shade.append(box); document.body.append(shade);
+    });
+    return (asking = asking.then(run, run));
+  }
+
+  /* ---------- drawing ---------- */
+  const shownName = (n) => render.plain(n.name || "").trim() || n.label || "(empty)";
+  const isTable = (n) => n && n.layoutMode === "table";
+  const foldable = (n) => n.childCount !== 0;
+  function flatten() {
+    const out = [], top = st.peek(doc); if (!top) return out;
+    const walk = (pid, depth, seen) => {
+      const e = st.peek(pid);
+      if (!e) { out.push({ kind: "wait", parent: pid, depth }); return; }
+      const draft = ed && ed.draft && st.realId(ed.parent) === st.realId(pid) ? ed : null;
+      const put = () => out.push({ kind: "draft", parent: pid, index: ed.index, depth });
+      e.children.forEach((n, index) => {
+        if (draft && draft.index === index) put();
+        if (hideDone && n.completedAt && !(ed && ed.id === n.id)) return;
+        out.push({ kind: "line", n, id: n.id, parent: pid, index, depth });
+        const newInside = ed && ed.draft && st.realId(ed.parent) === n.id;       // the first line of a line with nothing inside
+        if (seen.has(n.id) || !(newInside || (open.has(n.id) && foldable(n)))) return;       // seen: a mirror inside itself, once is enough
+        if (isTable(n)) out.push({ kind: "table", id: n.id, parent: n.id, depth: depth + 1 });
+        else walk(n.id, depth + 1, new Set([...seen, n.id]));
+      });
+      if (draft && draft.index >= e.children.length) put();
+      if (e.truncated) out.push({ kind: "say", depth, text: `Showing the first ${e.children.length} of ${e.truncated} lines` });
+    };
+    if (top.layoutMode === "table") out.push({ kind: "table", id: doc, parent: doc, depth: 0 }); else walk(doc, 0, new Set([doc]));
+    return out;
+  }
+  const readOnly = () => { const e = st.peek(doc); return !!(e && (e.layoutMode === "table" || e.tableRow)); };
+  const rowOf = (id) => rows.find((r) => r.kind === "line" && r.id === id);
+
+  function tableEl(id) {
+    const box = mk("div", "dvgrid"), e = st.peek(id);
+    if (!e || !e.table) { box.textContent = "Loading…"; st.load(id).catch(() => {}); return box; }
+    const t = mk("table");
+    e.table.rows.forEach((r, k) => { const tr = mk("tr"); for (const c of r.cells) { const d = mk(k ? "td" : "th"); d.append(render.name(c.name || " ")); tr.append(d); } t.append(tr); });
+    box.append(t); return box;
+  }
+  function lineEl(r) {
+    const n = r.n, isDone = !!n.completedAt, el = mk("div", "dvr dv-" + (n.layoutMode || "bullets") + (isDone ? " done" : "")); el.dataset.id = n.id;
+    if (foldable(n)) {
+      const on = open.has(n.id), f = mk("button", "dvf", on ? "▾" : "▸"); f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Fold " : "Unfold ") + shownName(n)); el.append(f);
+    } else el.append(mk("span", "dvf"));
+    if (n.layoutMode === "todo") { const c = mk("button", "dvm dvck", render.glyph(n)); c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", String(isDone)); c.setAttribute("aria-label", shownName(n)); el.append(c); }
+    else el.append(mk("span", "dvm", render.glyph(n)));
+    const x = mk("div", "dvx"), t = mk("div", "dvt"); const clip = render.clip(n); if (clip) t.append(clip, " ");
+    t.append(render.name(n.name)); x.append(t);
+    if (n.note) x.append(mk("div", "dvn", edit.shown(n.note).trim().slice(0, 300)));
+    el.append(x);
+    if (n.childCount && !open.has(n.id)) el.append(mk("span", "dvc", String(n.childCount)));
+    const m = mk("button", "dvmore", "⋯"); m.setAttribute("aria-label", "Menu for " + shownName(n)); el.append(m);
+    return el;
+  }
+  // the row being edited: made once, then kept
+  function editEl(r) {
+    if (!ed.el) {
+      ed.el = mk("div", "dvr dved"); ed.mark = mk("span", "dvm");
+      const ta = ed.ta = mk("textarea", "dvta"); ta.rows = 1; ta.value = ed.value; ta.setAttribute("aria-label", "Line text"); ta.setAttribute("enterkeyhint", "enter"); ta.autocapitalize = "sentences"; ta.placeholder = ed.draft ? "New line" : "";
+      ed.el.append(mk("span", "dvf"), ed.mark, ta); wire(ed, ta);
+    }
+    const layout = r.kind === "draft" ? ed.layout : r.n.layoutMode;
+    ed.mark.textContent = r.kind === "draft" ? ({ todo: "☐", numbered: "1." }[layout] || "•") : render.glyph(r.n);
+    ed.mark.classList.toggle("dvck", layout === "todo");
+    ed.el.classList.toggle("done", !!(r.n && r.n.completedAt));
+    return ed.el;
+  }
+  const grow = (ta) => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; };
+
+  function draw() {
+    if (panel.hidden || reloading || holdDraw || drag) return;
+    const e = doc && st.peek(doc);
+    title.textContent = doc === TOP ? "Home" : e ? shownName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
+    sub.textContent = st.pending ? "Saving…" : e && doc !== TOP ? e.path.map((p) => render.plain(p.name)).join(" › ") || "Top level" : "Your whole outline";
+    undoB.disabled = !st.undoMark() && !ed; bar.hidden = !ed;
+    if (!e) {
+      ed = null; list.textContent = "";
+      const m = mk("div", "empty", problem || "Loading…"); list.append(m);
+      if (problem) { const again = mk("button", "nbtn", "Try again"), other = mk("button", "nbtn", "Choose another document"); again.onclick = () => openDoc(doc); other.onclick = choose; const w = mk("div", "dvfix"); w.append(again, other); list.append(w); }
+      return;
+    }
+    rows = flatten();
+    for (const r of rows) if (r.kind === "wait") st.load(r.parent).catch(() => {});
+    let editing = ed && rows.find((r) => (ed.draft ? r.kind === "draft" : r.kind === "line" && r.id === ed.id));
+    if (ed && !editing) {                                             // the line went away (deleted elsewhere) while it was being edited
+      const was = ed; ed = null; bar.hidden = true;
+      if (was.ta && was.ta.value.trim() && was.ta.value !== was.start) lostText("The line you were editing isn't there any more", [{ value: was.ta.value }], 0);
+    }
+    const made = rows.map((r) => {
+      const el = r === editing ? editEl(r) : r.kind === "line" ? lineEl(r) : r.kind === "table" ? tableEl(r.id) : mk("div", "dvsay", r.kind === "wait" ? "Loading…" : r.text);
+      el.style.setProperty("--d", r.depth); return el;
+    });
+    const end = [];
+    if (!rows.length) end.push(mk("div", "empty", hideDone && e.children.length ? "Everything here is completed" : "Nothing in this document yet"));
+    if (!readOnly()) { const a = mk("button", "dvadd", "+ Add line"); a.onclick = () => addAtEnd(); end.push(a); }
+    const pivot = editing ? ed.el : null, at = list.scrollTop;
+    if (pivot && pivot.parentNode === list) {                         // everything but the row being edited
+      for (const c of [...list.children]) if (c !== pivot) c.remove();
+      const k = made.indexOf(pivot); pivot.before(...made.slice(0, k)); pivot.after(...made.slice(k + 1), ...end);
+    } else list.replaceChildren(...made, ...end);
+    list.scrollTop = at;
+    if (editing) {
+      grow(ed.ta);
+      if (ed.fresh) { const p = ed.caret === undefined ? ed.ta.value.length : ed.caret; ed.fresh = false; ed.ta.focus({ preventScroll: true }); ed.ta.setSelectionRange(p, p); ed.el.scrollIntoView({ block: "nearest" }); }
+    }
+  }
+  // several changes, one redraw
+  function batch(fn) { holdDraw++; try { return fn(); } finally { holdDraw--; draw(); } }
+
+  /* ---------- editing ---------- */
+  // Hands the text to the store. Returns the line's id, or null for a new line without text.
+  function commit() {
+    if (!ed) return null;
+    const v = ed.ta ? ed.ta.value : ed.value;
+    if (ed.draft) {
+      if (!v.trim()) return null;
+      const m = edit.mark(v, ""), text = m ? m.text : v; if (!text.trim()) return null;
+      const raw = edit.newName(text), id = st.create(ed.parent, ed.index, raw, m ? m.layout : ed.layout);
+      if (m && m.done) st.setDone(id, true);
+      Object.assign(ed, { draft: false, id, base: raw, start: text }); if (ed.ta && m) ed.ta.value = text;
+      return id;
+    }
+    const n = st.node(ed.id); if (!n) return null;
+    const m = edit.mark(v, edit.flat(ed.base)), text = m ? m.text : v, raw = edit.retype(ed.base, text);
+    if (raw !== ed.base) { const base = ed.base; ed.base = raw; ed.start = text; st.rename(ed.id, raw, { base }); }
+    if (m) { if (ed.ta) ed.ta.value = text; st.setLayout(ed.id, m.layout); if (m.done) st.setDone(ed.id, true); }
+    return ed.id;
+  }
+  function finish() { if (!ed) return; batch(() => { commit(); ed = null; }); }
+  function startEdit(id, caret) {
+    const n = st.node(id); if (!n || readOnly()) return;
+    if (ed && ed.id === id) return;
+    if (edit.locked(n.name)) { finish(); toast("Encrypted text is edited on the desktop board"); return; }
+    if (st.asking(id)) return;
+    batch(() => { commit(); const v = edit.flat(n.name); ed = { id, base: n.name, value: v, start: v, caret, fresh: true }; });
+  }
+  function startDraft(parent, index, layout) { ed = { draft: true, parent, index, layout: layout || "bullets", value: "", start: "", fresh: true }; }
+  function newLine() {                                               // Enter: a line after this one (after everything inside it), as on the desktop
+    batch(() => {
+      const id = commit(); if (!id) { ed = null; return; }            // Enter on an empty new line stops
+      rows = flatten(); const r = rowOf(id); if (!r) { ed = null; return; }
+      startDraft(r.parent, r.index + 1, /^(todo|numbered)$/.test(r.n.layoutMode) ? r.n.layoutMode : "bullets");
+    });
+  }
+  function addAtEnd() { batch(() => { commit(); const e = st.peek(doc), last = e.children[e.children.length - 1]; startDraft(doc, e.children.length, last && last.layoutMode === "todo" ? "todo" : "bullets"); }); list.scrollTop = list.scrollHeight; }
+  function wire(me, ta) {
+    ta.addEventListener("beforeinput", (e) => { if (/^insert(LineBreak|Paragraph)$/.test(e.inputType) && !e.isComposing) { e.preventDefault(); newLine(); } });
+    ta.addEventListener("input", (e) => {
+      if (/[\r\n]/.test(ta.value)) {                                   // pasted lines, or a keyboard that doesn't announce Enter
+        const enter = e.inputType === "insertLineBreak", p = ta.selectionStart; ta.value = ta.value.replace(/\r?\n/g, enter ? "" : " "); ta.setSelectionRange(p, p); if (enter) return newLine();
+      }
+      grow(ta);
+    });
+    ta.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Tab") { e.preventDefault(); (e.shiftKey ? outdent : indent)(); }
+      else if (e.key === "Escape") { e.preventDefault(); finish(); }
+      else if (e.key === "Backspace" && me.draft && !ta.value) {       // an empty new line: back to the line above
+        e.preventDefault(); const k = rows.findIndex((r) => r.kind === "draft"), up = rows.slice(0, k).reverse().find((r) => r.kind === "line");
+        batch(() => { ed = null; }); if (up && !edit.locked(up.n.name)) startEdit(up.id);
+      }
+    });
+    // the keyboard was put away, or something else was tapped (a tap on another line saves this one itself first)
+    ta.addEventListener("blur", () => setTimeout(() => { if (ed === me && document.activeElement !== ta && document.visibilityState === "visible") finish(); }, 200));
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") commit(); });
+  window.addEventListener("pagehide", () => commit());
+  window.addEventListener("beforeunload", (e) => { if (st.pending) { e.preventDefault(); e.returnValue = ""; } });
+
+  /* ---------- moving ---------- */
+  const visible = (n) => !(hideDone && n.completedAt);
+  function siblingAbove(parent, index) { const kids = st.peek(parent).children; for (let i = index - 1; i >= 0; i--) if (visible(kids[i])) return i; return -1; }
+  function siblingBelow(parent, index) { const kids = st.peek(parent).children; for (let i = index + 1; i < kids.length; i++) if (visible(kids[i])) return i; return -1; }
+  // where the line being edited (or the new one) is now
+  function here() { rows = flatten(); return ed.draft ? { draft: true, parent: ed.parent, index: ed.index } : rowOf(ed.id); }
+  async function putInside(id, target) {                              // at the end of target's lines
+    const kids = (await st.load(target)).children;
+    if (!st.node(id)) return;
+    batch(() => { open.add(st.realId(target)); keepOpen(); st.move(id, target, kids.length); });
+  }
+  async function indent() {
+    if (!ed) return; const me = ed;
+    batch(() => commit()); const r = here(); if (!r) return;
+    const k = siblingAbove(r.parent, r.index); if (k < 0) return;
+    const above = st.peek(r.parent).children[k]; if (isTable(above)) return;
+    try {
+      if (!r.draft) return await putInside(r.id, above.id);
+      const kids = (await st.load(above.id)).children;
+      if (ed === me && me.draft) batch(() => { open.add(above.id); keepOpen(); me.parent = above.id; me.index = kids.length; });
+    } catch (e) { toast("Couldn't open the line above: " + e.message); }
+  }
+  function outdent() {
+    if (!ed) return;
+    batch(() => {
+      commit(); const r = here(); if (!r || r.parent === doc) return;
+      const p = rowOf(r.parent) || rowOf(st.realId(r.parent)); if (!p) return;
+      if (r.draft) { ed.parent = p.parent; ed.index = p.index + 1; } else st.move(r.id, p.parent, p.index + 1);
+    });
+  }
+  function shift(step) {
+    if (!ed) return;
+    batch(() => {
+      commit(); const r = here(); if (!r || r.draft) return;
+      const k = step < 0 ? siblingAbove(r.parent, r.index) : siblingBelow(r.parent, r.index); if (k >= 0) st.move(r.id, r.parent, k);
+    });
+    if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" });
+  }
+  function tick(id) { const n = st.node(id); if (!n) return; batch(() => { if (n.layoutMode === "todo") st.setDone(id, !n.completedAt); else st.setLayout(id, "todo"); }); }
+
+  /* ---------- the bar above the keyboard ---------- */
+  for (const [label, says, fn] of [
+    ["⇤", "Out one level", outdent], ["⇥", "Under the line above", indent], ["↑", "Move up", () => shift(-1)], ["↓", "Move down", () => shift(1)],
+    ["☐", "Task, or complete it", () => { if (!ed) return; if (ed.draft && !ed.ta.value.trim()) { ed.layout = ed.layout === "todo" ? "bullets" : "todo"; draw(); } else { const id = commit(); if (id) tick(id); } }],
+    ["≡", "Note", () => { const id = ed && commit(); if (id) openNoteBox(id); }], ["⋯", "More", () => { const id = ed && commit(); if (id) lineMenu(id); }], ["✓", "Done", () => finish()],
+  ]) { const b = mk("button", "", label); b.setAttribute("aria-label", says); b.onclick = fn; bar.append(b); }
+  bar.addEventListener("mousedown", (e) => e.preventDefault());        // a tap here must not put the keyboard away
+
+  /* ---------- taps ---------- */
+  function caretAt(t, x, y) {                                         // which letter was tapped
+    try {
+      const p = document.caretPositionFromPoint && document.caretPositionFromPoint(x, y), q = p ? { node: p.offsetNode, at: p.offset } : (() => { const r = document.caretRangeFromPoint(x, y); return r && { node: r.startContainer, at: r.startOffset }; })();
+      if (!q || !t.contains(q.node)) return undefined;
+      const r = document.createRange(); r.setStart(t, 0); r.setEnd(q.node, q.at); return r.toString().length;
+    } catch (e) { return undefined; }
+  }
+  let swallow = false;
+  list.addEventListener("click", (e) => {
+    if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
+    const row = e.target.closest(".dvr"); if (!row || row.classList.contains("dved") || e.target.closest("a")) return;
+    const id = row.dataset.id, n = st.node(id); if (!n) return;
+    if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
+    if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); return; }
+    if (e.target.closest(".dvmore")) { finish(); lineMenu(id); return; }
+    if (e.target.closest(".dvn")) { finish(); openNoteBox(id); return; }
+    const t = row.querySelector(".dvt"); startEdit(id, caretAt(t, e.clientX, e.clientY));
+  }, true);
+
+  /* ---------- hold and drag: up and down for the place, left and right for the level ---------- */
+  let drag = null, press = null;
+  const line = mk("div", "dvdrop");
+  function lift() {
+    if (!press) return; finish(); rows = flatten();
+    const k = rows.findIndex((r) => r.kind === "line" && r.id === press.id); if (k < 0) { press = null; return; }
+    const r = rows[k]; let end = k + 1; while (end < rows.length && rows[end].depth > r.depth) end++;
+    const els = [...list.querySelectorAll(":scope > .dvr")], byId = new Map(els.map((x) => [x.dataset.id, x]));
+    drag = { r, x0: press.x, y: press.y, x: press.x, rest: rows.filter((q, i) => q.kind === "line" && (i < k || i >= end)).map((q) => ({ ...q, el: byId.get(q.id) })).filter((q) => q.el), raf: 0, to: null };
+    for (const q of rows.slice(k, end)) { const x = q.id && byId.get(q.id); if (x) x.classList.add("dvlift"); }
+    press = null; swallow = true; if (navigator.vibrate) navigator.vibrate(40);
+    list.append(line);
+    const loop = () => { if (!drag) return; const b = list.getBoundingClientRect(); if (drag.y < b.top + 50) list.scrollTop -= 8; else if (drag.y > b.bottom - 50) list.scrollTop += 8; aim(); drag.raf = requestAnimationFrame(loop); };
+    loop();
+  }
+  function aim() {
+    const d = drag, R = d.rest; let k = R.findIndex((q) => { const b = q.el.getBoundingClientRect(); return d.y < b.top + b.height / 2; }); if (k < 0) k = R.length;
+    const above = R[k - 1], below = R[k], max = above ? above.depth + (isTable(above.n) ? 0 : 1) : 0, min = Math.min(below ? below.depth : 0, max);
+    const depth = Math.max(min, Math.min(max, d.r.depth + Math.round((d.x - d.x0) / STEP)));
+    if (!above) d.to = { parent: doc, index: below ? below.index : 0 };
+    else if (depth === above.depth + 1) d.to = open.has(above.id) && st.peek(above.id) ? { parent: above.id, index: 0 } : { inside: above.id };
+    else { let j = k - 1; while (j > 0 && R[j].depth !== depth) j--; d.to = { parent: R[j].parent, index: R[j].index + 1 }; }
+    const box = list.getBoundingClientRect(), edge = above ? above.el.getBoundingClientRect().bottom : below ? below.el.getBoundingClientRect().top : box.top;
+    line.style.top = edge - box.top + list.scrollTop - 1 + "px"; line.style.setProperty("--d", depth);
+  }
+  function drop(go) {
+    const d = drag; if (!d) return; drag = null; cancelAnimationFrame(d.raf); line.remove(); setTimeout(() => { swallow = false; }, 400);
+    const to = go && d.to;
+    if (to && to.inside) { draw(); putInside(d.r.id, to.inside).catch((e) => toast("Couldn't move it: " + e.message)); return; }
+    batch(() => { if (!to) return; const same = to.parent === d.r.parent, index = same && to.index > d.r.index ? to.index - 1 : to.index; if (!same || index !== d.r.index) st.move(d.r.id, to.parent, index); });
+  }
+  const unpress = () => { if (press) { clearTimeout(press.timer); press = null; } };
+  list.addEventListener("touchstart", (e) => {
+    unpress(); if (drag) return drop(false);
+    const row = e.touches.length === 1 && e.target.closest(".dvr"); if (!row || row.classList.contains("dved") || e.target.closest("button, a") || readOnly()) return;
+    const t = e.touches[0]; press = { id: row.dataset.id, x: t.clientX, y: t.clientY, timer: setTimeout(lift, HOLD) };
+  }, { passive: true });
+  list.addEventListener("touchmove", (e) => {
+    const t = e.touches[0];
+    if (drag) { e.preventDefault(); drag.x = t.clientX; drag.y = t.clientY; aim(); }
+    else if (press && Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) unpress();
+  }, { passive: false });
+  list.addEventListener("touchend", () => { unpress(); drop(true); });
+  list.addEventListener("touchcancel", () => { unpress(); drop(false); });
+  list.addEventListener("contextmenu", (e) => { if (drag || press) e.preventDefault(); });
+
+  /* ---------- a line's menu, its note, deleting it ---------- */
+  function lineMenu(id) {
+    const n = st.node(id); if (!n) return; const ro = readOnly();
+    openSheet((s) => {
+      head(s, shownName(n), render.mirrorText(n));
+      const act = (label, fn, cls) => sbtn(s, label, () => { closeSheet(); fn(); }, cls);
+      if (!ro) {
+        if (!edit.locked(n.name)) act("✎ Edit", () => startEdit(id));
+        act(n.note ? "≡ Edit note" : "≡ Add a note", () => openNoteBox(id));
+        if (n.layoutMode === "todo") act(n.completedAt ? "☐ Mark as not done" : "☑ Mark as done", () => tick(id));
+        act("＋ Add line below", () => batch(() => { rows = flatten(); const r = rowOf(id); if (r) startDraft(r.parent, r.index + 1, n.layoutMode === "todo" ? "todo" : "bullets"); }));
+        if (!isTable(n)) act("＋ Add line inside", async () => { try { const kids = (await st.load(id)).children; batch(() => { open.add(id); keepOpen(); startDraft(id, kids.length, "bullets"); }); } catch (e) { toast(e.message); } });
+        if (!isTable(n)) sbtn(s, "⇄ Change type…", () => openSheet((s2) => {
+          head(s2, "Change type", shownName(n));
+          for (const [v, label] of [["todo", "☐ Task"], ["bullets", "• Bullet"], ["numbered", "1. Numbered"], ["h1", "H1 Heading 1"], ["h2", "H2 Heading 2"], ["h3", "H3 Heading 3"], ["quote-block", "❝ Quote"], ["code-block", "{ } Code"]])
+            sbtn(s2, label + ((n.layoutMode || "bullets") === v ? "  ✓" : ""), () => { closeSheet(); batch(() => st.setLayout(id, v)); });
+          sbtn(s2, "Cancel", closeSheet, "cancel");
+        }));
+      }
+      act("› Open as document", () => openDoc(st.realId(id), true));
+      if (!local() && !String(st.realId(id)).startsWith("tmp-")) act("↗ Open in WorkFlowy", () => window.open(render.link(st.realId(id)), "_blank", "noopener"));
+      if (!ro) act("🗑 Delete", () => remove(id), "danger");
+      sbtn(s, "Close", closeSheet, "cancel");
+    });
+  }
+  async function remove(id) {
+    const n = st.node(id); if (!n) return;
+    if (n.mirrorOf || n.mirrors) return void ask("Delete this in WorkFlowy or on the desktop board", render.mirrorText(n) + ", so deleting it here could take away more than you see.", [["OK", 0, "cancel"]]);
+    let inside = 0, files = "", unsure = false;
+    try { [inside, files] = await Promise.all([n.childCount === 0 ? 0 : st.countInside(id), st.fileWarning(id)]); } catch (e) { unsure = true; }
+    const yes = await ask("Delete “" + shownName(n).slice(0, 80) + "”" + (inside ? ` and the ${inside} line${inside === 1 ? "" : "s"} inside it?` : "?"),
+      [unsure ? "Couldn't count what is inside it. Everything inside is deleted too." : "", inside > st.REBUILD_MAX ? "It is too big to bring back with ↶." : "↶ builds it again as new lines (links to it are lost).", (files || "").replace(/Ctrl\+Z/g, "↶")],
+      [["Delete", true, "danger"], ["Cancel", false, "cancel"]]);
+    if (!yes) return;
+    const r = await st.remove(id);
+    if (r && r.failed) toast("Not deleted: couldn't read what is inside"); else if (r) toast("Deleted. ↶ brings it back");
+  }
+  function openNoteBox(id) {
+    const n = st.node(id); if (!n) return;
+    if (edit.locked(n.note)) { toast("This note has encrypted text: edit it on the desktop board"); return; }
+    finish();
+    const raw = n.note || "", was = pageText(raw);
+    const box = mk("div", "dvnote"), h = mk("header"), cancel = mk("button", "nbtn", "Cancel"), t = mk("div", "dvnt", shownName(n)), ok = mk("button", "nbtn go", "Save"), ta = mk("textarea", "nedit");
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Note"); ta.value = was; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note"); ta.readOnly = readOnly();
+    h.append(cancel, t, ok); box.append(h, ta); panel.append(box); ok.hidden = ta.readOnly;
+    cancel.onclick = async () => { if (ta.value !== was && !(await ask("Discard your changes to this note?", "", [["Discard", true, "danger"], ["Keep editing", false, "cancel"]]))) return; box.remove(); };
+    ok.onclick = () => { box.remove(); if (ta.value !== was) batch(() => st.setNote(id, ta.value.trim() ? pageStored(raw, ta.value) : "", { base: raw })); };
+    ta.focus();
+  }
+
+  /* ---------- what the store reports ---------- */
+  function lostText(why, lost, others) {
+    const texts = lost.filter((x) => x.value).map((x) => (x.field === "note" ? pageText(x.value) : edit.text(x.value)));
+    let ta = null; if (texts.length) { ta = mk("textarea", "dvlost"); ta.readOnly = true; ta.value = texts.join("\n\n"); }
+    return ask("Not saved", [why, texts.length ? "This is what you typed. Copy it before you close this." : "", others ? `${others} other change${others === 1 ? "" : "s"} (moving, completing or deleting) didn't go through either.` : ""],
+      [...(texts.length ? [["Copy", "copy"]] : []), ["Close", 0, "cancel"]], ta).then((x) => { if (x === "copy") copyText(texts.join("\n\n")); });
+  }
+  async function conflict(ev) {
+    const words = (x) => (ev.field === "note" ? pageText(x) : edit.shown(x)).slice(0, 600) || "(empty)", both = mk("div", "dvboth");
+    for (const [k, v] of [["In WorkFlowy now", ev.theirs], ["Yours", ev.mine]]) both.append(mk("b", "", k), mk("div", "", words(v)));
+    const mine = await ask("This was changed somewhere else", "Nothing has been overwritten. Which text do you want to keep?", [["Keep what is in WorkFlowy", false], ["Use mine", true]], both);
+    batch(() => {
+      st.settleConflict(ev); st.adopt(ev.id, { [ev.field]: ev.theirs });
+      const on = ed && !ed.draft && ed.id === st.realId(ev.id) && ev.field === "name" ? ed : null;
+      if (mine) st[ev.field === "note" ? "setNote" : "rename"](ev.id, ev.mine, { base: ev.theirs });
+      if (on) { on.base = mine ? ev.mine : ev.theirs; on.start = edit.flat(on.base); on.ta.value = on.start; }
+    });
+  }
+  async function reload(fresh) {
+    if (reloading || !doc) return; reloading = true; const my = seq;
+    try {
+      if (fresh) st.invalidate();
+      const walk = async (id, left) => { const e = await st.load(id, id === doc && fresh ? { fresh: true } : {}); if (left) await Promise.all(e.children.filter((c) => open.has(c.id) && c.childCount !== 0).map((c) => walk(c.id, left - 1).catch(() => {}))); };
+      await walk(doc, 12); problem = "";
+    } catch (e) { if (my === seq) problem = "Couldn't read this document: " + e.message; }
+    finally { reloading = false; draw(); }
+  }
+  st.on((ev) => {
+    if (ev.type === "conflict") return void conflict(ev);
+    if (ev.type === "writeError") lostText(ev.error.message, ev.lost, ev.others);
+    if (ev.type === "id") {
+      if (open.delete(ev.from)) { open.add(ev.to); keepOpen(); }
+      if (ed) { if (ed.id === ev.from) ed.id = ev.to; if (ed.parent === ev.from) ed.parent = ev.to; }
+      if (doc === ev.from) { doc = ev.to; remember(); }
+    }
+    if (ev.type === "rebuilt") open.add(ev.id);
+    if (panel.hidden) return;
+    if (ev.type === "invalidated" && !ev.id) { if (!reloading) reload(false); return; }
+    draw();
+  });
+
+  /* ---------- documents ---------- */
+  const recent = () => readLs("recent", []).filter((x) => x && x.id);
+  function remember() { const e = st.peek(doc); if (!e) return; writeLs("last", doc); writeLs("recent", [{ id: doc, name: doc === TOP ? "Home" : shownName(e).slice(0, 120) }, ...recent().filter((x) => x.id !== doc)].slice(0, RECENT)); }
+  async function openDoc(id, deeper) {
+    if (navigator.onLine === false) { toast("Document view needs a connection"); return; }
+    finish(); closeSheet(); $("toast").style.display = "none";
+    const wasOpen = !panel.hidden;
+    if (wasOpen && doc) { scrolls.set(doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
+    doc = id; const my = ++seq; problem = "";
+    if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
+    panel.hidden = false; fit(); draw(); list.scrollTop = 0;
+    try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); await reload(false); if (my === seq) list.scrollTop = scrolls.get(doc) || 0; }
+    catch (e) { if (my === seq) { problem = "Couldn't open this document: " + e.message; draw(); } }
+  }
+  function close() {
+    finish(); if (doc) scrolls.set(doc, list.scrollTop);
+    panel.hidden = true; seq++;
+    if (!dirty) return; dirty = false;
+    st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
+  }
+  back.onclick = () => { finish(); if (!trail.length) return close(); const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; };
+  undoB.onclick = () => { finish(); const m = st.undo(); toast(m || "Nothing to undo"); draw(); };
+  name.onclick = () => { finish(); choose(); };
+  moreB.onclick = () => {
+    finish();
+    openSheet((s) => {
+      head(s, title.textContent, "Document view"); const act = (label, fn) => sbtn(s, label, () => { closeSheet(); fn(); });
+      sbtn(s, "📄 Choose another document…", choose);
+      act(hideDone ? "Show completed lines" : "Hide completed lines", () => { hideDone = !hideDone; writeLs("hideDone", hideDone); draw(); });
+      act("▾ Unfold everything", unfold);
+      act("▸ Fold everything", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); });
+      act("↻ Refresh from WorkFlowy", async () => { await st.saved(); await reload(true); toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
+      if (!local()) act("↗ Open in WorkFlowy", () => window.open(render.link(doc), "_blank", "noopener"));
+      sbtn(s, "Close", closeSheet, "cancel");
+    });
+  };
+  async function unfold() {
+    let left = UNFOLD_MAX, more = false; reloading = true;
+    try { for (let level = [doc]; level.length;) { const next = []; for (const id of level) { const e = await st.load(id); for (const c of e.children) { if (c.childCount === 0 || (hideDone && c.completedAt) || next.includes(c.id)) continue; if (open.has(c.id) || left-- > 0) { if (!open.has(c.id)) open.add(c.id); if (!isTable(c) && left > 0) next.push(c.id); } else more = true; } } level = left > 0 ? next : []; if (left <= 0) more = true; } }
+    catch (e) { toast(e.message); }
+    finally { reloading = false; keepOpen(); draw(); }
+    if (more) toast("A big document: unfolded the first part of it");
+  }
+  function choose() {
+    openSheet((s) => {
+      head(s, "Open a document", "Any line of your outline can be one.");
+      const inp = mk("input", "dvfind"); inp.type = "search"; inp.placeholder = local() ? "Search your outline" : "Search, or paste a WorkFlowy link"; inp.setAttribute("aria-label", "Search"); inp.autocapitalize = "off";
+      const out = mk("div", "dvhits"); s.append(inp, out);
+      const row = (id, label, path) => { const b = mk("button", "sbtn"); b.append(mk("div", "", label || "(empty)")); if (path) b.append(mk("div", "sub", path)); b.onclick = () => openDoc(id); out.append(b); };
+      const start = async () => {
+        out.textContent = ""; const seen = new Set();
+        const list0 = recent(); if (list0.length) { out.append(mk("div", "dvgrp", "Recent")); for (const r of list0) { seen.add(r.id); row(r.id, r.name); } }
+        const my = ++find; let e = null; try { e = await st.load(TOP); } catch (x) { if (my === find) out.append(mk("div", "sub", "Couldn't read your outline: " + x.message)); return; }
+        if (my !== find) return;
+        out.append(mk("div", "dvgrp", "Top level of your outline")); if (!seen.has(TOP)) row(TOP, "Home", "Your whole outline");
+        for (const c of e.children) if (c.childCount !== 0 && !seen.has(c.id)) row(c.id, shownName(c));
+      };
+      let find = 0, timer = 0;
+      const run = async () => {
+        const q = inp.value.trim(); if (!q) return start(); const my = ++find;
+        const id = /workflowy\.com|^[0-9a-f-]{12,36}$/i.test(q) ? parseNodeLink(q) : ""; out.textContent = "";
+        if (id) return row(id, "Open the line this link points to");
+        out.append(mk("div", "sub", "Searching…"));
+        try {
+          const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: "0", todos: "0", notes: "0" })); if (my !== find) return; out.textContent = "";
+          if (!r.total) out.append(mk("div", "sub", "No matches."));
+          for (const h of r.hits) row(h.id, render.plain(h.name), (h.path || []).map((p) => render.plain(p)).join(" › ") || "Top level");
+        } catch (e) { if (my === find) { out.textContent = ""; out.append(mk("div", "sub", "Couldn't search: " + e.message)); } }
+      };
+      inp.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 300); };
+      sbtn(s, "Cancel", closeSheet, "cancel"); start();
+    });
+  }
+
+  /* ---------- on or off, and the ways in ---------- */
+  let on = readLs("on", false);                                       // the last answer, so the menu knows it offline too
+  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(); on = !!(s.enabled && s.onPhone); writeLs("on", on); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
+  ask4(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ask4(); });
+  const enter = () => { if (navigator.onLine === false) { closeSheet(); toast("Document view needs a connection"); return; } const last = readLs("last", null); if (last) openDoc(last); else choose(); };
+  (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view" + (navigator.onLine === false ? " (needs a connection)" : ""), enter); });
+  (window.wbItemMenu = window.wbItemMenu || []).push((s, n) => { if (on && n && n.id && !/^(tmp|off)/.test(n.id)) sbtn(s, "📄 Open as document", () => openDoc(n.id)); });
+  ol.phone = { open: openDoc, close };
+})();

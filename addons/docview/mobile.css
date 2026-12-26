@@ -1,0 +1,70 @@
+/* Document view on the phone page (src/phone.js). Colors are the page's own (--card, --accent …), so it follows its look. */
+.dvp { position: fixed; top: 0; left: 0; right: 0; height: 100dvh; z-index: 18; display: flex; flex-direction: column; background: var(--bg); }      /* under the sheet and its shade */
+.dvp[hidden], .dvbar[hidden] { display: none; }
+.dvp > header { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.dvname { flex: 1; min-width: 0; border: 0; background: none; padding: 0 4px; text-align: left; cursor: pointer; }
+.dvname span { display: block; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvname span::after { content: " ▾"; color: var(--muted); font-weight: 400; }
+.dvname small { display: block; min-height: 17px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvp .ib:disabled { opacity: .4; }
+.dvlist { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; background: var(--card); padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
+.dvr { display: flex; align-items: flex-start; min-height: 44px; padding-left: calc(2px + var(--d, 0) * 20px); border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dvf { flex: none; width: 34px; min-height: 44px; border: 0; background: none; padding: 0; color: var(--accent); font-size: 20px; line-height: 44px; text-align: center; }
+.dvm { flex: none; min-width: 26px; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 15px; line-height: 44px; text-align: center; }
+.dvck { font-size: 22px; color: var(--accent); min-width: 34px; margin-left: -4px; }
+.dvx { flex: 1; min-width: 0; padding: 11px 4px 10px; }
+.dvt { overflow-wrap: anywhere; }
+.dvt a { color: var(--accent); }
+.dvt code { background: var(--col); border-radius: 4px; padding: 0 4px; }
+.dvt .olempty { color: var(--muted); font-style: italic; }
+.dvr.done .dvt { color: var(--muted); text-decoration: line-through; }
+.dv-h1 .dvt { font-size: 21px; font-weight: 700; line-height: 1.25; }
+.dv-h2 .dvt { font-size: 18px; font-weight: 700; }
+.dv-h3 .dvt { font-weight: 700; }
+.dv-h1 .dvm, .dv-h2 .dvm, .dv-h3 .dvm { font-size: 11px; font-weight: 700; }
+.dv-quote-block .dvt { border-left: 3px solid var(--border); padding-left: 8px; }
+.dv-code-block .dvt { font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+.dvn { margin-top: 2px; font-size: 13px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dvc { flex: none; line-height: 44px; font-size: 13px; color: var(--muted); }
+.dvmore { flex: none; width: 40px; min-height: 44px; border: 0; background: none; padding: 0; color: var(--muted); font-size: 18px; line-height: 44px; }
+.dved { background: color-mix(in srgb, var(--accent) 10%, var(--card)); box-shadow: inset 3px 0 0 var(--accent); }
+.dvta { flex: 1; min-width: 0; margin: 0; padding: 11px 12px 10px 4px; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 16px; resize: none; overflow: hidden; -webkit-user-select: text; user-select: text; }
+.dvlift { opacity: .35; }
+.dvdrop { position: absolute; right: 8px; left: calc(36px + var(--d, 0) * 20px); height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.dvsay { padding: 10px 12px 10px calc(38px + var(--d, 0) * 20px); color: var(--muted); font-size: 14px; }
+.dvadd { display: block; width: 100%; padding: 14px 12px 14px 38px; border: 0; background: none; color: var(--accent); text-align: left; }
+.dvfix { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.dvgrid { margin: 8px 12px 12px calc(16px + var(--d, 0) * 20px); overflow-x: auto; }
+.dvgrid table { border-collapse: collapse; font-size: 14px; }
+.dvgrid th, .dvgrid td { border: 1px solid var(--border); padding: 6px 9px; text-align: left; vertical-align: top; min-width: 70px; max-width: 220px; overflow-wrap: anywhere; }
+.dvgrid th { background: var(--col); }
+.dvbar { flex: none; display: flex; gap: 4px; padding: 5px 6px; background: var(--col); border-top: 1px solid var(--border); }
+.dvbar button { flex: 1; min-width: 0; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: 18px; }
+.dvbar button:active { background: var(--col); }
+.dvnote { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--bg); }
+.dvnote header { border-bottom: 1px solid var(--border); padding-bottom: 10px; background: var(--card); }
+.dvnt { flex: 1; min-width: 0; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvnote textarea { flex: 1; min-height: 0; padding: 14px; border: 0; outline: 0; resize: none; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; line-height: 1.5; }
+.dvask { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; padding: 18px; background: rgba(0,0,0,.45); }
+.dvbox { width: 100%; max-width: 420px; max-height: 80dvh; overflow-y: auto; padding: 16px; border-radius: 16px; background: var(--card); }
+.dvbox h3 { margin: 0 0 6px; font-size: 17px; overflow-wrap: anywhere; }
+.dvbox p { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.dvboth b { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.dvboth div { padding: 8px 10px; border-radius: 8px; background: var(--col); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dvlost { width: 100%; min-height: 110px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
+.dvfind { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; font-size: 16px; }
+.dvhits { max-height: 55dvh; overflow: auto; margin-top: 8px; }
+.dvhits .sub { margin: 0; }
+.dvgrp { margin: 10px 0 2px; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--muted); }
+/* WorkFlowy's text colors and highlights: the same as in page.html */
+.olclr-c-red { color: #dc2626; } .olclr-c-orange { color: #ea580c; } .olclr-c-yellow { color: #b45309; } .olclr-c-green { color: #16a34a; }
+.olclr-c-blue { color: #2563eb; } .olclr-c-purple { color: #9333ea; } .olclr-c-pink { color: #db2777; } .olclr-c-sky { color: #0284c7; }
+.olclr-c-teal { color: #0d9488; } .olclr-c-gray, .olclr-c-grey { color: #6b7280; }
+.olclr[class*="olclr-bc-"] { border-radius: 3px; padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* a highlight keeps dark words for contrast, unless a text color was chosen too */
+.olclr[class*="olclr-bc-"]:not([class*="olclr-c-"]) { color: #1f2937; border-radius: 3px; padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.olclr-bc-red { background: #fecaca; } .olclr-bc-orange { background: #fed7aa; } .olclr-bc-yellow { background: #fef08a; } .olclr-bc-green { background: #bbf7d0; }
+.olclr-bc-blue { background: #bfdbfe; } .olclr-bc-purple { background: #e9d5ff; } .olclr-bc-pink { background: #fbcfe8; } .olclr-bc-sky { background: #bae6fd; }
+.olclr-bc-teal { background: #99f6e4; } .olclr-bc-gray, .olclr-bc-grey { background: #e5e7eb; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .olclr-c-red { color: #f87171; } :root:not([data-theme="light"]) .olclr-c-orange { color: #fb923c; } :root:not([data-theme="light"]) .olclr-c-yellow { color: #facc15; } :root:not([data-theme="light"]) .olclr-c-green { color: #4ade80; } :root:not([data-theme="light"]) .olclr-c-blue { color: #60a5fa; } :root:not([data-theme="light"]) .olclr-c-purple { color: #c084fc; } :root:not([data-theme="light"]) .olclr-c-pink { color: #f472b6; } :root:not([data-theme="light"]) .olclr-c-sky { color: #38bdf8; } :root:not([data-theme="light"]) .olclr-c-teal { color: #2dd4bf; } :root:not([data-theme="light"]) .olclr-c-gray { color: #9ca3af; } }
+:root[data-theme="dark"] .olclr-c-red { color: #f87171; } :root[data-theme="dark"] .olclr-c-orange { color: #fb923c; } :root[data-theme="dark"] .olclr-c-yellow { color: #facc15; } :root[data-theme="dark"] .olclr-c-green { color: #4ade80; } :root[data-theme="dark"] .olclr-c-blue { color: #60a5fa; } :root[data-theme="dark"] .olclr-c-purple { color: #c084fc; } :root[data-theme="dark"] .olclr-c-pink { color: #f472b6; } :root[data-theme="dark"] .olclr-c-sky { color: #38bdf8; } :root[data-theme="dark"] .olclr-c-teal { color: #2dd4bf; } :root[data-theme="dark"] .olclr-c-gray { color: #9ca3af; }
