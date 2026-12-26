@@ -1094,7 +1094,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (mine && v === "outline") { for (const p of upFrom(mine.id)) open.add(p); keepOpen(); }      // it may be inside a folded line
     const back = came && came.doc === doc && Math.abs(came.y - list.scrollTop) < 2 && came.line === lines.get(doc);
     const at = back ? came.at : mine || (list.scrollTop > 0 ? placeNow() : null);      // back: nothing moved since the last switch: the place it came from
-    mode = v; writeLs("view", v); keep = v === "writer" ? at : null; list.scrollTop = 0; lastPage = 0; list.textContent = ""; draw();
+    mode = v; viewBefore = null; writeLs("view", v); keep = v === "writer" ? at : null; list.scrollTop = 0; lastPage = 0; list.textContent = ""; draw();
     if (v === "outline" && at) for (const id of [at.id, ...upFrom(at.id)]) {      // the same line, or the folded one it is in
       const el = [...list.querySelectorAll(".dvr")].find((x) => x.dataset.id === id); if (el) { list.scrollTop = el.offsetTop - Math.max(0, at.off); break; }
     }
@@ -1419,12 +1419,21 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   /* ---------- documents ---------- */
   const recent = () => readLs("recent", []).filter((x) => x && x.id);
   function remember() { const e = st.peek(doc); if (!e) return; writeLs("last", doc); writeLs("recent", [{ id: doc, name: doc === TOP ? "Home" : hushed(e).slice(0, 120) }, ...recent().filter((x) => x.id !== doc)].slice(0, RECENT)); }
+  // The lines chosen in the phone page's Settings, by their names there; the ones that aren't set are left out
+  const shortcuts = () => [["📥", inbox], ["📝", notesLoc], ["☑", listsLoc]].filter(([, x], k, all) => x && x.id && all.findIndex(([, y]) => y && y.id === x.id) === k).map(([icon, x]) => ({ id: x.id, icon, name: render.plain(x.name).trim() || "(empty)" }));
+  // Pages always opens in Writer, as on the desktop: a page's text is its note, and Writer shows notes in full. The view you
+  // had comes back with the next document you choose.
+  let viewBefore = null;
+  function viewFor(id, deeper) {
+    if (notesLoc && id === notesLoc.id) { if (mode !== "writer") { viewBefore = mode; mode = "writer"; } }
+    else if (viewBefore && !deeper) { mode = viewBefore; viewBefore = null; }
+  }
   async function openDoc(id, deeper) {
     if (navigator.onLine === false) { toast("Document view needs a connection"); return; }
     finish(); closeSheet(); $("toast").style.display = "none";
     const wasOpen = !panel.hidden;
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
-    doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
+    viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
     if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
     panel.hidden = false; fit(); draw(); list.scrollTop = 0;
     try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode === "outline") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
@@ -1470,8 +1479,9 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
       const out = mk("div", "dvhits"); s.append(inp, out);
       const row = (id, label, path) => { const b = mk("button", "sbtn"); b.append(mk("div", "", label || "(empty)")); if (path) b.append(mk("div", "sub", path)); b.onclick = () => openDoc(id); out.append(b); };
       const start = async () => {
-        out.textContent = ""; const seen = new Set();
-        const list0 = recent(); if (list0.length) { out.append(mk("div", "dvgrp", "Recent")); for (const r of list0) { seen.add(r.id); row(r.id, r.name); } }
+        out.textContent = ""; const quick = shortcuts(), seen = new Set(quick.map((x) => x.id));
+        if (quick.length) { out.append(mk("div", "dvgrp", "Shortcuts")); for (const x of quick) row(x.id, x.icon + " " + x.name); }
+        const list0 = recent().filter((x) => !seen.has(x.id)); if (list0.length) { out.append(mk("div", "dvgrp", "Recent")); for (const r of list0) { seen.add(r.id); row(r.id, r.name); } }
         const my = ++find; let e = null; try { e = await st.load(TOP); } catch (x) { if (my === find) out.append(mk("div", "sub", "Couldn't read your outline: " + x.message)); return; }
         if (my !== find) return;
         out.append(mk("div", "dvgrp", "Top level of your outline")); if (!seen.has(TOP)) row(TOP, "Home", "Your whole outline");
@@ -1495,12 +1505,15 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   }
 
   /* ---------- on or off, and the ways in ---------- */
+  let button = readLs("button", false);                               // a button beside Pages and Checklists: on this phone only, off until it is ticked
   let on = readLs("on", false);                                       // the last answer, so the menu knows it offline too
-  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(); on = !!(s.enabled && s.onPhone); writeLs("on", on); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
+  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on && button) window.draw(); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
   ask4(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ask4(); });
   const enter = () => { if (navigator.onLine === false) { closeSheet(); toast("Document view needs a connection"); return; } const last = readLs("last", null); if (last) openDoc(last); else choose(); };
   (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view" + (navigator.onLine === false ? " (needs a connection)" : ""), enter); });
   (window.wbItemMenu = window.wbItemMenu || []).push((s, n) => { if (on && n && n.id && !/^(tmp|off)/.test(n.id)) sbtn(s, "📄 Open as document", () => openDoc(n.id)); });
+  (window.wbExtras = window.wbExtras || []).push((row) => { if (!on || !button) return; const b = mk("button", "", "📄 Document"); b.onclick = enter; row.append(b); row.classList.add("dvrow"); });
+  (window.wbSettings = window.wbSettings || []).push(({ row, check }) => { if (on) row("Document button", "Opens Document view, beside Pages and Checklists. On this phone only.", check(button, (v) => { button = v; writeLs("button", v); window.draw(); })); });
   ol.phone = { open: openDoc, close };
 })();
 })();

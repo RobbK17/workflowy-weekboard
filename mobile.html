@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.29">
+<meta name="version" content="1.6.30">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -2032,6 +2032,7 @@ function drawExtras() {
     b.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } view = view === "lists" ? "day" : "lists"; draw(); if (view === "lists") loadLists().catch((e) => err(e.message)); };
     row2.appendChild(b);
   }
+  for (const add of window.wbExtras || []) { try { add(row2); } catch (e) { console.error("Add-on button failed:", e); } }      // add-ons put a button beside Pages and Checklists here (window.wbExtras, board 1.6.30)
   if (row1.children.length) box.appendChild(row1);
   if (row2.children.length) box.appendChild(row2);
   box.style.display = box.children.length ? "" : "none";
@@ -3467,6 +3468,7 @@ function openSettings() {
     row("Hide estimates", "Hides the ⏱ badge. Time blocks still show their length.", check(hideEst, (v) => { hideEst = v; store.set("m.hideEst", v ? "1" : "0"); draw(); }));
     row("Show past due", "Open tasks from the last 14 days.", check(showLate, (v) => { showLate = v; store.set("m.showLate", v ? "1" : "0"); if (!v && view === "late") view = "day"; draw(); if (v) loadWeek(true); }));
     row("Show upcoming", "Tasks in the next 14 days.", check(showSoon, (v) => { showSoon = v; store.set("m.showSoon", v ? "1" : "0"); if (!v && view === "soon") view = "day"; draw(); if (v) loadWeek(true); }));
+    for (const add of window.wbSettings || []) { try { add({ row, check, pick }); } catch (e) { console.error("Add-on setting failed:", e); } }      // and their own switches here: row(title, text, control)
     const calBox = check(calShow, (v) => { calShow = v; store.set("m.cal", v ? "1" : "0"); draw(); });
     const calRow = row("Show calendar agenda", "Checking the calendar…", calBox), calSub = calRow.querySelector("small");
     let calHrsRow = null;
