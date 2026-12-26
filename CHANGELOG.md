@@ -3,6 +3,7 @@
 ## 1.6.34 (2026-12-26)
 
 - **Earlier searches on the phone:** **▾** at the right of the search box lists your last 10 searches, in Search on the day view and in Document view. Tap one to run it, **✕** to forget it, or **Clear all**. A search is remembered when you tap one of its results or press the keyboard's search key, and only on that phone.
+- **How many were found:** Search on the phone says it beside **Include completed**, such as "12 found". It counts every match, also when only the first 30 are listed.
 
 Copy `index.html`, `mobile.html` and `server.js`, then restart.
 

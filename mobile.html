@@ -179,7 +179,8 @@
   .sbox { display: flex; border: 1px solid var(--border); border-radius: 8px; background: var(--card); overflow: hidden; } .sbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .sbox input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 10px; border: 0; outline: none; background: none; color: inherit; } .sbox button { flex: none; width: 46px; border: 0; border-left: 1px solid var(--border); background: none; font-size: 18px; cursor: pointer; } .sbox button[aria-expanded="true"] { background: var(--col); color: var(--accent); }
   /* the earlier searches, in the place of what is under the box */
-  #sheet.srch .spast { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: 4px; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.22); } #sheet.srch.past > :is(.sseg, label.sub, .sres) { display: none !important; } #sheet.srch.past .cancel { margin-top: auto; }
+  #sheet.srch .spast { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: 4px; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.22); } #sheet.srch.past > :is(.sseg, .sopt, .sres) { display: none !important; } #sheet.srch.past .cancel { margin-top: auto; }
+  .sopt { display: flex; align-items: center; gap: 12px; margin: 8px 0 10px; } #sheet .sopt .sub { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; } .sopt b { font-size: 13px; font-weight: 600; }
   .spast div { display: flex; border-bottom: 1px solid var(--border); } .spast button { min-height: 46px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; } .spast .st { flex: 1; min-width: 0; padding: 8px 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .spast .sx { flex: none; width: 46px; color: var(--muted); } .spast .sall { width: 100%; padding: 8px 14px; text-align: left; color: var(--accent); font-size: 14px; }
   #sheet h3 { margin: 0 0 4px; font-size: 15px; overflow-wrap: anywhere; }
   #sheet .sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
@@ -1553,19 +1554,19 @@ function openSearch(term, page) {
     drop.onclick = () => showPast(!s.classList.contains("past")); past.onmousedown = drop.onmousedown = (e) => e.preventDefault();      // the keyboard stays as it is
     const out = document.createElement("div"); out.className = "sres"; s.classList.add("srch");
     const done = document.createElement("button"); done.type = "button"; done.className = "sbtn cancel"; done.textContent = "Close"; done.onclick = closeSheet;
-    const incl = document.createElement("label"); incl.className = "sub"; incl.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:8px";
+    const incl = document.createElement("label"); incl.className = "sub"; const opt = document.createElement("div"), found = document.createElement("b"); opt.className = "sopt"; found.setAttribute("role", "status"); opt.append(incl, found);      // found: how many match, also those not listed
     const inclCb = document.createElement("input"); inclCb.type = "checkbox"; inclCb.checked = store.get("searchDone", "0") === "1";       // off by default, remembered on this phone
     incl.append(inclCb, "Include completed");
     inclCb.onchange = () => { store.set("searchDone", inclCb.checked ? "1" : "0"); run(); };
-    s.append(box, ...(here ? [seg] : []), incl, out, done); showPast(false);
+    s.append(box, ...(here ? [seg] : []), opt, out, done); showPast(false);
     let timer = null;
     const run = async () => {
-      const q = inp.value.trim(), my = ++searchSeq, inside = here; out.textContent = "";
+      const q = inp.value.trim(), my = ++searchSeq, inside = here; out.textContent = ""; found.textContent = "";
       if (!q) return;
       const m = document.createElement("div"); m.className = "sub"; m.textContent = "Searching…"; out.appendChild(m);
       try {
         const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) }));
-        if (my !== searchSeq) return; out.textContent = "";
+        if (my !== searchSeq) return; out.textContent = ""; found.textContent = r.total ? r.total.toLocaleString() + " found" : "";
         if (!r.total && inside && r.everywhere) {                    // nothing here, but there is elsewhere
           const e = document.createElement("div"), b = document.createElement("button"); e.className = "sub"; e.textContent = `${inclCb.checked ? "No matches" : "No open matches"} in ${page.name}.`;
           b.type = "button"; b.className = "sbtn"; b.style.cssText = "color:var(--accent);font-weight:600"; b.textContent = `Search everything (${r.everywhere.toLocaleString()} ${r.everywhere === 1 ? "match" : "matches"})`; b.onclick = () => side(false); out.append(e, b); return;
