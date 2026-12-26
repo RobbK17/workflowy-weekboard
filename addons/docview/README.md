@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.28) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.29) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -344,6 +344,7 @@ In **Writer** you read and write:
 
 **‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, folds or unfolds everything and gets a fresh copy from WorkFlowy.
 
+- **The line you are on** is marked with a blue edge: the last one you edited, ticked, moved, opened the menu or note of, or jumped to. Switching views keeps it in view when it was on the screen, and unfolds what it is in; when you had scrolled away from it, what you were looking at stays instead.
 - **It needs a connection.** Changes here never go into the phone page's *Make changes offline* queue. When a save fails, you get what you typed back, to copy.
 - A line or note changed elsewhere is never overwritten: it asks which text to keep.
 - Tables are shown, not edited. So are lines with encrypted text (🔒), and Unlock on the phone page doesn't open them here. Mirrored lines can't be deleted here.
@@ -588,6 +589,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.29:
+
+- **On the phone page:** the line you are on stays marked, and is the same one after switching between Outline and Writer. See [On the phone](#on-the-phone).
 
 1.7.28:
 

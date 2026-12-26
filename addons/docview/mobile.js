@@ -801,7 +801,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
   let dirty = false, reloading = false, holdDraw = 0, seq = 0;
   let open = new Set(readLs("open", [])), hideDone = readLs("hideDone", false);
   let mode = readLs("view", "outline") === "writer" ? "writer" : "outline";
-  const scrolls = new Map();
+  const scrolls = new Map(), lines = new Map();                       // for each document: how far it was scrolled, and the line you are on
   const keepOpen = () => writeLs("open", [...open].filter((x) => !String(x).startsWith("tmp-")).slice(-500));
   st.onWrite = () => { dirty = true; };                               // the day behind this screen has to be read again
 
@@ -925,12 +925,18 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
       const k = made.indexOf(pivot); pivot.before(...made.slice(0, k)); pivot.after(...made.slice(k + 1), ...end);
     } else list.replaceChildren(...made, ...end);
     list.scrollTop = at;
-    if (editing) focusEd();
+    if (editing) focusEd(); mark();
   }
   function focusEd() {
     grow(ed.ta);
     if (ed.fresh) { const p = ed.caret === undefined ? ed.ta.value.length : ed.caret; ed.fresh = false; ed.ta.focus({ preventScroll: true }); ed.ta.setSelectionRange(p, p); ed.el.scrollIntoView({ block: "nearest" }); }
   }
+  // The line you are on: the last one you edited, ticked, opened a menu or note of, moved or jumped to. Marked in both views.
+  function mark() {
+    for (const x of list.querySelectorAll(".dvcur")) { x.classList.remove("dvcur"); x.removeAttribute("aria-current"); }
+    const el = !ed && lines.has(doc) && byId(lines.get(doc)); if (el) { el.classList.add("dvcur"); el.setAttribute("aria-current", "true"); }
+  }
+  function onLine(id) { lines.set(doc, st.realId(id)); mark(); }
   // several changes, one redraw
   function batch(fn) { holdDraw++; try { return fn(); } finally { holdDraw--; draw(); } }
 
@@ -1030,7 +1036,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     if (el) list.scrollTop += el.getBoundingClientRect().top - from() - at.off;
     keep = reading && !box ? at : null; lastY = list.scrollTop;
     jump.hidden = heads.length < 2 || !!editing;
-    if (editing) focusEd();
+    if (editing) focusEd(); mark();
   }
   const byId = (id) => [...list.querySelectorAll("[data-id]")].find((x) => x.dataset.id === id);
   // the first line you can see, and how far it is from the top
@@ -1042,12 +1048,16 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
   let came = null;
   function switchView(v) {
     if (v === mode) return; finish();
-    const at = came && came.doc === doc && Math.abs(came.y - list.scrollTop) < 2 ? came.at : list.scrollTop > 0 ? placeNow() : null;      // not scrolled since the last switch: the place it came from
+    // what to keep in view: the line you are on, if it is on the screen; else the top of what you were reading
+    const cur = lines.has(doc) && byId(lines.get(doc)), box = list.getBoundingClientRect(), c = cur && cur.getBoundingClientRect(), mine = c && c.bottom > box.top + 4 && c.top < box.bottom - 20 ? { id: cur.dataset.id, off: c.top - box.top } : null;
+    if (mine && v === "outline") { for (const p of upFrom(mine.id)) open.add(p); keepOpen(); }      // it may be inside a folded line
+    const back = came && came.doc === doc && Math.abs(came.y - list.scrollTop) < 2 && came.line === lines.get(doc);
+    const at = back ? came.at : mine || (list.scrollTop > 0 ? placeNow() : null);      // back: nothing moved since the last switch: the place it came from
     mode = v; writeLs("view", v); keep = v === "writer" ? at : null; list.scrollTop = 0; lastPage = 0; list.textContent = ""; draw();
     if (v === "outline" && at) for (const id of [at.id, ...upFrom(at.id)]) {      // the same line, or the folded one it is in
       const el = [...list.querySelectorAll(".dvr")].find((x) => x.dataset.id === id); if (el) { list.scrollTop = el.offsetTop - Math.max(0, at.off); break; }
     }
-    came = { doc, at, y: list.scrollTop };
+    came = { doc, at, y: list.scrollTop, line: lines.get(doc) };
   }
   let lastY = 0;
   list.addEventListener("scroll", () => { if (mode !== "writer") return; const y = list.scrollTop; if (Math.abs(y - lastY) < 6) return; jump.classList.toggle("away", y > lastY && y > 40); lastY = y; }, { passive: true });
@@ -1057,7 +1067,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     head(s, "Jump to heading"); const inp = mk("input", "dvfind"), out = mk("div", "dvhits"); inp.type = "search"; inp.placeholder = "Find a heading"; inp.setAttribute("aria-label", "Find a heading"); inp.autocapitalize = "off";
     const fill = () => {
       const q = inp.value.trim().toLowerCase(), hits = heads.filter((h) => h.text.toLowerCase().includes(q)); out.textContent = "";
-      for (const h of hits) { const b = mk("button", "sbtn dvgo" + (h === now ? " now" : ""), h.text); b.style.setProperty("--d", q ? 0 : Math.min(h.depth, 4)); if (h === now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); const x = h.el.isConnected && h.el.dataset.id ? h.el : byId(h.id); if (x) { keep = null; list.scrollTop += x.getBoundingClientRect().top - list.getBoundingClientRect().top - 12; } }; out.append(b); }
+      for (const h of hits) { const b = mk("button", "sbtn dvgo" + (h === now ? " now" : ""), h.text); b.style.setProperty("--d", q ? 0 : Math.min(h.depth, 4)); if (h === now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); onLine(h.id); const x = h.el.isConnected && h.el.dataset.id ? h.el : byId(h.id); if (x) { keep = null; list.scrollTop += x.getBoundingClientRect().top - list.getBoundingClientRect().top - 12; } }; out.append(b); }
       if (!hits.length) out.append(mk("div", "sub", "No heading like that."));
     };
     inp.oninput = fill; s.append(inp, out); sbtn(s, "Cancel", closeSheet, "cancel"); fill(); const cur = out.querySelector(".now"); if (cur) out.scrollTop = cur.offsetTop - out.offsetTop - 60;
@@ -1073,7 +1083,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
       const m = edit.mark(v, ""), text = m ? m.text : v; if (!text.trim()) return null;
       const raw = edit.newName(text), id = st.create(ed.parent, ed.index, raw, m ? m.layout : ed.layout);
       if (m && m.done) st.setDone(id, true);
-      Object.assign(ed, { draft: false, id, base: raw, start: text }); if (ed.ta && m) ed.ta.value = text;
+      lines.set(doc, id); Object.assign(ed, { draft: false, id, base: raw, start: text }); if (ed.ta && m) ed.ta.value = text;
       return id;
     }
     const n = st.node(ed.id); if (!n) return null;
@@ -1088,7 +1098,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     if (ed && ed.id === id) return;
     if (edit.locked(n.name)) { finish(); toast("Encrypted text is edited on the desktop board"); return; }
     if (st.asking(id)) return;
-    batch(() => { commit(); const v = edit.flat(n.name); ed = { id, base: n.name, value: v, start: v, caret, fresh: true }; });
+    batch(() => { commit(); const v = edit.flat(n.name); ed = { id, base: n.name, value: v, start: v, caret, fresh: true }; lines.set(doc, id); });
   }
   function startDraft(parent, index, layout) { ed = { draft: true, parent, index, layout: layout || "bullets", value: "", start: "", fresh: true }; }
   function newLine() {                                               // Enter: a line after this one (after everything inside it), as on the desktop
@@ -1162,7 +1172,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     });
     if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" });
   }
-  function tick(id) { const n = st.node(id); if (!n) return; batch(() => { if (n.layoutMode === "todo") st.setDone(id, !n.completedAt); else st.setLayout(id, "todo"); }); }
+  function tick(id) { const n = st.node(id); if (!n) return; lines.set(doc, id); batch(() => { if (n.layoutMode === "todo") st.setDone(id, !n.completedAt); else st.setLayout(id, "todo"); }); }
 
   /* ---------- the bar above the keyboard ---------- */
   for (const [label, says, fn] of [
@@ -1192,7 +1202,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     }
     const row = e.target.closest(".dvr"); if (!row || row.classList.contains("dved") || e.target.closest("a")) return;
     const id = row.dataset.id, n = st.node(id); if (!n) return;
-    if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
+    if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; lines.set(doc, id); if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
     if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); return; }
     if (e.target.closest(".dvmore")) { finish(); lineMenu(id); return; }
     if (e.target.closest(".dvn")) { finish(); openNoteBox(id); return; }
@@ -1209,7 +1219,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     const els = [...list.querySelectorAll(":scope > .dvr")], byId = new Map(els.map((x) => [x.dataset.id, x]));
     drag = { r, x0: press.x, y: press.y, x: press.x, rest: rows.filter((q, i) => q.kind === "line" && (i < k || i >= end)).map((q) => ({ ...q, el: byId.get(q.id) })).filter((q) => q.el), raf: 0, to: null };
     for (const q of rows.slice(k, end)) { const x = q.id && byId.get(q.id); if (x) x.classList.add("dvlift"); }
-    press = null; swallow = true; if (navigator.vibrate) navigator.vibrate(40);
+    lines.set(doc, press.id); press = null; swallow = true; if (navigator.vibrate) navigator.vibrate(40);
     list.append(line);
     const loop = () => { if (!drag) return; const b = list.getBoundingClientRect(); if (drag.y < b.top + 50) list.scrollTop -= 8; else if (drag.y > b.bottom - 50) list.scrollTop += 8; aim(); drag.raf = requestAnimationFrame(loop); };
     loop();
@@ -1247,7 +1257,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
 
   /* ---------- a line's menu, its note, deleting it ---------- */
   function lineMenu(id) {
-    const n = st.node(id); if (!n) return; const ro = readOnly();
+    const n = st.node(id); if (!n) return; const ro = readOnly(); onLine(id);
     openSheet((s) => {
       head(s, shownName(n), render.mirrorText(n));
       const act = (label, fn, cls) => sbtn(s, label, () => { closeSheet(); fn(); }, cls);
@@ -1286,6 +1296,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     const n = st.node(id); if (!n) return;
     if (edit.locked(n.note)) { toast("This note has encrypted text: edit it on the desktop board"); return; }
     finish();
+    if (id !== doc) onLine(id);
     const raw = n.note || "", was = pageText(raw);
     const box = mk("div", "dvnote"), h = mk("header"), cancel = mk("button", "nbtn", "Cancel"), t = mk("div", "dvnt", shownName(n)), ok = mk("button", "nbtn go", "Save"), ta = mk("textarea", "nedit");
     box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Note"); ta.value = was; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note"); ta.readOnly = readOnly();
@@ -1329,6 +1340,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9
     if (ev.type === "id") {
       if (open.delete(ev.from)) { open.add(ev.to); keepOpen(); }
       if (ed) { if (ed.id === ev.from) ed.id = ev.to; if (ed.parent === ev.from) ed.parent = ev.to; }
+      for (const [d, x] of lines) if (x === ev.from) lines.set(d, ev.to);
       if (doc === ev.from) { doc = ev.to; remember(); }
     }
     if (ev.type === "rebuilt") open.add(ev.id);

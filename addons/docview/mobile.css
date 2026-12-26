@@ -28,6 +28,7 @@
 .dvc { flex: none; line-height: 44px; font-size: 13px; color: var(--muted); }
 .dvmore { flex: none; width: 40px; min-height: 44px; border: 0; background: none; padding: 0; color: var(--muted); font-size: 18px; line-height: 44px; }
 .dved { background: color-mix(in srgb, var(--accent) 10%, var(--card)); box-shadow: inset 3px 0 0 var(--accent); }
+.dvr.dvcur { background: color-mix(in srgb, var(--accent) 6%, var(--card)); box-shadow: inset 3px 0 0 var(--accent); }
 .dvta { flex: 1; min-width: 0; margin: 0; padding: 11px 12px 10px 4px; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 16px; resize: none; overflow: hidden; -webkit-user-select: text; user-select: text; }
 .dvlift { opacity: .35; }
 .dvdrop { position: absolute; right: 8px; left: calc(36px + var(--d, 0) * 20px); height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
@@ -80,6 +81,8 @@
 .dvw .dved .dvnum { min-width: 0; min-height: 0; padding: 0; font-size: inherit; line-height: inherit; }
 .dvw .dvta { padding: 0; font-size: inherit; line-height: inherit; } .dvw .dved.done .dvta { color: var(--muted); }
 .dvw .dved.dvh { font-weight: 700; line-height: 1.3; margin-top: 16px; } .dvw .dvsheet > .dved.dvh:first-child { margin-top: -4px; } .dvw .dvh1.dved { font-size: 23px; } .dvw .dvh2.dved { font-size: 19px; } .dvw .dvh4.dved { font-size: 16px; }
+.dvw .dvcur { margin: -4px -10px 6px; padding: 4px 10px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 6%, var(--card)); box-shadow: inset 3px 0 0 var(--accent); }
+.dvw .dvcur.dvh { margin-top: 16px; } .dvw .dvsheet > .dvcur:first-child { margin-top: -4px; }
 .dvw .dvadd { padding: 8px 6px 14px; }
 .dvstub { display: block; width: 100%; margin: 0 0 10px; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; background: none; color: var(--accent); text-align: left; font-size: 15px; }
 .dvjump { position: absolute; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--accent); color: #fff; font-size: 22px; box-shadow: 0 3px 12px rgba(0,0,0,.3); transition: transform .2s, opacity .2s; }
