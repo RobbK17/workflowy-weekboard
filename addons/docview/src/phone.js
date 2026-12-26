@@ -175,9 +175,17 @@
     const id = lines.has(doc) && st.realId(lines.get(doc)); if (!id || !st.node(id)) return [];
     const up = upFrom(id); return st.parentOf(up.length ? up[up.length - 1] : id) === doc ? [...up.reverse(), id] : [];
   }
+  let shownPath = "";
   function showWhere() {
-    const e = st.peek(doc), up = levels().slice(0, -1).map((id) => shownName(st.node(id)));
-    sub.textContent = st.pending ? "Saving…" : up.length ? "… › " + up.slice(-2).join(" › ") : e && doc !== TOP ? e.path.map((p) => render.plain(p.name)).join(" › ") || "Top level" : "Your whole outline";
+    if (st.pending) { sub.textContent = "Saving…"; shownPath = ""; return; }
+    const e = st.peek(doc); if (!e) { sub.textContent = ""; shownPath = ""; return; }
+    // the whole way: Home, what the document is in, the document, down to the line you are on
+    const all = ["Home", ...(doc === TOP ? [] : [...e.path.map((p) => render.plain(p.name).trim() || "(empty)"), shownName(e)]), ...levels().map((id) => shownName(st.node(id)))];
+    const key = all.join("\n") + sub.clientWidth; if (key === shownPath) return; shownPath = key;
+    // too long: levels in the middle become "…", never Home or the line itself
+    const put = (l) => { sub.textContent = l.join(" › "); return sub.scrollWidth <= sub.clientWidth; };
+    if (put(all)) return;
+    for (let from = 2; from < all.length; from++) if (put(["Home", "…", ...all.slice(from)])) return;
   }
   // a level inside the document: that line, on the screen and selected
   function goTo(id) { for (const p of upFrom(id)) open.add(p); keepOpen(); keep = null; draw(); select(id); const el = byId(id); if (el) el.scrollIntoView({ block: "center" }); }
