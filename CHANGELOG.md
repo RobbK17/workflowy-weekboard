@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.34 (2026-12-26)
+
+Includes Document view 1.7.37.
+
+- **Earlier searches on the phone:** **▾** at the right of the search box lists your last 10 searches, in Search on the day view and in Document view. Tap one to run it, **✕** to forget it, or **Clear all**. A search is remembered when you tap one of its results or press the keyboard's search key, and only on that phone.
+- **How many were found:** Search on the phone says it beside **Include completed**, such as "12 found". It counts every match, also when only the first 30 are listed.
+- **Pages** on the phone says how many there are under its name, such as "12 pages", as Inbox and Checklists say how many are open.
+- **‹ in Document view on the phone** unselects the selected line when there is no document to go back to, and stays in the document. Before, it left for the tab you were on last.
+
+Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
+
 ## 1.6.33 (2026-12-26)
 
 Includes Document view 1.7.36.
