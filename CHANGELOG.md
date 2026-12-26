@@ -1,5 +1,11 @@
 # Changelog
 
+## Document view 1.7.28 (2026-12-26)
+
+- **Writer on the phone:** Document view on the phone page has an **Outline | Writer** switch. Writer shows the document as a page, each main section on its own card, with its notes, tables and tick boxes. Tap a paragraph or heading to edit it right there; Enter adds a paragraph. **☰** jumps to a heading.
+
+Copy the `addons/docview` folder, then restart. It works with board 1.6.28.
+
 ## 1.6.28 (2026-12-26)
 
 Includes Document view 1.7.27.
