@@ -7,7 +7,7 @@ const pages = (() => {                                    // puts the pieces in 
   try { return require("./web/pages.js"); }
   catch (e) { console.error("The web folder is missing next to server.js. Since 1.6.24 it holds parts of the board: copy it here too, then start again."); process.exit(1); }
 })();
-const VERSION = "1.6.31";
+const VERSION = "1.6.32";
 
 const http = require("http");
 const https = require("https");
@@ -338,11 +338,22 @@ function hasTerm(text, t, whole) {
   return re.test(text);
 }
 
+// The ids of every line inside one, at any depth. A mirror's lines are its original's.
+function idsInside(id) {
+  const inside = new Set(), seen = new Set(), todo = [kidsSource(idx.byId.get(id))];
+  while (todo.length) {
+    const src = todo.pop(); if (seen.has(src)) continue; seen.add(src);
+    for (const c of idx.kids.get(src) || []) { inside.add(c.id); todo.push(kidsSource(c)); }
+  }
+  return inside;
+}
+
 // params.whole: match whole words only (used by the assistant; the Search window keeps matching parts of words)
+// params.within: only lines inside this one; the answer's "everywhere" is then how many match in the whole outline
 function search(params) {
   const { include: terms, exclude } = parseQuery(params.q);
-  if (!terms.length) return { terms, total: 0, hits: [] };
-  const found = [];
+  if (!terms.length) return { terms, total: 0, hits: [], ...(params.within ? { everywhere: 0 } : {}) };
+  let found = [];
   for (const n of idx.byId.values()) {
     if (!params.done && n.completedAt) continue;
     if (params.todos && n.layoutMode !== "todo") continue;
@@ -359,6 +370,8 @@ function search(params) {
     }
     if (ok) found.push({ n, nameHit });
   }
+  const everywhere = found.length;
+  if (params.within) { const inside = idsInside(params.within); found = found.filter(({ n }) => inside.has(n.id)); }
   found.sort((a, b) => (b.nameHit - a.nameHit) || (b.n.modifiedAt - a.n.modifiedAt));
   const hits = found.slice(params.offset, params.offset + params.limit).map(({ n, nameHit }) => ({
     id: n.id, name: stripHtml(n.name), path: pathNames(n),
@@ -366,7 +379,7 @@ function search(params) {
     ...(n.mirrorOrigin ? { mirror: true } : n.mirrorIds ? { mirrors: n.mirrorIds.length } : {}),
     snippet: nameHit ? "" : noteSnippet(n, terms),
   }));
-  return { terms, total: found.length, hits };
+  return { terms, total: found.length, hits, ...(params.within ? { everywhere } : {}) };
 }
 
 function sortedKids(id) {
@@ -557,8 +570,9 @@ async function serveSearch(url, res) {
   try {
     const { throttled } = await ensureIndex(p.get("refresh") === "1");
     const limit = Math.min(200, Math.max(1, Number(p.get("limit")) || 50));
-    const offset = Math.max(0, Number(p.get("offset")) || 0);
-    const r = search({ q: p.get("q") || "", notes: p.get("notes") !== "0", done: p.get("done") !== "0", todos: p.get("todos") === "1", offset, limit });
+    const offset = Math.max(0, Number(p.get("offset")) || 0), within = p.get("in") || "";
+    if (within && !idx.byId.has(within)) return sendJson(res, 404, { error: "That line isn't in the server's copy of your outline. It may be new (refresh) or deleted." });
+    const r = search({ within, q: p.get("q") || "", notes: p.get("notes") !== "0", done: p.get("done") !== "0", todos: p.get("todos") === "1", offset, limit });
     sendJson(res, 200, { ...r, offset, count: idx.byId.size, indexTime: idx.at, throttled });
   } catch (e) {
     sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message });

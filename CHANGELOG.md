@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.32 (2026-12-26)
+
+Includes Document view 1.7.35.
+
+- **Search inside a document on the phone:** Search in Document view's ⋯ menu has a switch, **This document | Everything**, and starts on this document each time. When nothing is found there, it says how many matches there are in everything. The words you searched for are bold.
+- The day view's Search is as it was. For add-ons and scripts: `/search` takes `in=<id>` to search inside one line.
+
+Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
+
 ## 1.6.31 (2026-12-26)
 
 Includes Document view 1.7.34.
