@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.37 (2026-12-26)
+
+Includes Document view 1.7.38. Fixes from a review of 1.6.29 to 1.6.36, all on the phone.
+
+- **A tab at the bottom reads the day again** when you leave an opened line with it. Until now something you had just added or ticked there could be missing on the week until you refreshed.
+- **Past due and Upcoming** are away again while a line is open.
+- **When encryption locks, nothing readable stays** in Search or another open sheet, or above an open note in Document view. Text you were typing stays.
+- **Changes made offline** are no longer held back when encryption locks while the page asks about them.
+- **Document view:** Info shows the level you choose in the path, stays on its line after a refresh, and a slow tap no longer changes the selected line later. The bar goes away when the selected line is out of sight.
+
+Copy `index.html`, `mobile.html`, `server.js` and the `addons/docview` folder, then restart.
+
 ## 1.6.36 (2026-12-26)
 
 - **Search on the phone numbers its results**, at the left edge, so you can see where you are in the list.

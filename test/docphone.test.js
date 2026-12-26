@@ -273,3 +273,24 @@ doc("‹ is there only when there is something to go back to, and always without
   await m.locator("#tabs [data-tab=week]").tap(); await m.evaluate(() => openSettings()); await m.locator("#sheet .tabrow", { hasText: "Document view" }).locator("input").tap(); await m.evaluate(() => closeSheet()); assert.equal(await m.locator("#tabs").isVisible(), false);
   await m.locator("#menu").tap(); await sheet("Document view"); await shows(top); await seen(true); await line("Paint").locator(".dvt").tap(); await m.locator("#dvPhone .dvbar").waitFor(); await back.tap(); assert.ok(await m.locator("#dvPhone").isVisible()); await seen(true); await back.tap(); assert.equal(await m.locator("#dvPhone").isVisible(), false); assert.deepEqual(await w.writes(), []);
 });
+const DEEP = [...SEED, { in: "Inside", name: "Deepest", type: "bullets" }];
+const card = (m, n) => until(n, async () => { const x = (await info(m)).name; if (x !== n) throw new Error(x); return true; }), into = (m, n) => m.locator(".dvirow", { hasText: n }).locator(".dvimain").tap();
+doc("Info: a level chosen in the path is shown, and a refresh stays on the line", async (h) => {
+  const { m, w, open, sheet } = h, back = m.locator("#dvPhone header").getByLabel("Back"), where = m.locator("#dvPhone .dvwhere"); await open(); await toInfo(m); await into(m, "First"); await card(m, "First big step"); await into(m, "Inside"); await card(m, "Inside");
+  await m.locator("#dvPhone header").getByLabel("Document menu").tap(); await sheet("Refresh from WorkFlowy"); await m.locator("#toast", { hasText: /Up to date|latest one/ }).waitFor(); await card(m, "Inside"); assert.match(await where.innerText(), /Inside$/); await back.tap(); await card(m, "First big step"); await into(m, "Inside"); await card(m, "Inside");
+  await where.tap(); await sheet("First big step"); await card(m, "First big step"); assert.match(await where.innerText(), /First big step$/); await back.tap(); await card(m, "Inside"); await where.tap(); await sheet("Plan"); await card(m, "Plan"); assert.deepEqual(await w.writes(), []);
+}, DEEP);
+doc("Info: a slow tap changes nothing once you have gone elsewhere", async (h) => {
+  const { m, w, open, line, key } = h; await open(); await toInfo(m); let go, asked = 0; const held = new Promise((ok) => { go = ok; }); await m.route("**/docview/children?*", async (r) => { asked++; await held; await r.continue(); });
+  await into(m, "First"); await until("asked", () => asked); await m.locator(".dvseg button", { hasText: "Outline" }).tap(); await line("Paint").locator(".dvt").tap(); assert.deepEqual(await current(m), ["Paint"]); go(); await sleep(500); assert.deepEqual(await current(m), ["Paint"]); await key("Unselect"); assert.deepEqual(await w.writes(), []);
+});
+doc("the bar goes when the selected line is out of sight", async (h) => {
+  const { m, w, open, line, fold, sheet, key, saved } = h, bar = m.locator("#dvPhone .dvbar"), menu = async (t) => { await m.locator("#dvPhone header").getByLabel("Document menu").tap(); await sheet(t); }; await open(); await fold("First"); await line("Inside").locator(".dvt").tap(); assert.ok(await bar.isVisible());
+  await menu("Close all branches"); assert.equal(await bar.isVisible(), false); await line("Paint").locator(".dvt").tap(); await menu("Open all branches"); assert.ok(await bar.isVisible(), "still in sight"); assert.deepEqual(await w.writes(), []);
+  await menu("Hide completed"); await line("Buy wood").locator(".dvt").tap(); await key("Task, or complete it"); await saved(); assert.equal(await bar.isVisible(), false);
+});
+doc("encrypted text: the title of an open note is hidden by the lock, and an older board's editor isn't used", async (h) => {
+  const { m, w, line, key } = h; await unlocking(h); await h.unlock("old pass"); await until("readable", async () => (await h.readable()).length === 2); await line("Code").locator(".dvt").tap(); await key("Note"); await m.locator(".dvnote", { hasText: "⟦4711⟧" }).waitFor(); await m.locator(".dvnote textarea").fill("typed"); await m.evaluate(() => lockCrypto("Locked"));
+  assert.equal(await m.locator(".dvnt").innerText(), "Code 🔒"); assert.equal(await m.locator(".dvnote textarea").inputValue(), "typed"); assert.deepEqual(await h.readable(), []); await m.locator(".dvnote button", { hasText: "Cancel" }).tap(); await m.locator(".dvask button", { hasText: "Discard" }).tap();
+  await line("Safe").waitFor(); await m.evaluate(() => { cryptDraw = undefined; }); await line("Safe").locator(".dvn").tap(); await m.locator("#toast", { hasText: "desktop board" }).waitFor(); assert.equal(await m.locator("#noteEditor.open").count(), 0); assert.deepEqual(await w.writes(), []);
+}, SECRET);
