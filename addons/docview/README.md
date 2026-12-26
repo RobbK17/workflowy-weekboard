@@ -319,7 +319,7 @@ Mark a line with **Track** (in the Details pane's **Versions** section) and the 
 
 ## On the phone
 
-With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in two views: **Outline**, an indented list like the [Outline view](#outline-view), and **Writer**, a page to read. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), or from the menu of a task, a group or a list: **📄 Open as document**.
+With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in two views: **Outline**, an indented list like the [Outline view](#outline-view), and **Writer**, the document as a page. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), or from the menu of a task, a group or a list: **📄 Open as document**.
 
 In **Outline**:
 
@@ -334,11 +334,12 @@ In **Outline**:
 | Everything else | The line's **⋯**: note, type, a line inside it, open it as the document, delete |
 | Undo | **↶** at the top |
 
-In **Writer** you read, and tick tasks:
+In **Writer** you read and write:
 
 - As on the desktop, a line with lines inside it is a heading and any other line is a paragraph. Each main section is on its own card. Main lines with nothing inside that follow each other share one card.
 - **☰** (bottom right; it hides while you scroll down) lists the headings: tap one to go there, or type part of its name.
-- A tap on a line opens it in Outline, ready to edit. A tap on a note opens the note.
+- Tap a paragraph or heading to edit it right there, with the same bar above the keyboard as in Outline. Tap a note to edit the note, or a tick box to complete a task.
+- **Enter** adds a paragraph below; after a heading, it is the first one under that heading. **+ Add paragraph** adds one at the end. Unlike on the desktop, paragraphs are never split or joined here: Enter leaves the text as it is, and Backspace at the start does nothing.
 - The whole document is read first, a few lists at a time. A very long one (more than 500 lines that have lines inside) ends in parts you tap to open on their own.
 
 **‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, folds or unfolds everything and gets a fresh copy from WorkFlowy.
@@ -346,7 +347,7 @@ In **Writer** you read, and tick tasks:
 - **It needs a connection.** Changes here never go into the phone page's *Make changes offline* queue. When a save fails, you get what you typed back, to copy.
 - A line or note changed elsewhere is never overwritten: it asks which text to keep.
 - Tables are shown, not edited. So are lines with encrypted text (🔒), and Unlock on the phone page doesn't open them here. Mirrored lines can't be deleted here.
-- Not on the phone: writing in Writer, the column views, the editor popup with its preview, formatting buttons, versions and export.
+- Not on the phone: splitting and joining paragraphs in Writer, the column views, the editor popup with its preview, formatting buttons, versions and export.
 
 ## Keyboard and mouse
 
@@ -590,7 +591,7 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 
 1.7.28:
 
-- **Writer on the phone page:** the document as a page to read, on cards, with **☰** to jump to a heading. See [On the phone](#on-the-phone).
+- **Writer on the phone page:** the document as a page, on cards. Tap a line to edit it there; **☰** jumps to a heading. See [On the phone](#on-the-phone).
 
 1.7.27:
 
