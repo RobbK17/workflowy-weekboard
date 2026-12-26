@@ -7,6 +7,8 @@ Includes Document view 1.7.36.
 - **More room on the phone:** Inbox, Pages and Checklists have their name in the top row, with how many are open, instead of the week and its arrows. The line with the name under it is gone. **Week** goes back to your day.
 - **Document view on the phone** has **‹** only when there is a document, or a line in Info, to go back to. While the tabs are out of view (all switched off, or covered by the bar of a selected line) it stays, as the way out.
 
+- **Search on an iPhone:** with the keyboard up, the results could get stuck after scrolling to their top, and the last ones were under the keyboard. Search now fits above the keyboard, and only the results scroll. The line that explains it is hidden while you type, for more room.
+
 Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
 
 ## 1.6.32 (2026-12-26)
