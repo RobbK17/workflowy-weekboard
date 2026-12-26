@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.35">
+<meta name="version" content="1.6.36">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -185,6 +185,8 @@
   #sheet h3 { margin: 0 0 4px; font-size: 15px; overflow-wrap: anywhere; }
   #sheet .sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
   .sbtn { display: block; width: 100%; text-align: left; padding: 14px 12px; margin: 0; border: none; border-bottom: 1px solid var(--border); background: none; font-size: 16px; cursor: pointer; }
+  .hit { display: grid; grid-template-columns: minmax(28px, auto) minmax(0, 1fr); column-gap: 4px; padding-left: 4px; } .hit::before { content: attr(data-n); grid-row: 1 / span 2; font-size: 13px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; } .hit > * { grid-column: 2; }      /* a search result, with its number */
+  .sbtn.more { color: var(--accent); font-weight: 600; text-align: center; border-bottom: none; border-radius: 0; }
   .sbtn:active { background: var(--col); }
   .sbtn.danger { color: #d43b3b; }
   .sbtn.cancel { border-bottom: none; color: var(--muted); text-align: center; }
@@ -1568,22 +1570,24 @@ function openSearch(term, page) {
     incl.append(inclCb, "Include completed");
     inclCb.onchange = () => { store.set("searchDone", inclCb.checked ? "1" : "0"); run(); };
     s.append(box, ...(here ? [seg] : []), opt, out, done); showPast(false);
-    let timer = null;
+    let timer = null; const count = (r) => { found.textContent = r.total ? r.total.toLocaleString() + " found" : ""; };
     const run = async () => {
       const q = inp.value.trim(), my = ++searchSeq, inside = here; out.textContent = ""; found.textContent = "";
       if (!q) return;
       const m = document.createElement("div"); m.className = "sub"; m.textContent = "Searching…"; out.appendChild(m);
       try {
-        const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) }));
-        if (my !== searchSeq) return; out.textContent = ""; found.textContent = r.total ? r.total.toLocaleString() + " found" : "";
+        const PAGE = 30, get = (offset) => getJson("/search?" + new URLSearchParams({ q, limit: String(PAGE), offset: String(offset), done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) })), r = await get(0);
+        if (my !== searchSeq) return; out.textContent = ""; count(r);
         if (r.total) { best = q; if (typed && document.activeElement !== inp) use(q); }      // the ✓ was pressed before the results were there
         if (!r.total && inside && r.everywhere) {                    // nothing here, but there is elsewhere
           const e = document.createElement("div"), b = document.createElement("button"); e.className = "sub"; e.textContent = `${inclCb.checked ? "No matches" : "No open matches"} in ${page.name}.`;
           b.type = "button"; b.className = "sbtn"; b.style.cssText = "color:var(--accent);font-weight:600"; b.textContent = `Search everything (${r.everywhere.toLocaleString()} ${r.everywhere === 1 ? "match" : "matches"})`; b.onclick = () => side(false); out.append(e, b); return;
         }
         if (!r.total) { const e = document.createElement("div"); e.className = "sub"; e.textContent = inclCb.checked ? "No matches." : "No open matches. Tick Include completed to search finished tasks too."; out.appendChild(e); return; }
-        for (const h of r.hits) {
-          const row = document.createElement("div"); row.className = "sbtn"; row.style.cssText = "text-align:left;white-space:normal";
+        const ids = new Set();
+        const list = (r, offset) => { for (const h of r.hits) {
+          if (ids.has(h.id)) continue; ids.add(h.id);                // the outline changed in between, and this one moved down
+          const row = document.createElement("div"); row.className = "sbtn hit"; row.dataset.n = ids.size; row.style.cssText = "text-align:left;white-space:normal";
           const t = document.createElement("div"), words = shown(dropRepeat(dropLeads(h.name))) || "(empty)"; t.textContent = h.todo ? (h.done ? "☑ " : "☐ ") : page ? "• " : ""; if (page) boldTerms(t, words, r.terms || []); else t.append(words);
           if (h.mirror || h.mirrors) { const mt = mirrorTagEl({ data: { mirror: h.mirror ? { origin_id: "x" } : { mirror_ids: Array(h.mirrors).fill("x") } } }); if (mt) t.appendChild(mt); }
           { const fc = fileClip(h); if (fc) t.prepend(fc); }
@@ -1591,7 +1595,14 @@ function openSearch(term, page) {
           row.append(t, pth); row.onclick = () => (use(q), page ? page.onHit(h) : zoomInto({ id: h.id, name: h.name }));
           out.appendChild(row);
         }
-        if (r.total > r.hits.length) { const e = document.createElement("div"); e.className = "sub"; e.textContent = `Showing ${r.hits.length} of ${r.total}. Add more words to narrow it down.`; out.appendChild(e); }
+        const next = offset + r.hits.length; if (!r.hits.length || next >= r.total) return;
+        const b = document.createElement("button"), label = `Show ${Math.min(PAGE, r.total - next)} more`; let err = null; b.type = "button"; b.className = "sbtn more"; b.textContent = label; b.onmousedown = (e) => e.preventDefault(); out.append(b);
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = "Searching…"; if (err) err.remove();
+          try { const m = await get(next); if (my !== searchSeq) return; b.remove(); count(m); list(m, next); }
+          catch (e) { if (my !== searchSeq) return; b.disabled = false; b.textContent = label; err = document.createElement("div"); err.className = "sub"; err.textContent = "Couldn't search: " + e.message; b.before(err); }
+        }; };
+        list(r, 0);
       } catch (e) { if (my === searchSeq) { out.textContent = ""; const x = document.createElement("div"); x.className = "sub"; x.textContent = "Couldn't search: " + e.message; out.appendChild(x); } }
     };
     inp.oninput = () => { const v = low(inp.value.trim()); if (typed && best && (!v || !(low(best).startsWith(v) || v.startsWith(low(best))))) { use(best); best = ""; } typed = true; showPast(false); clearTimeout(timer); timer = setTimeout(run, 350); };

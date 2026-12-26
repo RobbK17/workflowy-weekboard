@@ -77,7 +77,7 @@ phone("Search remembers the searches that were used, on this phone", async ({ m,
 });
 phone("Search says how many were found, also those that are not listed", async ({ m, w }) => {
   const n = m.locator("#sheet .sopt b"), says = (t) => until(t || "nothing", async () => { const x = await n.innerText(); if (x !== t) throw new Error(x); return true; }), search = async (t) => { await m.locator("#sheet input[type=search]").fill(t); await m.clock.fastForward(500); };
-  await m.evaluate(() => openSearch("")); await says(""); await search("result"); await says("34 found"); assert.equal(await m.locator("#sheet .sres .sbtn").count(), 30); assert.match(await m.locator("#sheet .sres").innerText(), /Showing 30 of 34/);
+  await m.evaluate(() => openSearch("")); await says(""); await search("result"); await says("34 found"); assert.equal(await m.locator("#sheet .sres .hit").count(), 30); assert.equal(await m.locator("#sheet .sres .more").innerText(), "Show 4 more");
   const [a, b] = [await m.locator("#sheet .sopt input").boundingBox(), await n.boundingBox()]; assert.ok(Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < 4 && b.x > a.x + 150, "on the same line, at the right");
   await m.locator("#sheet .sopt input").tap(); await says("35 found"); await m.locator("#sheet .sopt input").tap(); await says("34 found"); await search("result 34"); await says("1 found"); await search("nowhere"); await m.locator("#sheet .sres", { hasText: "No open matches" }).waitFor(); await says(""); await search("result"); await says("34 found"); await search(""); await says("");
   await m.route("**/search?*", (r) => r.fulfill({ status: 502, json: { error: "no luck" } })); await search("result"); await m.locator("#sheet .sres", { hasText: "Couldn't search" }).waitFor(); await says(""); assert.deepEqual(await w.writes(), []);
@@ -92,3 +92,14 @@ phone("Search remembers a search without Enter: a tap, the keyboard's ✓, Close
   await start(); await box.focus(); await box.fill("alpha"); await blur(); assert.equal(await kept(), ""); await m.clock.fastForward(500); await found(); await until("late results", async () => (await kept()) === "alpha");
   await m.locator("#sheet .sbox button").tap(); await m.locator("#sheet .spast .sx").tap(); await m.evaluate(() => closeSheet()); assert.equal(await kept(), "", "forgotten stays forgotten"); await m.evaluate(() => openSearch("alpha")); await found(); await m.evaluate(() => closeSheet()); assert.equal(await kept(), "", "a tapped tag isn't a search you typed"); assert.deepEqual(await w.writes(), []);
 });
+phone("Search numbers its results, and shows the rest of them 30 at a time", async ({ m, w }) => {
+  const nums = () => m.evaluate(() => [...document.querySelectorAll("#sheet .hit")].map((x) => +x.dataset.n)), more = m.locator("#sheet .sres .more"), upTo = (n) => until(n + " listed", async () => (await nums()).length === n), search = async (t) => { await m.locator("#sheet input[type=search]").fill(t); await m.clock.fastForward(500); };
+  await m.evaluate(() => openSearch("")); await search("entry"); await upTo(30); assert.equal(await more.innerText(), "Show 30 more");
+  assert.equal(await m.locator("#sheet .hit").nth(6).evaluate((x) => getComputedStyle(x, "::before").content), '"7"');
+  await m.locator("#sheet .sres").evaluate((x) => { x.scrollTop = 99999; }); const at = await m.locator("#sheet .sres").evaluate((x) => x.scrollTop);
+  await m.route("**/search?*", (r) => r.fulfill({ status: 502, json: { error: "no luck" } })); await more.tap(); await m.locator("#sheet .sres", { hasText: "Couldn't search: no luck" }).waitFor(); assert.equal((await nums()).length, 30, "what was there stays"); assert.equal(await more.innerText(), "Show 30 more"); await m.unroute("**/search?*");
+  await more.tap(); await upTo(60); assert.equal(await m.locator("#sheet .sres", { hasText: "Couldn't" }).count(), 0); assert.ok(await m.locator("#sheet .sres").evaluate((x) => x.scrollTop) >= at, "the list stays where it was"); assert.equal(await more.innerText(), "Show 4 more");
+  await more.tap(); await upTo(64); assert.equal(await more.count(), 0); assert.deepEqual(await nums(), Array.from({ length: 64 }, (_, i) => i + 1));
+  assert.equal(new Set(await m.locator("#sheet .hit > div:first-child").allInnerTexts()).size, 64, "each one once"); assert.equal(await m.locator("#sheet .sopt b").innerText(), "64 found");
+  await search("entry 64"); await upTo(1); assert.deepEqual(await nums(), [1], "a new search starts at 1"); assert.equal(await more.count(), 0); assert.deepEqual(await w.writes(), []);
+}, [...SEED, { in: null, name: "Long list", type: "bullets" }, ...Array.from({ length: 64 }, (_, i) => ({ in: "Long list", name: "Entry " + (i + 1) }))]);
