@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.32">
+<meta name="version" content="1.6.33">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -106,6 +106,8 @@
   #tabs { flex: none; display: flex; padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); border-top: 1px solid var(--border); background: var(--card); }
   #tabs[hidden] { display: none; }
   #tabs button { position: relative; flex: 1; min-width: 0; min-height: 46px; padding: 3px 0 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .place #prevW, .place #nextW, .place #today { display: none; }      /* a tab other than Week: its name in the top row, no week to move through */
+  .place:not(.zoomed) #dayname { display: none; } .place:not(.zoomed) #dayhead { padding-top: 0; padding-bottom: 0; }
   .sseg { display: flex; margin-top: 10px; padding: 3px; border-radius: 10px; background: var(--col); }
   .sseg button { flex: 1; min-height: 38px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
   .sseg button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
@@ -171,6 +173,9 @@
   /* bottom sheet */
   #shade { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; z-index: 20; }
   #sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: var(--card); border-radius: 16px 16px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); display: none; max-height: 85dvh; overflow-y: auto; box-shadow: 0 -8px 30px rgba(0,0,0,.25); }
+  /* Search: only the results scroll, and with the keyboard up the sheet is fitted to what is in view (fitSearch) */
+  #sheet.srch { flex-direction: column; overflow: hidden; } #sheet.srch > * { flex: none; } #sheet.srch .sres { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; margin-top: 8px; }
+  #sheet.srch.kb { bottom: auto; max-height: none; padding-bottom: 8px; } #sheet.srch.kb .sres { flex: 1 1 0; } #sheet.srch.kb h3 + .sub { display: none; }
   #sheet h3 { margin: 0 0 4px; font-size: 15px; overflow-wrap: anywhere; }
   #sheet .sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
   .sbtn { display: block; width: 100%; text-align: left; padding: 14px 12px; margin: 0; border: none; border-bottom: 1px solid var(--border); background: none; font-size: 16px; cursor: pointer; }
@@ -1530,7 +1535,7 @@ function openSearch(term, page) {
     seg.className = "sseg"; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Where to search");
     const press = () => { for (const [b, v] of sides) b.setAttribute("aria-pressed", String(v === here)); }, side = (v) => { if (here === v) return; here = v; press(); clearTimeout(timer); run(); }; press();
     inp.style.cssText = "width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:inherit";
-    const out = document.createElement("div"); out.style.cssText = "max-height:50vh;overflow:auto;margin-top:8px";
+    const out = document.createElement("div"); out.className = "sres"; s.classList.add("srch");
     const done = document.createElement("button"); done.type = "button"; done.className = "sbtn cancel"; done.textContent = "Close"; done.onclick = closeSheet;
     const incl = document.createElement("label"); incl.className = "sub"; incl.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:8px";
     const inclCb = document.createElement("input"); inclCb.type = "checkbox"; inclCb.checked = store.get("searchDone", "0") === "1";       // off by default, remembered on this phone
@@ -1975,6 +1980,7 @@ function drawView() {
     strip.appendChild(el);
   });
   $("strip").style.display = zoom.length || !["day", "late", "soon"].includes(view) ? "none" : "";      // a place needs no week above it if (zoom.length) $("extras").style.display = "none";
+  placeHead();
   $("addbar").style.display = !zoom.length && (view === "day" || view === "inbox") ? "flex" : "none";
   $("addin").placeholder = view === "inbox" ? "+ Add to " + inbox.name : "+ Add task";
   $("doneLabel").style.display = view === "day" && !zoom.length ? "" : "none";
@@ -2012,6 +2018,11 @@ function drawView() {
   for (const e of rest) appendEnt(e);
   list.scrollTop = keep;
   paintOffNote();
+}
+// The top row on Inbox, Pages and Checklists: the place's name instead of the week, with the number its tab shows
+function placeHead() {
+  const t = TABS.find((x) => x.id === view), n = t && t.count ? t.count() : 0; document.body.classList.toggle("place", !!t); document.body.classList.toggle("zoomed", !!zoom.length);
+  $("title").firstChild.data = !t ? "Week Board" : t.id === "inbox" ? inbox.name : t.says || t.label; if (t) $("range").textContent = n ? n.toLocaleString() + " open" : "";
 }
 // open tasks (top level and under bullets) of the given days, oldest first, with where each one sits
 function openIn(keys) {
@@ -2869,10 +2880,26 @@ function openZoomMenu(n) {
 /* ---------- bottom sheet ---------- */
 function openSheet(build) {
   $("toast").style.display = "none";                       // the toast would sit on top of the sheet's buttons
-  const s = $("sheet"); s.textContent = ""; build(s);
-  s.style.display = "block"; $("shade").style.display = "block";
+  const s = $("sheet"); s.textContent = ""; s.classList.remove("srch"); build(s);
+  s.style.display = s.classList.contains("srch") ? "flex" : "block"; fitSearch(); $("shade").style.display = "block";
 }
-function closeSheet() { $("sheet").style.display = "none"; $("shade").style.display = "none"; $("sheet").textContent = ""; }
+function closeSheet() { $("sheet").style.display = "none"; $("shade").style.display = "none"; $("sheet").textContent = ""; $("sheet").classList.remove("srch"); fitSearch(); }
+// The keyboard of an iPhone covers the page without making it smaller: the end of the results was under it, and a swipe that
+// went past their top moved the whole page, which then kept the next swipes. So Search is fitted to the part that is in view,
+// and only its results can be moved.
+function fitSearch() {
+  const s = $("sheet"), v = window.visualViewport, on = !!v && s.classList.contains("srch") && document.documentElement.clientHeight - v.height > 100;
+  s.classList.toggle("kb", on); s.style.top = on ? `calc(${v.offsetTop}px + env(safe-area-inset-top) + 4px)` : ""; s.style.height = on ? `calc(${v.height}px - env(safe-area-inset-top) - 4px)` : "";
+}
+if (window.visualViewport) for (const ev of ["resize", "scroll"]) window.visualViewport.addEventListener(ev, fitSearch);
+{
+  let y0 = 0, x0 = 0; const still = (e) => {
+    if (!$("sheet").classList.contains("srch") || !e.cancelable || e.touches.length > 1 || e.target.tagName === "INPUT") return;       // in the box, a swipe moves the cursor
+    const r = e.target.closest && e.target.closest(".sres"), dy = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0; if (Math.abs(dx) > Math.abs(dy)) return;
+    if (!r || (dy > 0 && r.scrollTop <= 0) || (dy < 0 && r.scrollTop + r.clientHeight >= r.scrollHeight - 1)) e.preventDefault();
+  };
+  for (const el of [$("sheet"), $("shade")]) { el.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; }, { passive: true }); el.addEventListener("touchmove", still, { passive: false }); }
+}
 $("shade").onclick = closeSheet;
 function sbtn(parent, text, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.className = "sbtn " + (cls || ""); b.textContent = text; b.onclick = fn; parent.appendChild(b); return b; }
 function head(parent, title, sub) {
