@@ -326,7 +326,7 @@
   const upFrom = (id) => { const up = []; for (let p = st.parentOf(id); p && p !== doc && !up.includes(p); p = st.parentOf(p)) up.push(p); return up; };
   let came = null;
   function switchView(v) {
-    if (v === mode) return; finish(); steps = [];
+    if (v === mode) return; finish(); steps = []; peeked.clear();
     // what to keep in view: the line you are on, if it is on the screen; else the top of what you were reading
     const cur = lines.has(doc) && byId(lines.get(doc)), box = list.getBoundingClientRect(), c = cur && cur.getBoundingClientRect(), mine = c && c.bottom > box.top + 4 && c.top < box.bottom - 20 ? { id: cur.dataset.id, off: c.top - box.top } : null;
     const cur0 = mode === "info" && lines.has(doc) ? st.realId(lines.get(doc)) : mine && mine.id;
@@ -343,6 +343,7 @@
      Counted by the server (info.js) from its copy of the outline, so a big branch costs the phone one request. A tap on a
      line inside makes that the line, like opening the next column on the desktop; ‹ goes back the same way. */
   let counted = null, counting = "", steps = [], whole = true;
+  const peeked = new Set();                                           // the lines of the list opened in place; closed again each time another line is shown
   const shut = new Set(readLs("infoShut", []));
   const infoLine = () => { const l = levels(); return l.length ? l[l.length - 1] : doc; };
   function leaveInfo() { if (mode === "info") switchView("outline"); }
@@ -363,7 +364,7 @@
   // Goes to a line of the list; its parents are read first, so it is known here and has a path
   async function stepTo(id, through) {
     try { for (const x of through || []) await st.load(x); if (id !== doc) await st.load(id); } catch (e) { toast("Couldn't open it: " + e.message); return; }
-    if (id === doc) lines.delete(doc); else lines.set(doc, id); picked = false; list.scrollTop = 0; draw();
+    if (id === doc) lines.delete(doc); else lines.set(doc, id); picked = false; peeked.clear(); list.scrollTop = 0; draw();
   }
   // through: the lines it is in, from the one shown down
   const go = (id, through) => { const from = infoLine(); if (from === id) return; steps.push(from); stepTo(id, through); };
@@ -378,15 +379,18 @@
     if (id !== doc) { const r = mk("div", "dviact"), a = mk("button", "nbtn", "Show in Outline"), m = mk("button", "nbtn", "⋯"); a.onclick = () => { switchView("outline"); select(id); }; m.setAttribute("aria-label", "Menu for " + shownName(n)); m.onclick = () => lineMenu(id); if (!readOnly()) { const ed1 = mk("button", "nbtn", "✎ Edit"); ed1.onclick = () => startEdit(id); r.append(ed1); } r.append(a, m); top.append(r); }
     if (d) {
       const inside = card(), kids = d.children.filter((c) => !(hideDone && c.completedAt)), gone = d.children.length - kids.length;
-      inside.append(mk("h3", "", isTable(n) ? "The table" : `What is inside (${(d.children.length + d.hidden).toLocaleString()})`));
+      const h3 = mk("h3", "", isTable(n) ? "The table" : `What is inside (${(d.children.length + d.hidden).toLocaleString()})`), under = (c) => c.children.filter((k) => !(hideDone && k.completedAt)), holds = kids.filter((c) => under(c).length || c.more); inside.append(h3);
+      if (holds.length) { const every = holds.every((c) => peeked.has(c.id)), b = mk("button", "dviall", every ? "Close all" : "Open all"); b.onclick = () => { for (const c of holds) if (every) peeked.delete(c.id); else peeked.add(c.id); draw(); }; h3.append(b); }
       if (isTable(n)) inside.append(tableEl(id)); else if (!d.children.length) inside.append(mk("p", "dvisub", "Nothing yet"));
       let num = 0;
-      const row = (c, deep, says, through) => { const b = mk("button", "dvirow" + (deep ? " deep" : "") + (c.completedAt ? " done" : "")), t = mk("span", "dvt"); b.dataset.go = c.id; const g = { todo: c.completedAt ? "☑" : "☐", numbered: ++num + ".", table: "▦", h1: "H1", h2: "H2", h3: "H3" }[c.layoutMode] || (c.mirror ? "◆" : "•"); if (c.layoutMode !== "numbered") num = 0; b.append(mk("span", "dvm", g)); t.append(render.name(c.name)); b.append(t); if (says) b.append(mk("small", "", says)); if (!deep && (c.lines || c.rows)) b.append(mk("span", "dvigo", "›")); b.onclick = () => go(c.id, through); inside.append(b); };
+      const row = (c, deep, says, through) => { const line = mk("div", "dvirow" + (deep ? " deep" : "") + (c.completedAt ? " done" : "")), b = mk("button", "dvimain"), t = mk("span", "dvt"), more = !deep && holds.includes(c);
+        if (!deep) { const on = peeked.has(c.id), f = mk(more ? "button" : "span", "dvf", more ? (on ? "▾" : "▸") : ""); if (more) { f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Close " : "Open ") + shownName(c)); f.onclick = () => { if (on) peeked.delete(c.id); else peeked.add(c.id); draw(); }; } if (holds.length) line.append(f); }
+        const g = { todo: c.completedAt ? "☑" : "☐", numbered: ++num + ".", table: "▦", h1: "H1", h2: "H2", h3: "H3" }[c.layoutMode] || (c.mirror ? "◆" : "•"); if (c.layoutMode !== "numbered") num = 0; b.append(mk("span", "dvm", g)); t.append(render.name(c.name)); b.append(t); if (says) b.append(mk("small", "", says)); if (!deep && (c.lines || c.rows)) b.append(mk("span", "dvigo", "›")); b.onclick = () => go(c.id, through); line.append(b); inside.append(line); };
       const size = (c) => (c.rows !== undefined ? many(c.rows, "row") : c.lines ? many(c.lines, "line") : "");
       for (const c of kids) {
-        row(c, false, size(c) + (c.lines && c.rows === undefined ? " · " + many(c.words, "word") : ""), [id]); const n0 = num; num = 0;
-        for (const k of c.children) if (!(hideDone && k.completedAt)) row(k, true, size(k), [id, c.id]);
-        if (c.more) { const b = mk("button", "dvirow deep more", `and ${c.more.toLocaleString()} more`); b.onclick = () => go(c.id, [id]); inside.append(b); } num = n0;
+        row(c, false, size(c) + (c.lines && c.rows === undefined ? " · " + many(c.words, "word") : ""), [id]); if (!peeked.has(c.id)) continue; const n0 = num; num = 0;
+        for (const k of under(c)) row(k, true, size(k), [id, c.id]);
+        if (c.more) { const b = mk("button", "dvimore", `and ${c.more.toLocaleString()} more`); b.onclick = () => go(c.id, [id]); inside.append(b); } num = n0;
       }
       if (gone) inside.append(mk("p", "dvisub", many(gone, "completed line") + " hidden")); if (d.hidden) inside.append(mk("p", "dvisub", `and ${d.hidden.toLocaleString()} more`));
       const fold = (key, label) => { const c = card(), b = mk("button", "dvifold", label + (shut.has(key) ? "  ▸" : "  ▾")); b.setAttribute("aria-expanded", String(!shut.has(key))); b.onclick = () => { if (shut.has(key)) shut.delete(key); else shut.add(key); writeLs("infoShut", [...shut]); draw(); }; c.append(b); return shut.has(key) ? null : c; };
@@ -749,7 +753,7 @@
     finish(); closeSheet(); $("toast").style.display = "none";
     const wasOpen = !panel.hidden;
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
-    steps = []; viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
+    steps = []; peeked.clear(); viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
     if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
     panel.hidden = false; tabsAgain(); fit(); draw(); list.scrollTop = 0;
     try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode !== "writer") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }

@@ -8,6 +8,7 @@ Includes Document view 1.7.34.
 - **You choose the tabs:** the phone page's Settings has a switch for each, under *Tabs at the bottom*. They are kept on that phone. With none on, there is no bar.
 - The tabs stay under Document view too, while no line is selected. Its own bar takes their place when one is.
 - **Open all branches** in Document view says it is working, counts along, shows each level as it opens, and says when it is done. It is faster too. Refresh says so as well.
+- **Info** shows one level, closed: **▸** opens a line in place, its name goes into it, and **Open all** opens every one. It starts closed each time.
 - The Document button of 1.6.30 is the **Doc** tab now.
 - For add-ons: `window.wbTabs` instead of `window.wbExtras` and `window.wbSettings` (see `addons/ADDONS.md`).
 

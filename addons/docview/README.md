@@ -345,7 +345,7 @@ In **Writer** you read and write:
 
 In **Info** you see the line you are on (or the document):
 
-- **What is inside:** its lines and what is in those, with how many lines and words each holds. Tap one to go into it, like opening the next column on the desktop; **‹** goes back the way you came. **✎ Edit** and **Show in Outline** take you to the line.
+- **What is inside:** its lines, with how many lines and words each holds. **▸** opens one in place (**Open all** opens every one; they are closed again the next time). Tap a name to go into it, like opening the next column on the desktop; **‹** goes back the way you came. **✎ Edit** and **Show in Outline** take you to the line.
 - **Numbers,** with everything inside or for the line only. Headings are counted as Writer shows them, a table counts as one line (its cells add words), and encrypted text isn't counted. Completed lines count, also when they are hidden.
 - **Details:** type, when it and anything inside it was last changed, the words in notes, and how many versions are kept ([Versions](#versions) are turned on for a line on the desktop).
 - The server counts from its copy of your outline, so a big branch is no problem.
