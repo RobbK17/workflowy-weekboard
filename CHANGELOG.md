@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.34 (2026-12-26)
+
+- **Earlier searches on the phone:** **▾** at the right of the search box lists your last 10 searches, in Search on the day view and in Document view. Tap one to run it, **✕** to forget it, or **Clear all**. A search is remembered when you tap one of its results or press the keyboard's search key, and only on that phone.
+
+Copy `index.html`, `mobile.html` and `server.js`, then restart.
+
 ## 1.6.33 (2026-12-26)
 
 Includes Document view 1.7.36.
