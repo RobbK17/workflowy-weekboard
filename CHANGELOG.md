@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.30 (2026-12-26)
+
+Includes Document view 1.7.32.
+
+- **A Document button on the phone:** tick **Document button** in the phone page's Settings for a **📄 Document** button beside Pages and Checklists. It is kept on that phone, and only there while Document view is on for the phone.
+- **Shortcuts on the phone:** the Inbox, Pages and Checklists you chose in the phone page's Settings are at the top of **Open a document**. Pages opens in Writer, where its notes show in full.
+- For add-ons: `window.wbExtras` and `window.wbSettings` on the phone page (see `addons/ADDONS.md`).
+
+Copy `index.html`, `mobile.html`, `server.js` and `addons/`, then restart.
+
 ## 1.6.29 (2026-12-26)
 
 Includes Document view 1.7.31.
