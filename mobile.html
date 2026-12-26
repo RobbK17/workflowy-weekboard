@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.31">
+<meta name="version" content="1.6.32">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -106,6 +106,9 @@
   #tabs { flex: none; display: flex; padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); border-top: 1px solid var(--border); background: var(--card); }
   #tabs[hidden] { display: none; }
   #tabs button { position: relative; flex: 1; min-width: 0; min-height: 46px; padding: 3px 0 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .sseg { display: flex; margin-top: 10px; padding: 3px; border-radius: 10px; background: var(--col); }
+  .sseg button { flex: 1; min-height: 38px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
+  .sseg button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   .tico { width: 22px; height: 22px; vertical-align: -5px; }
   #tabs span { display: block; height: 26px; font-size: 19px; line-height: 26px; } #tabs .tico { width: 24px; height: 24px; display: block; margin: 1px auto; }
   #tabs small { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1507,11 +1510,25 @@ function linkTags(el, text) {
 }
 // Search the whole outline (the same server search the desktop uses). Tap a result to open it.
 let searchSeq = 0;
-// onHit(hit): what a tap on a result does; without it, the line is opened on the week board's own list
-function openSearch(term, onHit) {
+// text with the words that were searched for in bold
+function boldTerms(el, text, terms) {
+  const low = text.toLowerCase(); let at = 0;
+  if (low.length === text.length) while (at < text.length) {
+    let from = -1, len = 0; for (const t of terms) { const i = low.indexOf(t, at); if (i !== -1 && (from === -1 || i < from || (i === from && t.length > len))) { from = i; len = t.length; } }
+    if (from === -1) break;
+    const b = document.createElement("b"); b.textContent = text.slice(from, from + len); el.append(text.slice(at, from), b); at = from + len;
+  }
+  el.append(text.slice(at));
+}
+// For a document (Document view): { onHit(hit): what a tap on a result does, id, name: the document to search in first, if it isn't everything }.
+// Without it, a result is opened on the week board's own list.
+function openSearch(term, page) {
   openSheet((s) => {
     head(s, "Search", "Words match anywhere in a task or its note. Use “quotes” for a phrase.");
-    const inp = document.createElement("input"); inp.type = "search"; inp.value = term || ""; inp.placeholder = "Search your outline"; inp.setAttribute("autocapitalize", "off"); inp.setAttribute("aria-label", "Search");
+    const inp = document.createElement("input"); inp.type = "search"; inp.value = term || ""; inp.placeholder = page && page.id ? "Search" : "Search your outline"; inp.setAttribute("autocapitalize", "off"); inp.setAttribute("aria-label", "Search");
+    let here = !!(page && page.id); const seg = document.createElement("div"), sides = [["This document", true], ["Everything", false]].map(([label, v]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => side(v); seg.append(b); return [b, v]; });
+    seg.className = "sseg"; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Where to search");
+    const press = () => { for (const [b, v] of sides) b.setAttribute("aria-pressed", String(v === here)); }, side = (v) => { if (here === v) return; here = v; press(); clearTimeout(timer); run(); }; press();
     inp.style.cssText = "width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:inherit";
     const out = document.createElement("div"); out.style.cssText = "max-height:50vh;overflow:auto;margin-top:8px";
     const done = document.createElement("button"); done.type = "button"; done.className = "sbtn cancel"; done.textContent = "Close"; done.onclick = closeSheet;
@@ -1519,23 +1536,27 @@ function openSearch(term, onHit) {
     const inclCb = document.createElement("input"); inclCb.type = "checkbox"; inclCb.checked = store.get("searchDone", "0") === "1";       // off by default, remembered on this phone
     incl.append(inclCb, "Include completed");
     inclCb.onchange = () => { store.set("searchDone", inclCb.checked ? "1" : "0"); run(); };
-    s.append(inp, incl, out, done);
+    s.append(inp, ...(here ? [seg] : []), incl, out, done);
     let timer = null;
     const run = async () => {
-      const q = inp.value.trim(), my = ++searchSeq; out.textContent = "";
+      const q = inp.value.trim(), my = ++searchSeq, inside = here; out.textContent = "";
       if (!q) return;
       const m = document.createElement("div"); m.className = "sub"; m.textContent = "Searching…"; out.appendChild(m);
       try {
-        const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: inclCb.checked ? "1" : "0", todos: "0", notes: "1" }));
+        const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) }));
         if (my !== searchSeq) return; out.textContent = "";
+        if (!r.total && inside && r.everywhere) {                    // nothing here, but there is elsewhere
+          const e = document.createElement("div"), b = document.createElement("button"); e.className = "sub"; e.textContent = `${inclCb.checked ? "No matches" : "No open matches"} in ${page.name}.`;
+          b.type = "button"; b.className = "sbtn"; b.style.cssText = "color:var(--accent);font-weight:600"; b.textContent = `Search everything (${r.everywhere.toLocaleString()} ${r.everywhere === 1 ? "match" : "matches"})`; b.onclick = () => side(false); out.append(e, b); return;
+        }
         if (!r.total) { const e = document.createElement("div"); e.className = "sub"; e.textContent = inclCb.checked ? "No matches." : "No open matches. Tick Include completed to search finished tasks too."; out.appendChild(e); return; }
         for (const h of r.hits) {
           const row = document.createElement("div"); row.className = "sbtn"; row.style.cssText = "text-align:left;white-space:normal";
-          const t = document.createElement("div"); t.textContent = (h.todo ? (h.done ? "☑ " : "☐ ") : "") + (shown(dropRepeat(dropLeads(h.name))) || "(empty)");
+          const t = document.createElement("div"), words = shown(dropRepeat(dropLeads(h.name))) || "(empty)"; t.textContent = h.todo ? (h.done ? "☑ " : "☐ ") : page ? "• " : ""; if (page) boldTerms(t, words, r.terms || []); else t.append(words);
           if (h.mirror || h.mirrors) { const mt = mirrorTagEl({ data: { mirror: h.mirror ? { origin_id: "x" } : { mirror_ids: Array(h.mirrors).fill("x") } } }); if (mt) t.appendChild(mt); }
           { const fc = fileClip(h); if (fc) t.prepend(fc); }
           const pth = document.createElement("div"); pth.className = "sub"; pth.textContent = (h.path || []).map(shown).join(" › ") || "Top level";
-          row.append(t, pth); row.onclick = () => (onHit ? onHit(h) : zoomInto({ id: h.id, name: h.name }));
+          row.append(t, pth); row.onclick = () => (page ? page.onHit(h) : zoomInto({ id: h.id, name: h.name }));
           out.appendChild(row);
         }
         if (r.total > r.hits.length) { const e = document.createElement("div"); e.className = "sub"; e.textContent = `Showing ${r.hits.length} of ${r.total}. Add more words to narrow it down.`; out.appendChild(e); }
