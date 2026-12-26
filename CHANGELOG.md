@@ -4,7 +4,7 @@
 
 - **On the phone, you can see which line you are on:** the last line you edited, ticked, moved or jumped to stays marked, and switching between Outline and Writer keeps that same line in view.
 - **A tap selects, a second tap edits.** A selected line has the bar at the bottom, without the keyboard, so you can move, indent or complete it right away. While you are typing in one line, one tap on another goes on typing there.
-- **Larger fold arrows** in Outline.
+- **Larger arrows** to open and close a line in Outline. The ⋯ menu now says **Open all branches** and **Close all branches**, the desktop's words, with a ✓ when the outline is that way already.
 
 Copy the `addons/docview` folder, then restart. It works with board 1.6.28.
 

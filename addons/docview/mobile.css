@@ -33,6 +33,7 @@
 .dvlift { opacity: .35; }
 .dvdrop { position: absolute; right: 8px; left: calc(44px + var(--d, 0) * 20px); height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .dvsay { padding: 10px 12px 10px calc(46px + var(--d, 0) * 20px); color: var(--muted); font-size: 14px; }
+#sheet .sbtn:disabled { color: var(--muted); cursor: default; }
 .dvadd { display: block; width: 100%; padding: 14px 12px 14px 46px; border: 0; background: none; color: var(--accent); text-align: left; }
 .dvfix { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .dvgrid { margin: 8px 12px 12px calc(16px + var(--d, 0) * 20px); overflow-x: auto; }

@@ -96,7 +96,7 @@
   function lineEl(r) {
     const n = r.n, isDone = !!n.completedAt, el = mk("div", "dvr dv-" + (n.layoutMode || "bullets") + (isDone ? " done" : "")); el.dataset.id = n.id;
     if (foldable(n)) {
-      const on = open.has(n.id), f = mk("button", "dvf", on ? "▾" : "▸"); f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Fold " : "Unfold ") + shownName(n)); el.append(f);
+      const on = open.has(n.id), f = mk("button", "dvf", on ? "▾" : "▸"); f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Close " : "Open ") + shownName(n)); el.append(f);
     } else el.append(mk("span", "dvf"));
     if (n.layoutMode === "todo") { const c = mk("button", "dvm dvck", render.glyph(n)); c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", String(isDone)); c.setAttribute("aria-label", shownName(n)); el.append(c); }
     else el.append(mk("span", "dvm", render.glyph(n)));
@@ -620,8 +620,11 @@
       head(s, title.textContent, "Document view"); const act = (label, fn) => sbtn(s, label, () => { closeSheet(); fn(); });
       sbtn(s, "📄 Choose another document…", choose);
       act(hideDone ? "Show completed lines" : "Hide completed lines", () => { hideDone = !hideDone; writeLs("hideDone", hideDone); draw(); });
-      if (mode === "outline") act("▾ Unfold everything", unfold);
-      if (mode === "outline") act("▸ Fold everything", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); });
+      // the one the outline is in already has a ✓ and does nothing
+      const folds = mode === "outline" ? flatten().filter((r) => r.kind === "line" && foldable(r.n)) : [], openNow = folds.filter((r) => open.has(r.id)).length;
+      const state = (b, is) => { if (is) { b.append("  ✓"); b.disabled = true; b.setAttribute("aria-current", "true"); } };
+      if (folds.length) state(act("▾ Open all branches", unfold), openNow === folds.length);
+      if (folds.length) state(act("▸ Close all branches", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); }), !openNow);
       act("↻ Refresh from WorkFlowy", async () => { await st.saved(); await reload(true); toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
       if (!local()) act("↗ Open in WorkFlowy", () => window.open(render.link(doc), "_blank", "noopener"));
       sbtn(s, "Close", closeSheet, "cancel");
@@ -632,7 +635,7 @@
     try { for (let level = [doc]; level.length;) { const next = []; for (const id of level) { const e = await st.load(id); for (const c of e.children) { if (c.childCount === 0 || (hideDone && c.completedAt) || next.includes(c.id)) continue; if (open.has(c.id) || left-- > 0) { if (!open.has(c.id)) open.add(c.id); if (!isTable(c) && left > 0) next.push(c.id); } else more = true; } } level = left > 0 ? next : []; if (left <= 0) more = true; } }
     catch (e) { toast(e.message); }
     finally { reloading = false; keepOpen(); draw(); }
-    if (more) toast("A big document: unfolded the first part of it");
+    if (more) toast("A big document: opened the first part of it");
   }
   function choose() {
     openSheet((s) => {

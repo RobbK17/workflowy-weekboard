@@ -326,7 +326,7 @@ In **Outline**:
 | To | Do |
 |----|----|
 | Choose a document | Tap its name at the top: recent ones, the top level of your outline, a search, or a pasted WorkFlowy link |
-| Fold and unfold | Tap **▾** / **▸**. What is open is remembered on this phone |
+| Open and close a line | Tap **▾** / **▸**. What is open is remembered on this phone |
 | Select a line | Tap it. The bar appears, without the keyboard: move, indent, complete, note, **⋯** more, **✎** edit, **✕** unselect |
 | Edit a line | Tap the selected line again, or **✎**. While you are typing in a line, one tap on another goes on there. It saves when you tap elsewhere, press Enter or put the keyboard away. Formatting is kept |
 | Add a line | **Enter** adds one below the line you are editing (after everything inside it); Enter on an empty one stops. Or **+ Add line** at the bottom. `[ ] `, `1. `, `# ` and `- ` at the start set its type |
@@ -343,9 +343,9 @@ In **Writer** you read and write:
 - **Enter** adds a paragraph below; after a heading, it is the first one under that heading. **+ Add paragraph** adds one at the end. Unlike on the desktop, paragraphs are never split or joined here: Enter leaves the text as it is, and Backspace at the start does nothing.
 - The whole document is read first, a few lists at a time. A very long one (more than 500 lines that have lines inside) ends in parts you tap to open on their own.
 
-**‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, folds or unfolds everything and gets a fresh copy from WorkFlowy.
+**‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, opens or closes all branches (a ✓ shows when it is that way already) and gets a fresh copy from WorkFlowy.
 
-- **The line you are on** is marked with a blue edge: the last one you selected, edited, ticked, moved, opened the menu or note of, or jumped to. Switching views keeps it in view when it was on the screen, and unfolds what it is in; when you had scrolled away from it, what you were looking at stays instead.
+- **The line you are on** is marked with a blue edge: the last one you selected, edited, ticked, moved, opened the menu or note of, or jumped to. Switching views keeps it in view when it was on the screen, and opens what it is in; when you had scrolled away from it, what you were looking at stays instead.
 - **It needs a connection.** Changes here never go into the phone page's *Make changes offline* queue. When a save fails, you get what you typed back, to copy.
 - A line or note changed elsewhere is never overwritten: it asks which text to keep.
 - Tables are shown, not edited. So are lines with encrypted text (🔒), and Unlock on the phone page doesn't open them here. Mirrored lines can't be deleted here.
@@ -593,7 +593,7 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 
 1.7.29:
 
-- **On the phone page:** the line you are on stays marked, and is the same one after switching between Outline and Writer. A tap selects a line, a second tap edits it, and the bar works on a selected line too. Larger fold arrows. See [On the phone](#on-the-phone).
+- **On the phone page:** the line you are on stays marked, and is the same one after switching between Outline and Writer. A tap selects a line, a second tap edits it, and the bar works on a selected line too. Larger arrows to open and close a line. See [On the phone](#on-the-phone).
 
 1.7.28:
 
