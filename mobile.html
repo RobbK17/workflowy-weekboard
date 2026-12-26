@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.34">
+<meta name="version" content="1.6.35">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -1531,7 +1531,7 @@ function boldTerms(el, text, terms) {
   }
   el.append(text.slice(at));
 }
-// The last searches that were used (a result was tapped, or the keyboard's search key), newest first; kept on this phone only
+// The last searches that were used (see use() in openSearch), newest first; kept on this phone only
 const pastSearches = () => { try { const l = JSON.parse(store.get("searches", "[]")); return Array.isArray(l) ? l.filter((x) => typeof x === "string" && x) : []; } catch (e) { return []; } };
 const forgetSearch = (q) => { const l = pastSearches().filter((x) => x.toLowerCase() !== q.toLowerCase()); store.set("searches", JSON.stringify(l)); return l; };
 const keepSearch = (q) => { q = q.trim(); if (q) store.set("searches", JSON.stringify([q, ...forgetSearch(q)].slice(0, 10))); };
@@ -1545,11 +1545,20 @@ function openSearch(term, page) {
     seg.className = "sseg"; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Where to search");
     const press = () => { for (const [b, v] of sides) b.setAttribute("aria-pressed", String(v === here)); }, side = (v) => { if (here === v) return; here = v; press(); clearTimeout(timer); run(); }; press();
     const box = document.createElement("div"), drop = document.createElement("button"), past = document.createElement("div"); box.className = "sbox"; drop.type = "button"; drop.textContent = "▾"; drop.setAttribute("aria-label", "Earlier searches"); past.className = "spast"; box.append(inp, drop);
+    /* A search is kept when it is done with: a result is tapped, the keyboard's search key or its ✓ is pressed, Search is closed, or
+       other words are typed instead. Except for the search key, only one that found something. Going on with a word that was
+       kept here ("pai", then "paint") takes its place, so the list has no halves of words. */
+    let best = "", mine = "", typed = false; const low = (x) => x.toLowerCase();
+    const use = (q) => {
+      q = q.trim(); if (!q) return; if (mine && low(q) !== low(mine) && low(q).startsWith(low(mine))) forgetSearch(mine);
+      if (low(q) !== low(mine)) mine = pastSearches().some((x) => low(x) === low(q)) ? "" : q; keepSearch(q); if (drop.isConnected && !s.classList.contains("past")) drop.hidden = false;
+    };
+    const leave = () => { if (typed && best && low(inp.value.trim()) === low(best)) use(best); }; inp.onblur = leave; sheetLeft = leave;
     const showPast = (on) => {
       const l = pastSearches(); on = on && l.length > 0; drop.hidden = !l.length; drop.setAttribute("aria-expanded", String(on)); s.classList.toggle("past", on); past.remove(); past.textContent = ""; if (!on) return;
       const b = (cls, text, fn) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.textContent = text; x.onclick = fn; return x; };
-      for (const q of l) { const row = document.createElement("div"), x = b("sx", "✕", () => { forgetSearch(q); showPast(true); }); x.setAttribute("aria-label", "Forget " + q); row.append(b("st", q, () => { inp.value = q; showPast(false); clearTimeout(timer); run(); }), x); past.append(row); }
-      past.append(b("sall", "Clear all", () => { store.set("searches", "[]"); showPast(false); })); box.after(past);
+      for (const q of l) { const row = document.createElement("div"), x = b("sx", "✕", () => { forgetSearch(q); best = ""; showPast(true); }); x.setAttribute("aria-label", "Forget " + q); row.append(b("st", q, () => { leave(); inp.value = q; best = ""; showPast(false); clearTimeout(timer); run(); }), x); past.append(row); }
+      past.append(b("sall", "Clear all", () => { store.set("searches", "[]"); best = ""; showPast(false); })); box.after(past);
     };
     drop.onclick = () => showPast(!s.classList.contains("past")); past.onmousedown = drop.onmousedown = (e) => e.preventDefault();      // the keyboard stays as it is
     const out = document.createElement("div"); out.className = "sres"; s.classList.add("srch");
@@ -1567,6 +1576,7 @@ function openSearch(term, page) {
       try {
         const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) }));
         if (my !== searchSeq) return; out.textContent = ""; found.textContent = r.total ? r.total.toLocaleString() + " found" : "";
+        if (r.total) { best = q; if (typed && document.activeElement !== inp) use(q); }      // the ✓ was pressed before the results were there
         if (!r.total && inside && r.everywhere) {                    // nothing here, but there is elsewhere
           const e = document.createElement("div"), b = document.createElement("button"); e.className = "sub"; e.textContent = `${inclCb.checked ? "No matches" : "No open matches"} in ${page.name}.`;
           b.type = "button"; b.className = "sbtn"; b.style.cssText = "color:var(--accent);font-weight:600"; b.textContent = `Search everything (${r.everywhere.toLocaleString()} ${r.everywhere === 1 ? "match" : "matches"})`; b.onclick = () => side(false); out.append(e, b); return;
@@ -1578,14 +1588,14 @@ function openSearch(term, page) {
           if (h.mirror || h.mirrors) { const mt = mirrorTagEl({ data: { mirror: h.mirror ? { origin_id: "x" } : { mirror_ids: Array(h.mirrors).fill("x") } } }); if (mt) t.appendChild(mt); }
           { const fc = fileClip(h); if (fc) t.prepend(fc); }
           const pth = document.createElement("div"); pth.className = "sub"; pth.textContent = (h.path || []).map(shown).join(" › ") || "Top level";
-          row.append(t, pth); row.onclick = () => (keepSearch(q), page ? page.onHit(h) : zoomInto({ id: h.id, name: h.name }));
+          row.append(t, pth); row.onclick = () => (use(q), page ? page.onHit(h) : zoomInto({ id: h.id, name: h.name }));
           out.appendChild(row);
         }
         if (r.total > r.hits.length) { const e = document.createElement("div"); e.className = "sub"; e.textContent = `Showing ${r.hits.length} of ${r.total}. Add more words to narrow it down.`; out.appendChild(e); }
       } catch (e) { if (my === searchSeq) { out.textContent = ""; const x = document.createElement("div"); x.className = "sub"; x.textContent = "Couldn't search: " + e.message; out.appendChild(x); } }
     };
-    inp.oninput = () => { showPast(false); clearTimeout(timer); timer = setTimeout(run, 350); };
-    inp.onkeydown = (e) => { if (e.key === "Enter") { keepSearch(inp.value); showPast(false); clearTimeout(timer); run(); } };
+    inp.oninput = () => { const v = low(inp.value.trim()); if (typed && best && (!v || !(low(best).startsWith(v) || v.startsWith(low(best))))) { use(best); best = ""; } typed = true; showPast(false); clearTimeout(timer); timer = setTimeout(run, 350); };
+    inp.onkeydown = (e) => { if (e.key === "Enter") { use(inp.value); showPast(false); clearTimeout(timer); run(); } };
     if (term) run();
     setTimeout(() => { if (!term) inp.focus(); }, 50);
   });
@@ -2895,12 +2905,15 @@ function openZoomMenu(n) {
 }
 
 /* ---------- bottom sheet ---------- */
+let sheetLeft = null;        // what the sheet that is open does when it goes
+const leaveSheet = () => { const f = sheetLeft; sheetLeft = null; if (f) f(); };
 function openSheet(build) {
+  leaveSheet();
   $("toast").style.display = "none";                       // the toast would sit on top of the sheet's buttons
   const s = $("sheet"); s.textContent = ""; s.classList.remove("srch", "past"); build(s);
   s.style.display = s.classList.contains("srch") ? "flex" : "block"; fitSearch(); $("shade").style.display = "block";
 }
-function closeSheet() { $("sheet").style.display = "none"; $("shade").style.display = "none"; $("sheet").textContent = ""; $("sheet").classList.remove("srch", "past"); fitSearch(); }
+function closeSheet() { leaveSheet(); $("sheet").style.display = "none"; $("shade").style.display = "none"; $("sheet").textContent = ""; $("sheet").classList.remove("srch", "past"); fitSearch(); }
 // The keyboard of an iPhone covers the page without making it smaller: the end of the results was under it, and a swipe that
 // went past their top moved the whole page, which then kept the next swipes. So Search is fitted to the part that is in view,
 // and only its results can be moved.
