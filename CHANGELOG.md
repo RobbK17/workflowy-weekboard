@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.35 (2026-12-26)
+
+- **Earlier searches on the phone** are remembered without the keyboard's search key or a tap on a result: also when you press the keyboard's **✓**, close Search, or type other words instead, if the search found something.
+
+Copy `index.html`, `mobile.html` and `server.js`, then restart.
+
 ## 1.6.34 (2026-12-26)
 
 Includes Document view 1.7.37.
