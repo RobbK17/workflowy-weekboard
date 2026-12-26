@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.32) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.33) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -319,7 +319,7 @@ Mark a line with **Track** (in the Details pane's **Versions** section) and the 
 
 ## On the phone
 
-With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in two views: **Outline**, an indented list like the [Outline view](#outline-view), and **Writer**, the document as a page. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with a **📄 Document** button beside Pages and Checklists (tick **Document button** in the phone page's own Settings; it is kept on that phone).
+With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in three views: **Outline**, an indented list like the [Outline view](#outline-view), **Writer**, the document as a page, and **Info**, what is inside a line and numbers about it. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with a **📄 Document** button beside Pages and Checklists (tick **Document button** in the phone page's own Settings; it is kept on that phone).
 
 In **Outline**:
 
@@ -342,6 +342,13 @@ In **Writer** you read and write:
 - Tap a paragraph or heading to select it, and again to edit it right there, with the same bar as in Outline. Tap a note to edit the note, or a tick box to complete a task.
 - **Enter** adds a paragraph below; after a heading, it is the first one under that heading. **+ Add paragraph** adds one at the end. Unlike on the desktop, paragraphs are never split or joined here: Enter leaves the text as it is, and Backspace at the start does nothing.
 - The whole document is read first, a few lists at a time. A very long one (more than 500 lines that have lines inside) ends in parts you tap to open on their own.
+
+In **Info** you see the line you are on (or the document):
+
+- **What is inside:** its lines and what is in those, with how many lines and words each holds. Tap one to go into it, like opening the next column on the desktop; **‹** goes back the way you came. **✎ Edit** and **Show in Outline** take you to the line.
+- **Numbers,** with everything inside or for the line only. Headings are counted as Writer shows them, a table counts as one line (its cells add words), and encrypted text isn't counted. Completed lines count, also when they are hidden.
+- **Details:** type, when it and anything inside it was last changed, the words in notes, and how many versions are kept ([Versions](#versions) are turned on for a line on the desktop).
+- The server counts from its copy of your outline, so a big branch is no problem.
 
 **‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, opens or closes all branches (a ✓ shows when it is that way already) and gets a fresh copy from WorkFlowy.
 
@@ -458,6 +465,7 @@ The keys start with `ol.` from the add-on's first name; they were kept through t
 | `src/phone.js`, `src/phoneglue.js` | The phone page's list, and the few desktop functions the shared files need there. |
 | `mobile.js` | **Generated** too: `phoneglue.js`, `store.js`, `render.js`, `edit.js` and `phone.js`, for the phone page. |
 | `mobile.css` | Its styles. |
+| `info.js` | The server's counting for the phone's Info view (`GET /docview/info`). |
 | `build.js` | Joins `src/` into `page.js` and `mobile.js` (the board loads one script per add-on on each page). |
 | `vendor/codemirror.js` | CodeMirror 6 (MIT licence) for the editor popup, built into one file. Served at `/docview/cm`, loaded only when the popup first opens. |
 | `vendor/cm-src/` | How `codemirror.js` is built: `entry.js` (the editor setup), `html-stub.js`, `build.sh` (needs Node and npm) and CodeMirror's licence. |
@@ -592,6 +600,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.33:
+
+- **On the phone page:** the **Info** view: what is inside a line, and numbers about it. See [On the phone](#on-the-phone).
 
 1.7.32:
 

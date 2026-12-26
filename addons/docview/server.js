@@ -19,6 +19,8 @@
    Versions (versions.js): GET /docview/versions, POST /docview/versions/track, GET /docview/versions/diff and
    POST /docview/versions/check; see that file.
 
+   Numbers about a line (info.js): GET /docview/info.
+
    Nothing here changes your outline. */
 "use strict";
 
@@ -121,5 +123,5 @@ module.exports = (ctx) => {
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff", "Content-Length": cmFile.length });
     res.end(cmFile);
   }
-  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, { method: "GET", path: "/docview/cm", handler: codemirror }, ...settings.routes, ...versions.routes] };
+  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, { method: "GET", path: "/docview/cm", handler: codemirror }, ...settings.routes, ...versions.routes, ...require("./info.js")(ctx).routes] };
 };

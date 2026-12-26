@@ -94,6 +94,24 @@
 .dvw .dvcur.dvh { margin-top: 16px; } .dvw .dvsheet > .dvcur:first-child { margin-top: -4px; }
 .dvw .dvadd { padding: 8px 6px 14px; }
 .dvstub { display: block; width: 100%; margin: 0 0 10px; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; background: none; color: var(--accent); text-align: left; font-size: 15px; }
+/* Info */
+.dvlist.dvi { background: var(--bg); padding: 12px 10px calc(30px + env(safe-area-inset-bottom)); }
+.dvi .dvsheet { padding: 14px 16px; font-size: 16px; line-height: 1.4; }
+.dvi h2 { margin: 0 0 2px; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; } .dvi h2.done { color: var(--muted); text-decoration: line-through; }
+.dvi h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.dvisub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.dvi .dvitop.dvcur { background: var(--card); box-shadow: none; margin: 0 0 12px; padding: 14px 16px; border-radius: 12px; }
+.dviact { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .dviact .nbtn { min-height: 40px; font-size: 14px; }
+.dvirow { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); background: none; text-align: left; cursor: pointer; } .dvirow:last-child { border-bottom: 0; }
+.dvirow .dvm { min-height: 0; line-height: 1.4; } .dvirow .dvt { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .dvirow a { pointer-events: none; }
+.dvirow small { flex: none; font-size: 12px; color: var(--muted); } .dvigo { flex: none; color: var(--accent); font-size: 20px; line-height: 1; }
+.dvirow.deep { padding-left: 24px; min-height: 40px; font-size: 14px; } .dvirow.more { padding-left: 56px; color: var(--accent); } .dvirow.done .dvt { color: var(--muted); text-decoration: line-through; }
+.dvifold { display: block; width: calc(100% + 32px); margin: -14px -16px; padding: 14px 16px; border: 0; background: none; text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.dvisw { display: flex; gap: 6px; margin: 14px 0 12px; } .dvisw button { flex: 1 1 auto; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 99px; background: none; font-size: 13px; cursor: pointer; } .dvisw button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dvigrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 6px; } .dvigrid b { display: block; font-size: 21px; line-height: 1.2; } .dvigrid span { font-size: 12px; color: var(--muted); }
+.dvitask { margin: 14px 0 5px; font-size: 14px; } .dvibar { height: 8px; border-radius: 9px; background: var(--col); overflow: hidden; } .dvibar i { display: block; height: 100%; background: var(--ok); }
+.dvikv { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent); font-size: 14px; } .dvikv:last-child { border-bottom: 0; padding-bottom: 0; } .dvikv span { flex: none; color: var(--muted); } .dvikv em { font-style: normal; text-align: right; overflow-wrap: anywhere; } .dvifold + .dvikv { margin-top: 8px; }
+.dvi .dvgrid { margin: 8px 0 0; }
 .dvjump { position: absolute; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--accent); color: #fff; font-size: 22px; box-shadow: 0 3px 12px rgba(0,0,0,.3); transition: transform .2s, opacity .2s; }
 .dvjump[hidden] { display: none; } .dvbarred .dvjump { bottom: calc(72px + env(safe-area-inset-bottom)); } .dvjump.away { transform: translateY(90px); opacity: 0; pointer-events: none; }
 .dvgo { padding-left: calc(12px + var(--d, 0) * 18px); overflow-wrap: anywhere; } .dvgo.now { color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 10%, var(--card)); border-radius: 8px; }
