@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.29) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.30) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -345,6 +345,7 @@ In **Writer** you read and write:
 
 **‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, opens or closes all branches (a ✓ shows when it is that way already) and gets a fresh copy from WorkFlowy.
 
+- **Where you are:** the small line under the name shows what your line is in. Tap it for every level, from Home down. A level inside the document selects that line; one above it opens as the document (**‹** comes back).
 - **The line you are on** is marked with a blue edge: the last one you selected, edited, ticked, moved, opened the menu or note of, or jumped to. Switching views keeps it in view when it was on the screen, and opens what it is in; when you had scrolled away from it, what you were looking at stays instead.
 - **It needs a connection.** Changes here never go into the phone page's *Make changes offline* queue. When a save fails, you get what you typed back, to copy.
 - A line or note changed elsewhere is never overwritten: it asks which text to keep.
@@ -590,6 +591,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.30:
+
+- **On the phone page:** a tap on the small line under the name lists every level down to the line you are on, to go to one. See [On the phone](#on-the-phone).
 
 1.7.29:
 
