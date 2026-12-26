@@ -149,6 +149,7 @@
     }
     if (mode === "info") return drawInfo();
     rows = flatten();
+    if (picked && !ed && !rows.some((r) => r.kind === "wait") && !rowOf(st.realId(lines.get(doc)))) { picked = false; showBar(); }      // it is out of sight (closed, completed or gone): the bar must not change it
     if (mode === "outline") for (const r of rows) if (r.kind === "wait") st.load(r.parent).catch(() => {});
     let editing = ed && rows.find((r) => (ed.draft ? r.kind === "draft" : r.kind === "line" && r.id === ed.id));
     if (ed && !editing) {                                             // the line went away (deleted elsewhere) while it was being edited
@@ -206,8 +207,8 @@
       head(s, "Where you are"); const out = mk("div", "dvhits"); s.append(out);
       const row = (depth, label, fn, now) => { const b = mk("button", "sbtn dvgo" + (now ? " now" : ""), label); b.style.setProperty("--d", Math.min(depth, 6)); if (now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); fn(); }; out.append(b); };
       if (doc !== TOP) { out.append(mk("div", "dvgrp", "Above this document")); row(0, "Home", () => openDoc(TOP, true)); e.path.forEach((p, k) => row(k + 1, render.plain(p.name).trim() || "(empty)", () => openDoc(p.id, true))); }
-      out.append(mk("div", "dvgrp", "In this document")); row(0, title.textContent, () => { unselect(); keep = null; list.scrollTop = 0; }, !inside.length);
-      inside.forEach((id, k) => row(k + 1, shownName(st.node(id)), () => goTo(id), k === inside.length - 1));
+      out.append(mk("div", "dvgrp", "In this document")); row(0, title.textContent, () => { if (mode === "info") return go(doc); unselect(); keep = null; list.scrollTop = 0; }, !inside.length);
+      inside.forEach((id, k) => row(k + 1, shownName(st.node(id)), () => (mode === "info" ? go(id, inside.slice(0, k)) : goTo(id)), k === inside.length - 1));
       sbtn(s, "Cancel", closeSheet, "cancel"); const now = out.querySelector(".now"); if (now) now.scrollIntoView({ block: "nearest" });
     });
   };
@@ -329,7 +330,7 @@
   const upFrom = (id) => { const up = []; for (let p = st.parentOf(id); p && p !== doc && !up.includes(p); p = st.parentOf(p)) up.push(p); return up; };
   let came = null;
   function switchView(v) {
-    if (v === mode) return; finish(); steps = []; peeked.clear(); quiet();
+    if (v === mode) return; finish(); steps = []; stepping++; peeked.clear(); quiet();
     // what to keep in view: the line you are on, if it is on the screen; else the top of what you were reading
     const cur = lines.has(doc) && byId(lines.get(doc)), box = list.getBoundingClientRect(), c = cur && cur.getBoundingClientRect(), mine = c && c.bottom > box.top + 4 && c.top < box.bottom - 20 ? { id: cur.dataset.id, off: c.top - box.top } : null;
     const cur0 = mode === "info" && lines.has(doc) ? st.realId(lines.get(doc)) : mine && mine.id;
@@ -345,7 +346,8 @@
   /* ---------- Info: what is inside the line you are on, and numbers about it ----------
      Counted by the server (info.js) from its copy of the outline, so a big branch costs the phone one request. A tap on a
      line inside makes that the line, like opening the next column on the desktop; ‹ goes back the same way. */
-  let counted = null, counting = "", steps = [], whole = true;
+  let counted = null, counting = "", steps = [], stepping = 0, whole = true;      // steps: { id, through } of the lines ‹ goes back to
+  const ways = new Map();                                             // for each document: { id, up }, the line Info showed last and the lines it is in, to read those again
   const peeked = new Set();                                           // the lines of the list opened in place; closed again each time another line is shown
   const shut = new Set(readLs("infoShut", []));
   const infoLine = () => { const l = levels(); return l.length ? l[l.length - 1] : doc; };
@@ -364,16 +366,19 @@
     if (r.error || id === TOP) return;
     try { const v = await api("/docview/versions?id=" + encodeURIComponent(st.realId(id))); if (counted === r) { r.v = v; draw(); } } catch (e) { if (counted === r) { r.v = { error: true }; draw(); } }
   }
-  // Goes to a line of the list; its parents are read first, so it is known here and has a path
-  async function stepTo(id, through) {
-    try { for (const x of through || []) await st.load(x); if (id !== doc) await st.load(id); } catch (e) { toast("Couldn't open it: " + e.message); return; }
+  // Goes to a line of the list; its parents are read first, so it is known here and has a path. When something else was
+  // tapped or opened while they were read, it is left alone. then(): what changes in steps, once it is there
+  async function stepTo(id, through, then) {
+    const my = ++stepping, at = seq, late = () => my !== stepping || at !== seq || mode !== "info" || panel.hidden;
+    try { for (const x of through || []) await st.load(x); if (id !== doc) await st.load(id); } catch (e) { if (!late()) toast("Couldn't open it: " + e.message); return; }
+    if (late()) return; then();
     if (id === doc) lines.delete(doc); else lines.set(doc, id); picked = false; peeked.clear(); list.scrollTop = 0; draw();
   }
   // through: the lines it is in, from the one shown down
-  const go = (id, through) => { const from = infoLine(); if (from === id) return; steps.push(from); stepTo(id, through); };
+  const go = (id, through) => { const from = { id: infoLine(), through: levels().slice(0, -1) }; if (from.id !== id) stepTo(id, through, () => steps.push(from)); };
   function drawInfo() {
     const id = infoLine(), e = st.peek(doc), n = id === doc ? { ...e, id: doc, name: doc === TOP ? "Home" : e.name } : st.node(id), now = counted && counted.id === id ? counted : null, d = now && now.d, out = [], y = list.scrollTop;
-    if (!now) count(id);
+    if (!now) count(id); if (id !== doc) ways.set(doc, { id, up: levels().slice(0, -1) });
     const card = (cls) => { const c = mk("div", "dvsheet " + (cls || "")); out.push(c); return c; };
     const top = card("dvitop"), h = mk("h2"); top.dataset.id = id; if (n.layoutMode === "todo") h.append(render.glyph(n) + " "); h.append(render.name(n.name)); if (n.completedAt) h.classList.add("done"); top.append(h);
     if (now && now.error) { top.append(mk("p", "dvisub", "Couldn't count this: " + now.error)); const b = mk("button", "nbtn", "Try again"); b.onclick = () => { counted = null; draw(); }; top.append(b); }
@@ -659,12 +664,12 @@
   function openNoteBox(id) {
     const n = st.node(id); if (!n) return;
     finish();
-    if (HAS_TOK.test(n.note || "")) { lockedNote(id); return; }
+    if (HAS_TOK.test(n.note || "")) { if (typeof cryptDraw === "function") lockedNote(id); else toast("This note has encrypted text: edit it on the desktop board"); return; }      // an older board's editor is for pages only
     if (edit.locked(n.note)) { toast("This note has encrypted text that can't be read here"); return; }
     if (id !== doc) onLine(id);
     const raw = n.note || "", was = pageText(raw);
     const box = mk("div", "dvnote"), h = mk("header"), cancel = mk("button", "nbtn", "Cancel"), t = mk("div", "dvnt", shownName(n)), ok = mk("button", "nbtn go", "Save"), ta = mk("textarea", "nedit");
-    box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Note"); ta.value = was; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note"); ta.readOnly = readOnly();
+    t.dataset.locked = hushed(n); box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Note"); ta.value = was; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note"); ta.readOnly = readOnly();
     h.append(cancel, t, ok); box.append(h, ta); panel.append(box); ok.hidden = ta.readOnly; size();
     cancel.onclick = async () => { if (ta.value !== was && !(await ask("Discard your changes to this note?", "", [["Discard", true, "danger"], ["Keep editing", false, "cancel"]]))) return; box.remove(); size(); };
     ok.onclick = () => { box.remove(); size(); if (ta.value !== was) batch(() => st.setNote(id, ta.value.trim() ? pageStored(raw, ta.value) : "", { base: raw })); };
@@ -685,7 +690,8 @@
     changed(locked) {
       if (!locked) return draw();
       finish();
-      if (!panel.hidden) closeSheet();                                 // a list of headings or levels may hold readable names
+      for (const x of panel.querySelectorAll(".dvnt")) x.textContent = x.dataset.locked;      // the box stays: it may hold what you typed
+      if (!panel.hidden && typeof lockSheet !== "function") closeSheet();      // the page does it itself since board 1.6.37. A list of headings or levels may hold readable names
       list.textContent = title.textContent = sub.textContent = ""; shownPath = "";
       st.invalidate();                                                 // the names tables get are kept with what was read
     },
@@ -717,7 +723,10 @@
       if (fresh) st.invalidate();
       forget(); keep = mode === "writer" ? place : null;
       const walk = async (id, left) => { const e = await st.load(id, id === doc && fresh ? { fresh: true } : {}); if (left) await Promise.all(e.children.filter((c) => open.has(c.id) && c.childCount !== 0).map((c) => walk(c.id, left - 1).catch(() => {}))); };
-      await walk(doc, 12); if (mode === "writer") await readPage(); problem = "";
+      await walk(doc, 12);
+      const way = mode === "info" && ways.get(doc);                  // the line Info shows may be inside closed ones: they are read too
+      if (way && lines.has(doc) && st.realId(way.id) === st.realId(lines.get(doc))) try { for (const x of way.up) await st.load(x); } catch (e) { /* gone: the document is shown */ }
+      if (mode === "writer") await readPage(); problem = "";
     } catch (e) { if (my === seq) problem = "Couldn't read this document: " + e.message; }
     finally { reloading = false; draw(); }
   }
@@ -778,7 +787,7 @@
   }
   // One step back: in Info, to the document before, or out of the selected line. It leaves only when there are no tabs to leave by
   back.onclick = () => {
-    const typing = !!ed; finish(); if (mode === "info" && steps.length) return stepTo(steps.pop());
+    const typing = !!ed; finish(); if (mode === "info" && steps.length) { const s = steps[steps.length - 1]; return stepTo(s.id, s.through, () => steps.pop()); }
     if (!trail.length) { if (selected()) return unselect(); if (typing && typeof tabsNow === "function" && tabsNow().length) return; return close(); }
     const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; showBack();
   };
@@ -793,7 +802,7 @@
       if (doc !== TOP && !at) { if (!ids.length) return openDoc(id, true); await openDoc(ids[ids.length - 1], true); if (doc !== ids[ids.length - 1]) return; }
       else for (const p of [doc, ...ids.slice(at)]) await st.load(p);
       if (hideDone && [id, ...ids].some((x) => (st.node(x) || {}).completedAt)) { hideDone = false; writeLs("hideDone", false); }      // it would be hidden
-      steps = []; peeked.clear(); lines.set(doc, id); goTo(id); if (mode !== "outline") draw();
+      steps = []; stepping++; peeked.clear(); lines.set(doc, id); goTo(id); if (mode !== "outline") draw();
     } catch (e) { toast("Couldn't open it: " + e.message); }
   }
   moreB.onclick = () => {

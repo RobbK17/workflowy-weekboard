@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.36">
+<meta name="version" content="1.6.37">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -573,7 +573,13 @@ async function runDecrypt() {
     }
   } finally { decRunning = false; }
 }
-function lockCrypto(msg) { pass = null; passOk = false; decCache.clear(); failedTok.clear(); pendingTok.clear(); lockNoteEditor(); cryptDraw(true); if (msg) toast(msg); }
+function lockCrypto(msg) { const readable = decCache.size > 0; pass = null; passOk = false; decCache.clear(); failedTok.clear(); pendingTok.clear(); lockNoteEditor(); if (readable) lockSheet(); cryptDraw(true); if (msg) toast(msg); }
+// Nothing readable stays in an open sheet: it closes. One with text you typed, or with a question that waits for its answer, stays, with 🔒 for the words
+function lockSheet() {
+  const s = $("sheet"); if (s.style.display === "none") return;
+  if (!s.dataset.waits && ![...s.querySelectorAll("textarea, input[type=text]")].some((x) => x.value.trim() && x.value !== x.was)) return closeSheet();
+  const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const n = walk.currentNode; if (n.data.includes("⟦")) n.data = n.data.replace(/⟦[^⟧]*⟧/g, "🔒"); }
+}
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") hiddenAt = Date.now();
   else if (pass !== null && hiddenAt && Date.now() - hiddenAt > 5 * 60000) lockCrypto("Encryption locked after 5 minutes away");
@@ -1022,6 +1028,7 @@ function askSend(check) {
     const done = (yes) => { if (settled) return; settled = true; shade.onclick = prev; closeSheet(); resolve(yes); };
     shade.onclick = () => done(false);
     openSheet((s) => {
+      s.dataset.waits = "1"; sheetLeft = () => done(false);      // closed in any other way: "Not now"
       const names = check.days.map((k) => dayText(k));
       const list = names.length === 0 ? "" : names.length === 1 ? names[0] : names.length === 2 ? names[0] + " and " + names[1] : names.slice(0, -1).join(", ") + ", and " + names[names.length - 1];
       let sub;
@@ -1046,6 +1053,7 @@ function askGone(op) {
     shade.onclick = () => done(false);
     const text = [op.name != null ? plain(op.name) : "", op.note || ""].filter(Boolean).join("\n");
     openSheet((s) => {
+      s.dataset.waits = "1"; sheetLeft = () => done(false);
       head(s, "This line is no longer in WorkFlowy", op.t === "add" ? "The place this was added to was deleted, so it can't be saved there." : op.t === "move" ? "The line, or the place it was moved to, was deleted. This move can't be saved." : "It was deleted after this phone saved it, so your change can't be saved.");
       if (text) {
         const ta = document.createElement("textarea"); ta.readOnly = true; ta.value = text; ta.setAttribute("aria-label", "What you typed"); s.appendChild(ta);
@@ -2017,7 +2025,8 @@ function drawView() {
     el.onclick = () => { view = "day"; sel = k; draw(); loadNest(k).then(draw); };
     strip.appendChild(el);
   });
-  $("strip").style.display = zoom.length || !["day", "late", "soon"].includes(view) ? "none" : "";      // a place needs no week above it if (zoom.length) $("extras").style.display = "none";
+  $("strip").style.display = zoom.length || !["day", "late", "soon"].includes(view) ? "none" : "";      // a place needs no week above it
+  if (zoom.length) $("extras").style.display = "none";
   placeHead();
   $("addbar").style.display = !zoom.length && (view === "day" || view === "inbox") ? "flex" : "none";
   $("addin").placeholder = view === "inbox" ? "+ Add to " + inbox.name : "+ Add task";
@@ -2119,7 +2128,7 @@ function drawTabs() {
     const b = document.createElement("button"), i = document.createElement("span"), l = document.createElement("small"), n = t.count ? t.count() : 0, off = t.needsNotes && !wf.notes; b.type = "button"; b.dataset.tab = t.id;
     i.append(tabIcon(t.icon, t.id === now)); i.setAttribute("aria-hidden", "true"); l.textContent = t.label; b.append(i, l); if (n) { const u = document.createElement("b"); u.textContent = n > 99 ? "99+" : n; b.append(u); }
     b.setAttribute("aria-label", (t.says || t.label) + (n ? `, ${n} open` : "")); if (t.id === now) { b.className = "on"; b.setAttribute("aria-current", "page"); } if (off) { b.style.opacity = ".45"; b.title = wfHint; }
-    b.onclick = () => { if (off) { toast(wfHint + "."); return; } if (screen && screen.id === t.id) return; if (screen) screen.close(); if (TABS.includes(t) || t === week) { zoom = []; closeSheet(); $("list").scrollTop = 0; } t.open(); };
+    b.onclick = () => { if (off) { toast(wfHint + "."); return; } if (screen && screen.id === t.id) return; if (screen) screen.close(); let from = null; if (TABS.includes(t) || t === week) { from = zoom[0]; zoom = []; closeSheet(); $("list").scrollTop = 0; } t.open(); if (from) readAfterZoom(from); };
     bar.append(b);
   }
 }
@@ -2809,11 +2818,13 @@ async function zoomInto(n, meta) {
   delete zkids[n.id]; draw(); $("list").scrollTop = 0;
   await loadZoom(); draw();
 }
-// one level back (or out of the zoom); the list it came from is read again, since things may have changed
+// out of an opened line: the list it came from is read again, since things may have changed
+function readAfterZoom(root) { if (root && root.day) reloadDays([root.day]); else loadWeek(true); if (listsLoc) loadLists().catch(() => {}); }
+// one level back (or out of the zoom)
 function zoomTo(depth) {
   const root = zoom[0], leaving = depth === 0;
   zoom = zoom.slice(0, depth); closeSheet(); err(""); draw();
-  if (leaving) { if (root && root.day) reloadDays([root.day]); else loadWeek(true); if (listsLoc) loadLists().catch(() => {}); }
+  if (leaving) readAfterZoom(root);
   else loadZoom().then(draw);
 }
 const zoomParent = () => (zoom.length > 1 ? zoom[zoom.length - 2].id : zoom[0].up);
@@ -2921,7 +2932,7 @@ const leaveSheet = () => { const f = sheetLeft; sheetLeft = null; if (f) f(); };
 function openSheet(build) {
   leaveSheet();
   $("toast").style.display = "none";                       // the toast would sit on top of the sheet's buttons
-  const s = $("sheet"); s.textContent = ""; s.classList.remove("srch", "past"); build(s);
+  const s = $("sheet"); s.textContent = ""; delete s.dataset.waits; s.classList.remove("srch", "past"); build(s); for (const x of s.querySelectorAll("textarea, input[type=text]")) x.was = x.value;      // to tell what was typed (lockSheet)
   s.style.display = s.classList.contains("srch") ? "flex" : "block"; fitSearch(); $("shade").style.display = "block";
 }
 function closeSheet() { leaveSheet(); $("sheet").style.display = "none"; $("shade").style.display = "none"; $("sheet").textContent = ""; $("sheet").classList.remove("srch", "past"); fitSearch(); }
