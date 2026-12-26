@@ -794,7 +794,7 @@
     openSheet((s) => {
       head(s, title.textContent, "Document view"); const act = (label, fn) => sbtn(s, label, () => { closeSheet(); fn(); });
       sbtn(s, "📄 Choose another document…", choose);
-      sbtn(s, "🔍 Search…", () => openSearch("", showHit));
+      sbtn(s, "🔍 Search…", () => openSearch("", { onHit: showHit, ...(doc === TOP ? {} : { id: st.realId(doc), name: title.textContent.length > 40 ? title.textContent.slice(0, 39) + "…" : title.textContent }) }));
       act(hideDone ? "Show completed lines" : "Hide completed lines", () => { hideDone = !hideDone; writeLs("hideDone", hideDone); draw(); });
       // the one the outline is in already has a ✓ and does nothing
       const folds = mode === "outline" ? flatten().filter((r) => r.kind === "line" && foldable(r.n)) : [], openNow = folds.filter((r) => open.has(r.id)).length;

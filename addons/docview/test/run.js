@@ -62,6 +62,9 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
     check("info lists what is inside, two levels", r.json.children.length === 5 && r.json.children[1].completedAt === 1790000000 && !JSON.stringify((await get("/docview/info?id=" + ID(1))).json.children[1].children).includes("Scene"));
     r = await get("/docview/info?id=" + ID(1));
     check("info: headings and levels", r.json.all.heads === 4 && r.json.all.depth === 4 && r.json.all.lines === 10 && r.json.children[1].lines === 3, JSON.stringify(r.json.all));
+    const every = (await get("/search?q=e")).json, inOne = (await get("/search?q=e&in=" + ID(1))).json, lines = (await get("/docview/info?id=" + ID(1))).json.all.lines;
+    check("search inside one line, with the number in everything", every.everywhere === undefined && inOne.everywhere === every.total && inOne.total > 0 && inOne.total <= lines && inOne.total < every.total, JSON.stringify([every.total, inOne.total, inOne.everywhere, lines]));
+    check("search inside a line that isn't there", (await get("/search?q=e&in=" + ID(77777))).status === 404);
     r = await get("/docview/branches?id=" + ID(1));
     check("branches: every line that can be opened, once", r.status === 200 && r.json.branches > 0 && r.json.branches <= 10, JSON.stringify(r.json));
     check("branches: a table is one, a flat list has none", (await get("/docview/branches?id=" + ID(600))).json.branches === 1 && (await get("/docview/branches?id=" + ID(40))).json.branches === 0);
