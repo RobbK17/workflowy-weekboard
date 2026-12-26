@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.36 (2026-12-26)
+
+- **Search on the phone numbers its results**, at the left edge, so you can see where you are in the list.
+- **Show 30 more** at the end of the list brings the next results. Until now the list stopped at 30.
+
+Copy `index.html`, `mobile.html` and `server.js`, then restart.
+
 ## 1.6.35 (2026-12-26)
 
 - **Earlier searches on the phone** are remembered without the keyboard's search key or a tap on a result: also when you press the keyboard's **✓**, close Search, or type other words instead, if the search found something.
