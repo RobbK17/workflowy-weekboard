@@ -128,11 +128,11 @@
     const e = doc && st.peek(doc);
     title.textContent = doc === TOP ? "Home" : e ? shownName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
     sub.textContent = st.pending ? "Saving…" : e && doc !== TOP ? e.path.map((p) => render.plain(p.name)).join(" › ") || "Top level" : "Your whole outline";
-    undoB.disabled = !st.undoMark() && !ed; bar.hidden = !ed;
+    undoB.disabled = !st.undoMark() && !ed; showBar();
     for (const v in segB) segB[v].setAttribute("aria-pressed", String(v === mode));
     list.classList.toggle("dvw", mode === "writer"); jump.hidden = true;
     if (!e) {
-      ed = null; list.textContent = "";
+      ed = null; showBar(); list.textContent = "";
       const m = mk("div", "empty", problem || "Loading…"); list.append(m);
       if (problem) { const again = mk("button", "nbtn", "Try again"), other = mk("button", "nbtn", "Choose another document"); again.onclick = () => openDoc(doc); other.onclick = choose; const w = mk("div", "dvfix"); w.append(again, other); list.append(w); }
       return;
@@ -141,7 +141,7 @@
     if (mode === "outline") for (const r of rows) if (r.kind === "wait") st.load(r.parent).catch(() => {});
     let editing = ed && rows.find((r) => (ed.draft ? r.kind === "draft" : r.kind === "line" && r.id === ed.id));
     if (ed && !editing) {                                             // the line went away (deleted elsewhere) while it was being edited
-      const was = ed; ed = null; bar.hidden = true;
+      const was = ed; ed = null; showBar();
       if (was.ta && was.ta.value.trim() && was.ta.value !== was.start) lostText("The line you were editing isn't there any more", [{ value: was.ta.value }], 0);
     }
     if (mode === "writer") return drawPage(e, editing);
@@ -169,6 +169,12 @@
     for (const x of list.querySelectorAll(".dvcur")) { x.classList.remove("dvcur"); x.removeAttribute("aria-current"); }
     const el = !ed && lines.has(doc) && byId(lines.get(doc)); if (el) { el.classList.add("dvcur"); el.setAttribute("aria-current", "true"); }
   }
+  // Selected: marked, and with the bar. A tap selects a line, a tap on the selected one edits it (as on the desktop).
+  let picked = false;
+  const selected = () => (picked && !ed && !readOnly() && lines.has(doc) && st.node(lines.get(doc)) ? st.realId(lines.get(doc)) : null);
+  function showBar() { const s = selected(); bar.hidden = !ed && !s; bar.classList.toggle("dvsel", !!s); panel.classList.toggle("dvbarred", !bar.hidden); }
+  function select(id) { finish(); lines.set(doc, id); picked = true; showBar(); mark(); const el = byId(id); if (el) el.scrollIntoView({ block: "nearest" }); }
+  function unselect() { picked = false; lines.delete(doc); showBar(); mark(); }
   function onLine(id) { lines.set(doc, st.realId(id)); mark(); }
   // several changes, one redraw
   function batch(fn) { holdDraw++; try { return fn(); } finally { holdDraw--; draw(); } }
@@ -268,7 +274,7 @@
     const el = at && (box ? (editing ? ed.el : null) : byId(at.id));
     if (el) list.scrollTop += el.getBoundingClientRect().top - from() - at.off;
     keep = reading && !box ? at : null; lastY = list.scrollTop;
-    jump.hidden = heads.length < 2 || !!editing;
+    jump.hidden = heads.length < 2 || !!editing; showBar();
     if (editing) focusEd(); mark();
   }
   const byId = (id) => [...list.querySelectorAll("[data-id]")].find((x) => x.dataset.id === id);
@@ -300,7 +306,7 @@
     head(s, "Jump to heading"); const inp = mk("input", "dvfind"), out = mk("div", "dvhits"); inp.type = "search"; inp.placeholder = "Find a heading"; inp.setAttribute("aria-label", "Find a heading"); inp.autocapitalize = "off";
     const fill = () => {
       const q = inp.value.trim().toLowerCase(), hits = heads.filter((h) => h.text.toLowerCase().includes(q)); out.textContent = "";
-      for (const h of hits) { const b = mk("button", "sbtn dvgo" + (h === now ? " now" : ""), h.text); b.style.setProperty("--d", q ? 0 : Math.min(h.depth, 4)); if (h === now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); onLine(h.id); const x = h.el.isConnected && h.el.dataset.id ? h.el : byId(h.id); if (x) { keep = null; list.scrollTop += x.getBoundingClientRect().top - list.getBoundingClientRect().top - 12; } }; out.append(b); }
+      for (const h of hits) { const b = mk("button", "sbtn dvgo" + (h === now ? " now" : ""), h.text); b.style.setProperty("--d", q ? 0 : Math.min(h.depth, 4)); if (h === now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); picked = false; onLine(h.id); showBar(); const x = h.el.isConnected && h.el.dataset.id ? h.el : byId(h.id); if (x) { keep = null; list.scrollTop += x.getBoundingClientRect().top - list.getBoundingClientRect().top - 12; } }; out.append(b); }
       if (!hits.length) out.append(mk("div", "sub", "No heading like that."));
     };
     inp.oninput = fill; s.append(inp, out); sbtn(s, "Cancel", closeSheet, "cancel"); fill(); const cur = out.querySelector(".now"); if (cur) out.scrollTop = cur.offsetTop - out.offsetTop - 60;
@@ -325,7 +331,7 @@
     if (m) { if (ed.ta) ed.ta.value = text; st.setLayout(ed.id, m.layout); if (m.done) st.setDone(ed.id, true); }
     return ed.id;
   }
-  function finish() { if (!ed) return; batch(() => { commit(); ed = null; }); }
+  function finish() { if (!ed) return; batch(() => { picked = !!commit(); ed = null; }); }      // the line stays selected
   function startEdit(id, caret) {
     const n = st.node(id); if (!n || readOnly()) return;
     if (ed && ed.id === id) return;
@@ -372,25 +378,25 @@
   function siblingAbove(parent, index) { const kids = st.peek(parent).children; for (let i = index - 1; i >= 0; i--) if (visible(kids[i])) return i; return -1; }
   function siblingBelow(parent, index) { const kids = st.peek(parent).children; for (let i = index + 1; i < kids.length; i++) if (visible(kids[i])) return i; return -1; }
   // where the line being edited (or the new one) is now
-  function here() { rows = flatten(); return ed.draft ? { draft: true, parent: ed.parent, index: ed.index } : rowOf(ed.id); }
+  function here() { rows = flatten(); if (!ed) { const id = selected(); return id ? rowOf(id) : undefined; } return ed.draft ? { draft: true, parent: ed.parent, index: ed.index } : rowOf(ed.id); }
   async function putInside(id, target) {                              // at the end of target's lines
     const kids = (await st.load(target)).children;
     if (!st.node(id)) return;
     batch(() => { open.add(st.realId(target)); keepOpen(); st.move(id, target, kids.length); });
   }
   async function indent() {
-    if (!ed) return; const me = ed;
+    if (!ed && !selected()) return; const me = ed;
     batch(() => commit()); const r = here(); if (!r) return;
     const k = siblingAbove(r.parent, r.index); if (k < 0) return;
     const above = st.peek(r.parent).children[k]; if (isTable(above)) return;
     try {
       if (!r.draft) return await putInside(r.id, above.id);
       const kids = (await st.load(above.id)).children;
-      if (ed === me && me.draft) batch(() => { open.add(above.id); keepOpen(); me.parent = above.id; me.index = kids.length; });
+      if (me && ed === me && me.draft) batch(() => { open.add(above.id); keepOpen(); me.parent = above.id; me.index = kids.length; });
     } catch (e) { toast("Couldn't open the line above: " + e.message); }
   }
   function outdent() {
-    if (!ed) return;
+    if (!ed && !selected()) return;
     batch(() => {
       commit(); const r = here(); if (!r || r.parent === doc) return;
       const p = rowOf(r.parent) || rowOf(st.realId(r.parent)); if (!p) return;
@@ -398,21 +404,22 @@
     });
   }
   function shift(step) {
-    if (!ed) return;
+    if (!ed && !selected()) return;
     batch(() => {
       commit(); const r = here(); if (!r || r.draft) return;
       const k = step < 0 ? siblingAbove(r.parent, r.index) : siblingBelow(r.parent, r.index); if (k >= 0) st.move(r.id, r.parent, k);
     });
-    if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" });
+    const el = ed ? ed.el : byId(selected()); if (el) el.scrollIntoView({ block: "nearest" });
   }
+  const target = () => (ed ? commit() : selected());
   function tick(id) { const n = st.node(id); if (!n) return; lines.set(doc, id); batch(() => { if (n.layoutMode === "todo") st.setDone(id, !n.completedAt); else st.setLayout(id, "todo"); }); }
 
   /* ---------- the bar above the keyboard ---------- */
-  for (const [label, says, fn] of [
+  for (const [label, says, fn, when] of [
     ["⇤", "Out one level", outdent], ["⇥", "Under the line above", indent], ["↑", "Move up", () => shift(-1)], ["↓", "Move down", () => shift(1)],
-    ["☐", "Task, or complete it", () => { if (!ed) return; if (ed.draft && !ed.ta.value.trim()) { ed.layout = ed.layout === "todo" ? "bullets" : "todo"; draw(); } else { const id = commit(); if (id) tick(id); } }],
-    ["≡", "Note", () => { const id = ed && commit(); if (id) openNoteBox(id); }], ["⋯", "More", () => { const id = ed && commit(); if (id) lineMenu(id); }], ["✓", "Done", () => finish()],
-  ]) { const b = mk("button", "", label); b.setAttribute("aria-label", says); b.onclick = fn; bar.append(b); }
+    ["☐", "Task, or complete it", () => { if (ed && ed.draft && !ed.ta.value.trim()) { ed.layout = ed.layout === "todo" ? "bullets" : "todo"; draw(); } else { const id = target(); if (id) tick(id); } }],
+    ["≡", "Note", () => { const id = target(); if (id) openNoteBox(id); }], ["⋯", "More", () => { const id = target(); if (id) lineMenu(id); }], ["✓", "Done", () => finish(), "dvtyping"], ["✎", "Edit the text", () => { const id = selected(); if (id) startEdit(id); }, "dvpicked"], ["✕", "Unselect", unselect, "dvpicked"],
+  ]) { const b = mk("button", when || "", label); b.setAttribute("aria-label", says); b.onclick = fn; bar.append(b); }
   bar.addEventListener("mousedown", (e) => e.preventDefault());        // a tap here must not put the keyboard away
 
   /* ---------- taps ---------- */
@@ -423,6 +430,8 @@
       const r = document.createRange(); r.setStart(t, 0); r.setEnd(q.node, q.at); return r.toString().length;
     } catch (e) { return undefined; }
   }
+  // while you are typing in one line, a tap on another goes on typing there: the keyboard is open already
+  function tapped(id, caret) { if (readOnly()) return; if (ed || selected() === st.realId(id)) startEdit(id, caret); else select(st.realId(id)); }
   let swallow = false;
   list.addEventListener("click", (e) => {
     if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
@@ -430,16 +439,16 @@
     if (b) {                                                          // Writer
       if (e.target.closest("a")) return; const id = b.dataset.id, picked = window.getSelection(); if (picked && !picked.isCollapsed) return;      // words being selected to copy
       if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); } else if (e.target.closest(".dvbn")) openNoteBox(id);
-      else if (e.target.closest(".dvbl")) startEdit(id, caretAt(b.querySelector(".dvt"), e.clientX, e.clientY));
+      else if (e.target.closest(".dvbl")) tapped(id, caretAt(b.querySelector(".dvt"), e.clientX, e.clientY));
       return;
     }
     const row = e.target.closest(".dvr"); if (!row || row.classList.contains("dved") || e.target.closest("a")) return;
     const id = row.dataset.id, n = st.node(id); if (!n) return;
-    if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; lines.set(doc, id); if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
+    if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; picked = false; lines.set(doc, id); if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
     if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); return; }
     if (e.target.closest(".dvmore")) { finish(); lineMenu(id); return; }
     if (e.target.closest(".dvn")) { finish(); openNoteBox(id); return; }
-    const t = row.querySelector(".dvt"); startEdit(id, caretAt(t, e.clientX, e.clientY));
+    const t = row.querySelector(".dvt"); tapped(id, caretAt(t, e.clientX, e.clientY));
   }, true);
 
   /* ---------- hold and drag: up and down for the place, left and right for the level ---------- */
@@ -590,7 +599,7 @@
     finish(); closeSheet(); $("toast").style.display = "none";
     const wasOpen = !panel.hidden;
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
-    doc = id; const my = ++seq; problem = ""; forget(); keep = null;
+    doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
     if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
     panel.hidden = false; fit(); draw(); list.scrollTop = 0;
     try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode === "outline") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
@@ -598,7 +607,7 @@
   }
   function close() {
     finish(); if (doc) scrolls.set(mode + doc, list.scrollTop);
-    panel.hidden = true; seq++;
+    panel.hidden = true; picked = false; seq++;
     if (!dirty) return; dirty = false;
     st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
   }

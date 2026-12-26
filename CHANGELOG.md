@@ -3,6 +3,8 @@
 ## Document view 1.7.29 (2026-12-26)
 
 - **On the phone, you can see which line you are on:** the last line you edited, ticked, moved or jumped to stays marked, and switching between Outline and Writer keeps that same line in view.
+- **A tap selects, a second tap edits.** A selected line has the bar at the bottom, without the keyboard, so you can move, indent or complete it right away. While you are typing in one line, one tap on another goes on typing there.
+- **Larger fold arrows** in Outline.
 
 Copy the `addons/docview` folder, then restart. It works with board 1.6.28.
 
