@@ -106,10 +106,11 @@
   #tabs { flex: none; display: flex; padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); border-top: 1px solid var(--border); background: var(--card); }
   #tabs[hidden] { display: none; }
   #tabs button { position: relative; flex: 1; min-width: 0; min-height: 46px; padding: 3px 0 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
-  #tabs span { display: block; font-size: 19px; line-height: 1.25; }
+  .tico { width: 22px; height: 22px; vertical-align: -5px; }
+  #tabs span { display: block; height: 26px; font-size: 19px; line-height: 26px; } #tabs .tico { width: 24px; height: 24px; display: block; margin: 1px auto; }
   #tabs small { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #tabs .on { color: var(--accent); font-weight: 700; }
-  #tabs b { position: absolute; top: 0; left: calc(50% + 7px); min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--col); color: var(--text); font-size: 10px; line-height: 16px; }
+  #tabs b { position: absolute; top: 0; left: calc(50% + 9px); min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--col); color: var(--text); font-size: 10px; line-height: 16px; }
   .hastabs #addbar { padding-bottom: 8px; } .hastabs #toast { bottom: calc(130px + env(safe-area-inset-bottom)); }
   .sec { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 10px 0 6px; padding: 4px 4px; border: none; background: none; text-align: left; font-weight: 600; cursor: pointer; }
   .sec span { font-weight: 400; font-size: 12px; color: var(--muted); }
@@ -1506,7 +1507,8 @@ function linkTags(el, text) {
 }
 // Search the whole outline (the same server search the desktop uses). Tap a result to open it.
 let searchSeq = 0;
-function openSearch(term) {
+// onHit(hit): what a tap on a result does; without it, the line is opened on the week board's own list
+function openSearch(term, onHit) {
   openSheet((s) => {
     head(s, "Search", "Words match anywhere in a task or its note. Use “quotes” for a phrase.");
     const inp = document.createElement("input"); inp.type = "search"; inp.value = term || ""; inp.placeholder = "Search your outline"; inp.setAttribute("autocapitalize", "off"); inp.setAttribute("aria-label", "Search");
@@ -1533,7 +1535,7 @@ function openSearch(term) {
           if (h.mirror || h.mirrors) { const mt = mirrorTagEl({ data: { mirror: h.mirror ? { origin_id: "x" } : { mirror_ids: Array(h.mirrors).fill("x") } } }); if (mt) t.appendChild(mt); }
           { const fc = fileClip(h); if (fc) t.prepend(fc); }
           const pth = document.createElement("div"); pth.className = "sub"; pth.textContent = (h.path || []).map(shown).join(" › ") || "Top level";
-          row.append(t, pth); row.onclick = () => zoomInto({ id: h.id, name: h.name });
+          row.append(t, pth); row.onclick = () => (onHit ? onHit(h) : zoomInto({ id: h.id, name: h.name }));
           out.appendChild(row);
         }
         if (r.total > r.hits.length) { const e = document.createElement("div"); e.className = "sub"; e.textContent = `Showing ${r.hits.length} of ${r.total}. Add more words to narrow it down.`; out.appendChild(e); }
@@ -2018,19 +2020,34 @@ function drawExtras() {
    window.wbTabs (board 1.6.31): { id, icon, label, says, available(), open(), active(), close() }; open() shows its own screen, active()
    says whether it is showing (it leaves room for the tabs), and close() is called when another tab is tapped. */
 let tabsOff = new Set(); try { tabsOff = new Set(JSON.parse(store.get("m.tabsOff", "[]"))); } catch (e) { /* all on */ }
+// Phosphor Icons (MIT, phosphoricons.com), as on the desktop board: [line, filled when it is the tab you are on]
+const TAB_ICONS = {
+  week: ["M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z",
+    "M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM84,184a12,12,0,1,1,12-12A12,12,0,0,1,84,184Zm44,0a12,12,0,1,1,12-12A12,12,0,0,1,128,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,128,144Zm44,40a12,12,0,1,1,12-12A12,12,0,0,1,172,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,172,144Zm36-64H48V48H72v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24Z"],
+  inbox: ["M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z",
+    "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,176H48V168H76.69L96,187.32A15.89,15.89,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z"],
+  notes: ["M184,112a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h64A8,8,0,0,1,184,112Zm-8,24H112a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm48-88V208a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32H208A16,16,0,0,1,224,48ZM48,208H72V48H48Zm160,0V48H88V208H208Z",
+    "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM80,208H48V48H80Zm96-56H112a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H112a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z"],
+  lists: ["M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z",
+    "M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM117.66,149.66l-32,32a8,8,0,0,1-11.32,0l-16-16a8,8,0,0,1,11.32-11.32L80,164.69l26.34-26.35a8,8,0,0,1,11.32,11.32Zm0-64-32,32a8,8,0,0,1-11.32,0l-16-16A8,8,0,0,1,69.66,90.34L80,100.69l26.34-26.35a8,8,0,0,1,11.32,11.32ZM192,168H144a8,8,0,0,1,0-16h48a8,8,0,0,1,0,16Zm0-64H144a8,8,0,0,1,0-16h48a8,8,0,0,1,0,16Z"],
+};
+function tabIcon(icon, on) {                                 // a pair of outlines as above, or any text
+  if (!Array.isArray(icon)) return document.createTextNode(icon);
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 256 256"); s.setAttribute("fill", "currentColor"); s.setAttribute("aria-hidden", "true"); s.classList.add("tico"); p.setAttribute("d", on && icon[1] ? icon[1] : icon[0]); s.append(p); return s;
+}
 const TABS = [
-  { id: "inbox", icon: "📥", label: "Inbox", available: () => !!inbox, count: () => (inbox.id in allOf ? inboxCount() : 0), open: () => { view = "inbox"; draw(); loadInbox().then(draw).catch((e) => err(e.message)); } },
-  { id: "notes", icon: "📝", label: "Pages", needsNotes: true, available: () => !!notesLoc, open: () => { view = "notes"; draw(); loadNotes().catch((e) => err(e.message)); } },
-  { id: "lists", icon: "☑", label: "Lists", says: "Checklists", needsNotes: true, available: () => !!listsLoc, count: () => (listsLoaded ? listsCache.filter((x) => { const p = clProg[x.id]; return p && p.done < p.total; }).length : 0), open: () => { view = "lists"; draw(); loadLists().catch((e) => err(e.message)); } },
+  { id: "inbox", icon: TAB_ICONS.inbox, label: "Inbox", available: () => !!inbox, count: () => (inbox.id in allOf ? inboxCount() : 0), open: () => { view = "inbox"; draw(); loadInbox().then(draw).catch((e) => err(e.message)); } },
+  { id: "notes", icon: TAB_ICONS.notes, label: "Pages", needsNotes: true, available: () => !!notesLoc, open: () => { view = "notes"; draw(); loadNotes().catch((e) => err(e.message)); } },
+  { id: "lists", icon: TAB_ICONS.lists, label: "Lists", says: "Checklists", needsNotes: true, available: () => !!listsLoc, count: () => (listsLoaded ? listsCache.filter((x) => { const p = clProg[x.id]; return p && p.done < p.total; }).length : 0), open: () => { view = "lists"; draw(); loadLists().catch((e) => err(e.message)); } },
 ];
 const addonTabs = () => (window.wbTabs || []).filter((t) => { try { return t && t.id && t.available(); } catch (e) { console.error("Add-on tab failed:", e); return false; } });
 const tabsNow = () => [...TABS.filter((t) => t.available()), ...addonTabs()].filter((t) => !tabsOff.has(t.id));
 function drawTabs() {
   const bar = $("tabs"), list = tabsNow(); bar.textContent = ""; bar.hidden = !list.length; document.body.classList.toggle("hastabs", !!list.length); if (!list.length) return;
-  const week = { id: "week", icon: "🗓", label: "Week", open: () => { view = "day"; draw(); } }, screen = addonTabs().find((t) => t.active && t.active()), now = screen ? screen.id : list.some((t) => t.id === view) ? view : "week";
+  const week = { id: "week", icon: TAB_ICONS.week, label: "Week", open: () => { view = "day"; draw(); } }, screen = addonTabs().find((t) => t.active && t.active()), now = screen ? screen.id : list.some((t) => t.id === view) ? view : "week";
   for (const t of [week, ...list]) {
     const b = document.createElement("button"), i = document.createElement("span"), l = document.createElement("small"), n = t.count ? t.count() : 0, off = t.needsNotes && !wf.notes; b.type = "button"; b.dataset.tab = t.id;
-    i.textContent = t.icon; i.setAttribute("aria-hidden", "true"); l.textContent = t.label; b.append(i, l); if (n) { const u = document.createElement("b"); u.textContent = n > 99 ? "99+" : n; b.append(u); }
+    i.append(tabIcon(t.icon, t.id === now)); i.setAttribute("aria-hidden", "true"); l.textContent = t.label; b.append(i, l); if (n) { const u = document.createElement("b"); u.textContent = n > 99 ? "99+" : n; b.append(u); }
     b.setAttribute("aria-label", (t.says || t.label) + (n ? `, ${n} open` : "")); if (t.id === now) { b.className = "on"; b.setAttribute("aria-current", "page"); } if (off) { b.style.opacity = ".45"; b.title = wfHint; }
     b.onclick = () => { if (off) { toast(wfHint + "."); return; } if (screen && screen.id === t.id) return; if (screen) screen.close(); if (TABS.includes(t) || t === week) { zoom = []; closeSheet(); $("list").scrollTop = 0; } t.open(); };
     bar.append(b);
@@ -3470,7 +3487,7 @@ function openSettings() {
 const th = document.createElement("div"); th.className = "sub"; th.style.margin = "14px 0 0"; th.textContent = "Tabs at the bottom. Kept on this phone."; s.appendChild(th);
     for (const t of [...TABS, ...addonTabs()]) {
       const can = t.available(), c = check(can && !tabsOff.has(t.id), (v) => { if (v) tabsOff.delete(t.id); else tabsOff.add(t.id); store.set("m.tabsOff", JSON.stringify([...tabsOff])); draw(); }); c.disabled = !can;
-      const r = row(t.icon + " " + (t.says || t.label), can ? "" : "Choose it below first.", c); r.classList.add("tabrow"); if (!can) r.style.opacity = ".55";
+      const r = row(" " + (t.says || t.label), can ? "" : "Choose it below first.", c); r.classList.add("tabrow"); r.firstChild.prepend(tabIcon(t.icon)); if (!can) r.style.opacity = ".55";
     }
     const calBox = check(calShow, (v) => { calShow = v; store.set("m.cal", v ? "1" : "0"); draw(); });
     const calRow = row("Show calendar agenda", "Checking the calendar…", calBox), calSub = calRow.querySelector("small");

@@ -62,6 +62,10 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
     check("info lists what is inside, two levels", r.json.children.length === 5 && r.json.children[1].completedAt === 1790000000 && !JSON.stringify((await get("/docview/info?id=" + ID(1))).json.children[1].children).includes("Scene"));
     r = await get("/docview/info?id=" + ID(1));
     check("info: headings and levels", r.json.all.heads === 4 && r.json.all.depth === 4 && r.json.all.lines === 10 && r.json.children[1].lines === 3, JSON.stringify(r.json.all));
+    r = await get("/docview/branches?id=" + ID(1));
+    check("branches: every line that can be opened, once", r.status === 200 && r.json.branches > 0 && r.json.branches <= 10, JSON.stringify(r.json));
+    check("branches: a table is one, a flat list has none", (await get("/docview/branches?id=" + ID(600))).json.branches === 1 && (await get("/docview/branches?id=" + ID(40))).json.branches === 0);
+    check("branches: a line that isn't there, an odd id", (await get("/docview/branches?id=" + ID(77777))).status === 404 && (await get("/docview/branches?id=a%20b")).status === 400);
     r = await get("/docview/info?id=" + ID(600));
     check("info: a table is one line, its cells add words", r.json.all.lines === 1 && r.json.all.tables === 1 && r.json.all.heads === 0 && r.json.all.words > 20 && r.json.children[0].rows === 4, JSON.stringify(r.json.all));
     r = await get("/docview/info?id=" + ID(40));

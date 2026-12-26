@@ -7,8 +7,10 @@ Includes Document view 1.7.34.
 - **A calmer phone page:** Inbox, Pages, Checklists and Document view are tabs at the bottom, with **Week** to go back to your day. Past due and Upcoming are a quiet line above the day, with the same numbers. The six boxed buttons are gone, and a place has the whole screen: no week above it.
 - **You choose the tabs:** the phone page's Settings has a switch for each, under *Tabs at the bottom*. They are kept on that phone. With none on, there is no bar.
 - The tabs stay under Document view too, while no line is selected. Its own bar takes their place when one is.
-- **Open all branches** in Document view says it is working, counts along, shows each level as it opens, and says when it is done. It is faster too. Refresh says so as well.
+- **Open all branches** in Document view says how far it is in a strip above the list ("Opening branches… 120 of 1,240") and shows each level as it opens. After 400 it stops, says so, and **Open the rest** goes on. Refresh uses the strip as well.
 - **Info** shows one level, closed: **▸** opens a line in place, its name goes into it, and **Open all** opens every one. It starts closed each time.
+- **Line icons** for the tabs, from the set the 2.0 look will use, filled for the tab you are on.
+- **Search and Settings** are in Document view's ⋯ menu as well. A line you find is selected in the document, or in what holds it.
 - The Document button of 1.6.30 is the **Doc** tab now.
 - For add-ons: `window.wbTabs` instead of `window.wbExtras` and `window.wbSettings` (see `addons/ADDONS.md`).
 

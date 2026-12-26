@@ -350,7 +350,7 @@ In **Info** you see the line you are on (or the document):
 - **Details:** type, when it and anything inside it was last changed, the words in notes, and how many versions are kept ([Versions](#versions) are turned on for a line on the desktop).
 - The server counts from its copy of your outline, so a big branch is no problem.
 
-**‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, opens or closes all branches (a ✓ shows when it is that way already) and gets a fresh copy from WorkFlowy.
+**‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, opens or closes all branches (a ✓ shows when it is that way already) gets a fresh copy from WorkFlowy, and has the phone page's **Search** and **Settings**. A line you find is selected where it is: in this document, or in the line that holds it, opened as the document (**‹** comes back).
 
 - **Where you are:** the small line under the name is the path from Home to the line you are on; **…** stands for levels in the middle that don't fit. Tap it for every level. A level inside the document selects that line; one above it opens as the document (**‹** comes back).
 - **The line you are on** is marked with a blue edge: the last one you selected, edited, ticked, moved, opened the menu or note of, or jumped to. Switching views keeps it in view when it was on the screen, and opens what it is in; when you had scrolled away from it, what you were looking at stays instead.
