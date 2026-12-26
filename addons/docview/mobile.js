@@ -811,9 +811,11 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   // the panel is as tall as what the keyboard leaves free (iPhones and Android lay the keyboard over the page)
   const vv = window.visualViewport;
   // and leaves the phone page's tabs in view under it, unless its own bar, a note or the keyboard needs the room
+  // ‹ is there when there is a document, or a line in Info, to go back to. To leave, there are the tabs; when they are not in view (switched off, or under the bar or the keyboard), ‹ is
+  function showBack() { back.hidden = panel.classList.contains("dvtabs") && !trail.length && !(mode === "info" && steps.length); }
   function size() {
     if (panel.hidden) return; const t = document.getElementById("tabs"), h = vv ? vv.height : window.innerHeight, room = t && !t.hidden && bar.hidden && !panel.querySelector(".dvnote") && h > window.innerHeight - 100 ? t.offsetHeight : 0;
-    panel.style.top = (vv ? vv.offsetTop : 0) + "px"; panel.style.height = h - room + "px"; panel.classList.toggle("dvtabs", !!room);
+    panel.style.top = (vv ? vv.offsetTop : 0) + "px"; panel.style.height = h - room + "px"; panel.classList.toggle("dvtabs", !!room); showBack();
   }
   function fit() { if (panel.hidden) return; size(); if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" }); }
   if (window.ResizeObserver && document.getElementById("tabs")) new ResizeObserver(size).observe(document.getElementById("tabs"));      // a tab was switched on or off
@@ -904,7 +906,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (panel.hidden || reloading || holdDraw || drag) return;
     const e = doc && st.peek(doc);
     title.textContent = doc === TOP ? "Home" : e ? shownName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
-    showWhere();
+    showWhere(); showBack();
     undoB.disabled = !st.undoMark() && !ed; showBar();
     for (const v in segB) segB[v].setAttribute("aria-pressed", String(v === mode));
     list.classList.toggle("dvw", mode === "writer"); list.classList.toggle("dvi", mode === "info"); jump.hidden = true;
@@ -1543,7 +1545,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (!dirty) return; dirty = false;
     st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
   }
-  back.onclick = () => { finish(); if (mode === "info" && steps.length) return stepTo(steps.pop()); if (!trail.length) return close(); const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; };
+  back.onclick = () => { finish(); if (mode === "info" && steps.length) return stepTo(steps.pop()); if (!trail.length) return close(); const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; showBack(); };
   undoB.onclick = () => { finish(); const m = st.undo(); toast(m || "Nothing to undo"); draw(); };
   name.onclick = () => { finish(); choose(); };
   // A line found by the search: selected where it is, when it is in this document; else in what holds it, opened as the document
