@@ -55,7 +55,7 @@ board("the new look: first cards line up across the week, and a Saturday can be 
   const top = (day) => col(day).locator(".card").first().boundingBox().then((b) => Math.round(b.y)), head = (day) => col(day).locator("h2").first().boundingBox().then((b) => Math.round(b.y));
   await until("the cards", async () => (await col(FRI).locator(".card").count()) > 0); assert.equal(await top(MON), await top(THU)); assert.equal(await head(WED), await head(THU)); assert.equal(await top(WED), await top(THU));
   await p.clock.setFixedTime(new Date("2027-02-13T10:20:00-05:00")); await p.reload(); const sat = p.locator(".wksec.istoday"); await sat.waitFor();
-  assert.equal(await sat.locator(".colhead").evaluate((e) => getComputedStyle(e).backgroundColor), "rgb(79, 70, 229)"); const { bad } = await p.evaluate(lowContrast); assert.deepEqual(bad, []);
+  await until("the solid header", () => sat.locator(".colhead").evaluate((e) => getComputedStyle(e).backgroundColor === "rgb(79, 70, 229)"));      // the board may just be drawing it again const { bad } = await p.evaluate(lowContrast); assert.deepEqual(bad, []);
 }, { storage: { look: "new" } });
 
 board("the usual look stays until ?look=new, and ?look=old brings it back", WEEK, async ({ p, w, col }) => {

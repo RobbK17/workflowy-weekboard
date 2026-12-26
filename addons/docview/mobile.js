@@ -797,7 +797,8 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   for (const [v, label] of [["outline", "Outline"], ["writer", "Writer"], ["info", "Info"]]) { const b = segB[v] = mk("button", "", label); b.onclick = () => switchView(v); seg.append(b); }
   const jump = mk("button", "dvjump", "☰"); jump.hidden = true; jump.setAttribute("aria-label", "Jump to heading");
   const list = mk("div", "dvlist"), bar = mk("div", "dvbar"); bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Line");
-  panel.append(head1, seg, list, jump, bar); document.body.append(panel);
+  const note = mk("div", "dvbusy"); note.hidden = true; note.setAttribute("role", "status");
+  panel.append(head1, seg, note, list, jump, bar); document.body.append(panel);
 
   let doc = null, trail = [], rows = [], ed = null, problem = "";
   let dirty = false, reloading = false, holdDraw = 0, seq = 0;
@@ -809,7 +810,13 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
 
   // the panel is as tall as what the keyboard leaves free (iPhones and Android lay the keyboard over the page)
   const vv = window.visualViewport;
-  function fit() { if (panel.hidden || !vv) return; panel.style.top = vv.offsetTop + "px"; panel.style.height = vv.height + "px"; if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" }); }
+  // and leaves the phone page's tabs in view under it, unless its own bar, a note or the keyboard needs the room
+  function size() {
+    if (panel.hidden) return; const t = document.getElementById("tabs"), h = vv ? vv.height : window.innerHeight, room = t && !t.hidden && bar.hidden && !panel.querySelector(".dvnote") && h > window.innerHeight - 100 ? t.offsetHeight : 0;
+    panel.style.top = (vv ? vv.offsetTop : 0) + "px"; panel.style.height = h - room + "px"; panel.classList.toggle("dvtabs", !!room);
+  }
+  function fit() { if (panel.hidden) return; size(); if (ed && ed.el) ed.el.scrollIntoView({ block: "nearest" }); }
+  if (window.ResizeObserver && document.getElementById("tabs")) new ResizeObserver(size).observe(document.getElementById("tabs"));      // a tab was switched on or off
   if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
 
   /* ---------- questions: a box that waits for an answer (a sheet can be tapped away; these can't) ---------- */
@@ -975,7 +982,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   // Selected: marked, and with the bar. A tap selects a line, a tap on the selected one edits it (as on the desktop).
   let picked = false;
   const selected = () => (picked && !ed && mode !== "info" && !readOnly() && lines.has(doc) && st.node(lines.get(doc)) ? st.realId(lines.get(doc)) : null);
-  function showBar() { const s = selected(); bar.hidden = !ed && !s; bar.classList.toggle("dvsel", !!s); panel.classList.toggle("dvbarred", !bar.hidden); }
+  function showBar() { const s = selected(); bar.hidden = !ed && !s; bar.classList.toggle("dvsel", !!s); panel.classList.toggle("dvbarred", !bar.hidden); size(); }
   function select(id) { finish(); lines.set(doc, id); picked = true; showBar(); mark(); const el = byId(id); if (el) el.scrollIntoView({ block: "nearest" }); }
   function unselect() { picked = false; lines.delete(doc); showBar(); mark(); }
   function onLine(id) { lines.set(doc, st.realId(id)); mark(); }
@@ -1089,7 +1096,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   const upFrom = (id) => { const up = []; for (let p = st.parentOf(id); p && p !== doc && !up.includes(p); p = st.parentOf(p)) up.push(p); return up; };
   let came = null;
   function switchView(v) {
-    if (v === mode) return; finish(); steps = [];
+    if (v === mode) return; finish(); steps = []; peeked.clear(); quiet();
     // what to keep in view: the line you are on, if it is on the screen; else the top of what you were reading
     const cur = lines.has(doc) && byId(lines.get(doc)), box = list.getBoundingClientRect(), c = cur && cur.getBoundingClientRect(), mine = c && c.bottom > box.top + 4 && c.top < box.bottom - 20 ? { id: cur.dataset.id, off: c.top - box.top } : null;
     const cur0 = mode === "info" && lines.has(doc) ? st.realId(lines.get(doc)) : mine && mine.id;
@@ -1106,6 +1113,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
      Counted by the server (info.js) from its copy of the outline, so a big branch costs the phone one request. A tap on a
      line inside makes that the line, like opening the next column on the desktop; ‹ goes back the same way. */
   let counted = null, counting = "", steps = [], whole = true;
+  const peeked = new Set();                                           // the lines of the list opened in place; closed again each time another line is shown
   const shut = new Set(readLs("infoShut", []));
   const infoLine = () => { const l = levels(); return l.length ? l[l.length - 1] : doc; };
   function leaveInfo() { if (mode === "info") switchView("outline"); }
@@ -1126,7 +1134,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   // Goes to a line of the list; its parents are read first, so it is known here and has a path
   async function stepTo(id, through) {
     try { for (const x of through || []) await st.load(x); if (id !== doc) await st.load(id); } catch (e) { toast("Couldn't open it: " + e.message); return; }
-    if (id === doc) lines.delete(doc); else lines.set(doc, id); picked = false; list.scrollTop = 0; draw();
+    if (id === doc) lines.delete(doc); else lines.set(doc, id); picked = false; peeked.clear(); list.scrollTop = 0; draw();
   }
   // through: the lines it is in, from the one shown down
   const go = (id, through) => { const from = infoLine(); if (from === id) return; steps.push(from); stepTo(id, through); };
@@ -1141,15 +1149,18 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (id !== doc) { const r = mk("div", "dviact"), a = mk("button", "nbtn", "Show in Outline"), m = mk("button", "nbtn", "⋯"); a.onclick = () => { switchView("outline"); select(id); }; m.setAttribute("aria-label", "Menu for " + shownName(n)); m.onclick = () => lineMenu(id); if (!readOnly()) { const ed1 = mk("button", "nbtn", "✎ Edit"); ed1.onclick = () => startEdit(id); r.append(ed1); } r.append(a, m); top.append(r); }
     if (d) {
       const inside = card(), kids = d.children.filter((c) => !(hideDone && c.completedAt)), gone = d.children.length - kids.length;
-      inside.append(mk("h3", "", isTable(n) ? "The table" : `What is inside (${(d.children.length + d.hidden).toLocaleString()})`));
+      const h3 = mk("h3", "", isTable(n) ? "The table" : `What is inside (${(d.children.length + d.hidden).toLocaleString()})`), under = (c) => c.children.filter((k) => !(hideDone && k.completedAt)), holds = kids.filter((c) => under(c).length || c.more); inside.append(h3);
+      if (holds.length) { const every = holds.every((c) => peeked.has(c.id)), b = mk("button", "dviall", every ? "Close all" : "Open all"); b.onclick = () => { for (const c of holds) if (every) peeked.delete(c.id); else peeked.add(c.id); draw(); }; h3.append(b); }
       if (isTable(n)) inside.append(tableEl(id)); else if (!d.children.length) inside.append(mk("p", "dvisub", "Nothing yet"));
       let num = 0;
-      const row = (c, deep, says, through) => { const b = mk("button", "dvirow" + (deep ? " deep" : "") + (c.completedAt ? " done" : "")), t = mk("span", "dvt"); b.dataset.go = c.id; const g = { todo: c.completedAt ? "☑" : "☐", numbered: ++num + ".", table: "▦", h1: "H1", h2: "H2", h3: "H3" }[c.layoutMode] || (c.mirror ? "◆" : "•"); if (c.layoutMode !== "numbered") num = 0; b.append(mk("span", "dvm", g)); t.append(render.name(c.name)); b.append(t); if (says) b.append(mk("small", "", says)); if (!deep && (c.lines || c.rows)) b.append(mk("span", "dvigo", "›")); b.onclick = () => go(c.id, through); inside.append(b); };
+      const row = (c, deep, says, through) => { const line = mk("div", "dvirow" + (deep ? " deep" : "") + (c.completedAt ? " done" : "")), b = mk("button", "dvimain"), t = mk("span", "dvt"), more = !deep && holds.includes(c);
+        if (!deep) { const on = peeked.has(c.id), f = mk(more ? "button" : "span", "dvf", more ? (on ? "▾" : "▸") : ""); if (more) { f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Close " : "Open ") + shownName(c)); f.onclick = () => { if (on) peeked.delete(c.id); else peeked.add(c.id); draw(); }; } if (holds.length) line.append(f); }
+        const g = { todo: c.completedAt ? "☑" : "☐", numbered: ++num + ".", table: "▦", h1: "H1", h2: "H2", h3: "H3" }[c.layoutMode] || (c.mirror ? "◆" : "•"); if (c.layoutMode !== "numbered") num = 0; b.append(mk("span", "dvm", g)); t.append(render.name(c.name)); b.append(t); if (says) b.append(mk("small", "", says)); if (!deep && (c.lines || c.rows)) b.append(mk("span", "dvigo", "›")); b.onclick = () => go(c.id, through); line.append(b); inside.append(line); };
       const size = (c) => (c.rows !== undefined ? many(c.rows, "row") : c.lines ? many(c.lines, "line") : "");
       for (const c of kids) {
-        row(c, false, size(c) + (c.lines && c.rows === undefined ? " · " + many(c.words, "word") : ""), [id]); const n0 = num; num = 0;
-        for (const k of c.children) if (!(hideDone && k.completedAt)) row(k, true, size(k), [id, c.id]);
-        if (c.more) { const b = mk("button", "dvirow deep more", `and ${c.more.toLocaleString()} more`); b.onclick = () => go(c.id, [id]); inside.append(b); } num = n0;
+        row(c, false, size(c) + (c.lines && c.rows === undefined ? " · " + many(c.words, "word") : ""), [id]); if (!peeked.has(c.id)) continue; const n0 = num; num = 0;
+        for (const k of under(c)) row(k, true, size(k), [id, c.id]);
+        if (c.more) { const b = mk("button", "dvimore", `and ${c.more.toLocaleString()} more`); b.onclick = () => go(c.id, [id]); inside.append(b); } num = n0;
       }
       if (gone) inside.append(mk("p", "dvisub", many(gone, "completed line") + " hidden")); if (d.hidden) inside.append(mk("p", "dvisub", `and ${d.hidden.toLocaleString()} more`));
       const fold = (key, label) => { const c = card(), b = mk("button", "dvifold", label + (shut.has(key) ? "  ▸" : "  ▾")); b.setAttribute("aria-expanded", String(!shut.has(key))); b.onclick = () => { if (shut.has(key)) shut.delete(key); else shut.add(key); writeLs("infoShut", [...shut]); draw(); }; c.append(b); return shut.has(key) ? null : c; };
@@ -1421,9 +1432,9 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     const raw = n.note || "", was = pageText(raw);
     const box = mk("div", "dvnote"), h = mk("header"), cancel = mk("button", "nbtn", "Cancel"), t = mk("div", "dvnt", shownName(n)), ok = mk("button", "nbtn go", "Save"), ta = mk("textarea", "nedit");
     box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Note"); ta.value = was; ta.placeholder = "Write a note…"; ta.setAttribute("aria-label", "Note"); ta.readOnly = readOnly();
-    h.append(cancel, t, ok); box.append(h, ta); panel.append(box); ok.hidden = ta.readOnly;
-    cancel.onclick = async () => { if (ta.value !== was && !(await ask("Discard your changes to this note?", "", [["Discard", true, "danger"], ["Keep editing", false, "cancel"]]))) return; box.remove(); };
-    ok.onclick = () => { box.remove(); if (ta.value !== was) batch(() => st.setNote(id, ta.value.trim() ? pageStored(raw, ta.value) : "", { base: raw })); };
+    h.append(cancel, t, ok); box.append(h, ta); panel.append(box); ok.hidden = ta.readOnly; size();
+    cancel.onclick = async () => { if (ta.value !== was && !(await ask("Discard your changes to this note?", "", [["Discard", true, "danger"], ["Keep editing", false, "cancel"]]))) return; box.remove(); size(); };
+    ok.onclick = () => { box.remove(); size(); if (ta.value !== was) batch(() => st.setNote(id, ta.value.trim() ? pageStored(raw, ta.value) : "", { base: raw })); };
     ta.focus();
   }
 
@@ -1490,14 +1501,23 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (/^(changed|saved|invalidated)$/.test(ev.type)) counted = null;
     if (panel.hidden) return;
     if (ev.type === "invalidated" && !ev.id) { if (!reloading) reload(false); return; }
+    if (ev.type === "loaded") { if (!busy) drawSoon(); return; }        // while busy: drawn level by level, not for every list
     draw();
   });
+  // A big document is read again list by list, hundreds within a second: the first is drawn at once, the ones right after it together
+  let soon = 0, drewAt = 0;
+  function drawSoon() {
+    if (soon) return; const left = 250 - (performance.now() - drewAt);
+    if (left <= 0) { draw(); drewAt = performance.now(); return; }
+    soon = setTimeout(() => { soon = 0; draw(); drewAt = performance.now(); }, left);
+  }
 
   /* ---------- documents ---------- */
   const recent = () => readLs("recent", []).filter((x) => x && x.id);
   function remember() { const e = st.peek(doc); if (!e) return; writeLs("last", doc); writeLs("recent", [{ id: doc, name: doc === TOP ? "Home" : hushed(e).slice(0, 120) }, ...recent().filter((x) => x.id !== doc)].slice(0, RECENT)); }
   // The lines chosen in the phone page's Settings, by their names there; the ones that aren't set are left out
-  const shortcuts = () => [["📥", inbox], ["📝", notesLoc], ["☑", listsLoc]].filter(([, x], k, all) => x && x.id && all.findIndex(([, y]) => y && y.id === x.id) === k).map(([icon, x]) => ({ id: x.id, icon, name: render.plain(x.name).trim() || "(empty)" }));
+  const picture = (id, text) => (typeof tabIcon === "function" ? TAB_ICONS[id] : text);      // the tabs' own icons (board 1.6.31)
+  const shortcuts = () => [[picture("inbox", "📥"), inbox], [picture("notes", "📝"), notesLoc], [picture("lists", "☑"), listsLoc]].filter(([, x], k, all) => x && x.id && all.findIndex(([, y]) => y && y.id === x.id) === k).map(([icon, x]) => ({ id: x.id, icon, name: render.plain(x.name).trim() || "(empty)" }));
   // Pages always opens in Writer, as on the desktop: a page's text is its note, and Writer shows notes in full. The view you
   // had comes back with the next document you choose.
   let viewBefore = null;
@@ -1505,49 +1525,89 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (notesLoc && id === notesLoc.id) { if (mode !== "writer") { viewBefore = mode; mode = "writer"; } }
     else if (viewBefore && !deeper) { mode = viewBefore; viewBefore = null; }
   }
+  const tabsAgain = () => { if (typeof drawTabs === "function") drawTabs(); };      // the Doc tab is lit while this is open
   async function openDoc(id, deeper) {
     if (navigator.onLine === false) { toast("Document view needs a connection"); return; }
     finish(); closeSheet(); $("toast").style.display = "none";
     const wasOpen = !panel.hidden;
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
-    steps = []; viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
+    steps = []; peeked.clear(); viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
     if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
-    panel.hidden = false; fit(); draw(); list.scrollTop = 0;
+    panel.hidden = false; quiet(); tabsAgain(); fit(); draw(); list.scrollTop = 0;
     try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode !== "writer") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
     catch (e) { if (my === seq) { problem = "Couldn't open this document: " + e.message; draw(); } }
   }
   function close() {
     finish(); if (doc) scrolls.set(mode + doc, list.scrollTop);
-    panel.hidden = true; picked = false; seq++;
+    panel.hidden = true; picked = false; seq++; quiet(); tabsAgain();
     if (!dirty) return; dirty = false;
     st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
   }
   back.onclick = () => { finish(); if (mode === "info" && steps.length) return stepTo(steps.pop()); if (!trail.length) return close(); const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; };
   undoB.onclick = () => { finish(); const m = st.undo(); toast(m || "Nothing to undo"); draw(); };
   name.onclick = () => { finish(); choose(); };
+  // A line found by the search: selected where it is, when it is in this document; else in what holds it, opened as the document
+  async function showHit(h) {
+    closeSheet(); if (panel.hidden) return;
+    try {
+      const e = await st.load(h.id), id = e.id, ids = e.path.map((p) => p.id), at = doc === TOP ? 0 : ids.indexOf(doc) + 1;
+      if (id === doc) return;
+      if (doc !== TOP && !at) { if (!ids.length) return openDoc(id, true); await openDoc(ids[ids.length - 1], true); if (doc !== ids[ids.length - 1]) return; }
+      else for (const p of [doc, ...ids.slice(at)]) await st.load(p);
+      if (hideDone && [id, ...ids].some((x) => (st.node(x) || {}).completedAt)) { hideDone = false; writeLs("hideDone", false); }      // it would be hidden
+      steps = []; peeked.clear(); lines.set(doc, id); goTo(id); if (mode !== "outline") draw();
+    } catch (e) { toast("Couldn't open it: " + e.message); }
+  }
   moreB.onclick = () => {
     finish();
     openSheet((s) => {
       head(s, title.textContent, "Document view"); const act = (label, fn) => sbtn(s, label, () => { closeSheet(); fn(); });
       sbtn(s, "📄 Choose another document…", choose);
+      sbtn(s, "🔍 Search…", () => openSearch("", showHit));
       act(hideDone ? "Show completed lines" : "Hide completed lines", () => { hideDone = !hideDone; writeLs("hideDone", hideDone); draw(); });
       // the one the outline is in already has a ✓ and does nothing
       const folds = mode === "outline" ? flatten().filter((r) => r.kind === "line" && foldable(r.n)) : [], openNow = folds.filter((r) => open.has(r.id)).length;
       const state = (b, is) => { if (is) { b.append("  ✓"); b.disabled = true; b.setAttribute("aria-current", "true"); } };
-      if (folds.length) state(act("▾ Open all branches", unfold), openNow === folds.length);
-      if (folds.length) state(act("▸ Close all branches", () => { for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); }), !openNow);
+      if (folds.length) state(act("▾ Open all branches", () => unfold()), openNow === folds.length);
+      if (folds.length) state(act("▸ Close all branches", () => { quiet(); for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); }), !openNow);
       act(pass === null ? "🔓 Unlock encryption…" : "🔒 Lock encryption", () => (pass === null ? openUnlock() : lockCrypto("Locked")));
-      act("↻ Refresh from WorkFlowy", async () => { await st.saved(); await reload(true); toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
+      act("↻ Refresh from WorkFlowy", async () => { if (busy) return; working("Getting a fresh copy from WorkFlowy…"); try { await st.saved(); await reload(true); } finally { working(""); } toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
+      sbtn(s, "⚙ Settings", openSettings);
       if (!local()) act("↗ Open in WorkFlowy", () => window.open(render.link(doc), "_blank", "noopener"));
       sbtn(s, "Close", closeSheet, "cancel");
     });
   };
-  async function unfold() {
-    let left = UNFOLD_MAX, more = false; reloading = true;
-    try { for (let level = [doc]; level.length;) { const next = []; for (const id of level) { const e = await st.load(id); for (const c of e.children) { if (c.childCount === 0 || (hideDone && c.completedAt) || next.includes(c.id)) continue; if (open.has(c.id) || left-- > 0) { if (!open.has(c.id)) open.add(c.id); if (!isTable(c) && left > 0) next.push(c.id); } else more = true; } } level = left > 0 ? next : []; if (left <= 0) more = true; } }
-    catch (e) { toast(e.message); }
-    finally { reloading = false; keepOpen(); draw(); }
-    if (more) toast("A big document: opened the first part of it");
+  // Something that takes a moment says so in a strip above the list, until it is done
+  let busy = "", noteTimer = 0;
+  function working(text) { clearTimeout(noteTimer); busy = text; note.classList.remove("said"); note.textContent = text; note.hidden = !text; }
+  // How it ended, in the same strip: with a button it stays until you close it, else it goes away by itself
+  function say(text, label, fn) {
+    working(""); note.classList.add("said"); note.append(mk("span", "", text)); note.hidden = false;
+    if (!label) { noteTimer = setTimeout(quiet, 5000); return; }
+    const b = mk("button", "", label), x = mk("button", "", "✕"); x.setAttribute("aria-label", "Close this message"); b.onclick = fn; x.onclick = quiet; note.append(b, x);
+  }
+  const quiet = () => { if (!busy) working(""); };
+  // Level by level, a few lists at a time; each level is shown as soon as it is there. It stops after UNFOLD_MAX newly opened ones, unless rest
+  async function unfold(rest) {
+    if (busy) return; let left = rest === true ? Infinity : UNFOLD_MAX, more = false, count = 0, said = null; const my = seq, seen = new Set([doc]), gone = () => my !== seq || panel.hidden;
+    working("Opening branches…");
+    try {
+      await st.saved(); let total = (await api("/docview/branches?id=" + encodeURIComponent(st.realId(doc)) + (hideDone ? "&done=hide" : ""))).branches;
+      for (let level = [doc]; level.length && !gone();) {
+        const lists = new Array(level.length); let k = 0;
+        await Promise.all(Array.from({ length: Math.min(AT_ONCE, level.length) }, async () => { while (k < level.length && !gone()) { const at = k++; lists[at] = await st.load(level[at]); } }));
+        if (gone()) return; const next = [];
+        for (const e of lists) for (const c of e.children) {
+          if (c.childCount === 0 || (hideDone && c.completedAt) || seen.has(c.id)) continue;      // seen: a mirror, or its original, was here already
+          if (!open.has(c.id)) { if (left <= 0) { more = true; continue; } left--; open.add(c.id); }
+          seen.add(c.id); count++; if (!isTable(c)) next.push(c.id);
+        }
+        total = Math.max(total, count); keepOpen(); level = next; working(`Opening branches… ${count.toLocaleString()} of ${total.toLocaleString()}`); draw();
+      }
+      if (gone()) return;
+      said = more ? [`Opened ${count.toLocaleString()} of ${total.toLocaleString()} branches.`, "Open the rest", () => unfold(true)] : [count === 1 ? "The 1 branch is open." : `All ${count.toLocaleString()} branches are open.`];
+    } catch (e) { if (!gone()) toast("Couldn't open all of them: " + e.message); }
+    finally { working(""); if (!gone()) { if (said) say(...said); draw(); } }
   }
   function choose() {
     openSheet((s) => {
@@ -1557,7 +1617,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
       const row = (id, label, path) => { const b = mk("button", "sbtn"); b.append(mk("div", "", label || "(empty)")); if (path) b.append(mk("div", "sub", path)); b.onclick = () => openDoc(id); out.append(b); };
       const start = async () => {
         out.textContent = ""; const quick = shortcuts(), seen = new Set(quick.map((x) => x.id));
-        if (quick.length) { out.append(mk("div", "dvgrp", "Shortcuts")); for (const x of quick) row(x.id, x.icon + " " + x.name); }
+        if (quick.length) { out.append(mk("div", "dvgrp", "Shortcuts")); for (const x of quick) { row(x.id, " " + x.name); out.lastChild.firstChild.prepend(typeof tabIcon === "function" ? tabIcon(x.icon) : x.icon); } }
         const list0 = recent().filter((x) => !seen.has(x.id)); if (list0.length) { out.append(mk("div", "dvgrp", "Recent")); for (const r of list0) { seen.add(r.id); row(r.id, r.name); } }
         const my = ++find; let e = null; try { e = await st.load(TOP); } catch (x) { if (my === find) out.append(mk("div", "sub", "Couldn't read your outline: " + x.message)); return; }
         if (my !== find) return;
@@ -1582,15 +1642,14 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   }
 
   /* ---------- on or off, and the ways in ---------- */
-  let button = readLs("button", false);                               // a button beside Pages and Checklists: on this phone only, off until it is ticked
   let on = readLs("on", false);                                       // the last answer, so the menu knows it offline too
-  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on && button) window.draw(); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
+  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on) window.draw(); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
   ask4(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ask4(); });
   const enter = () => { if (navigator.onLine === false) { closeSheet(); toast("Document view needs a connection"); return; } const last = readLs("last", null); if (last) openDoc(last); else choose(); };
   (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view" + (navigator.onLine === false ? " (needs a connection)" : ""), enter); });
   (window.wbItemMenu = window.wbItemMenu || []).push((s, n) => { if (on && n && n.id && !/^(tmp|off)/.test(n.id)) sbtn(s, "📄 Open as document", () => openDoc(n.id)); });
-  (window.wbExtras = window.wbExtras || []).push((row) => { if (!on || !button) return; const b = mk("button", "", "📄 Document"); b.onclick = enter; row.append(b); row.classList.add("dvrow"); });
-  (window.wbSettings = window.wbSettings || []).push(({ row, check }) => { if (on) row("Document button", "Opens Document view, beside Pages and Checklists. On this phone only.", check(button, (v) => { button = v; writeLs("button", v); window.draw(); })); });
+  const DOC_ICON = ["M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z", "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,176H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm-8-56V44l44,44Z"];      // Phosphor Icons, file-text
+  (window.wbTabs = window.wbTabs || []).push({ id: "doc", icon: DOC_ICON, label: "Doc", says: "Document view", available: () => on, open: enter, active: () => !panel.hidden, close });      // its switch is in the phone page's Settings
   ol.phone = { open: openDoc, close };
 })();
 })();

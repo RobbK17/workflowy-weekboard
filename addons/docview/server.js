@@ -19,6 +19,8 @@
    Versions (versions.js): GET /docview/versions, POST /docview/versions/track, GET /docview/versions/diff and
    POST /docview/versions/check; see that file.
 
+   GET /docview/branches?id=<id>[&done=hide]  ->  { id, branches }: how many lines inside it can be opened, for the phone's
+   "Open all branches". Each counts once, a table as one, and with done=hide completed lines are left out.
    Numbers about a line (info.js): GET /docview/info.
 
    Nothing here changes your outline. */
@@ -109,6 +111,21 @@ module.exports = (ctx) => {
     });
   }
 
+  // The same lines children() would list, level by level, so the number is the one the phone page reaches
+  async function branches(req, res) {
+    const url = new URL(req.url, "http://x"), id = (url.searchParams.get("id") || TOP).trim(), hide = url.searchParams.get("done") === "hide";
+    if (id !== TOP && !ID_RE.test(id)) return ctx.sendJson(res, 400, { error: "that isn't a node id" });
+    try { await ctx.ensureIndex(false); } catch (e) { return ctx.sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message }); }
+    const idx = ctx.getIndex(); if (!idx) return ctx.sendJson(res, 503, { error: "The outline copy isn't loaded yet. Try again in a moment." });
+    const n = find(idx, id); if (n === undefined) return ctx.sendJson(res, 404, { error: "That item isn't in the server's copy of your outline. It may be new (refresh) or deleted." });
+    const top = n ? n.id : TOP, seen = new Set([top]), todo = n && n.layoutMode === "table" ? [] : [top];
+    while (todo.length) for (const c of kidsOf(idx, todo.pop()).slice(0, MAX_CHILDREN)) {
+      if (seen.has(c.id) || (hide && c.completedAt) || !(idx.kids.get(srcOf(idx, c.id)) || []).length) continue;
+      seen.add(c.id); if (c.layoutMode !== "table") todo.push(c.id);
+    }
+    ctx.sendJson(res, 200, { id: top, branches: seen.size - 1 });
+  }
+
   // versions of the lines you mark (versions.js): snapshot files next to the board, never written to WorkFlowy
   // settings (settings.js): on/off and how long every version is kept, shared by every browser
   const fs = require("fs"), path = require("path");
@@ -123,5 +140,5 @@ module.exports = (ctx) => {
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff", "Content-Length": cmFile.length });
     res.end(cmFile);
   }
-  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, { method: "GET", path: "/docview/cm", handler: codemirror }, ...settings.routes, ...versions.routes, ...require("./info.js")(ctx).routes] };
+  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, { method: "GET", path: "/docview/branches", handler: branches }, { method: "GET", path: "/docview/cm", handler: codemirror }, ...settings.routes, ...versions.routes, ...require("./info.js")(ctx).routes] };
 };
