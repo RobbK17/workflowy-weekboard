@@ -15,4 +15,6 @@ const send = async (url, method, body) => {
 const api = (path) => send(path);
 const call = async (method, path, body) => { try { return await send("/api/v1" + path, method, body); } catch (e) { if (e.status === 404 && method === "GET") return null; throw e; } };
 const gate = (fn) => fn();
-const maskTokens = (s) => String(s == null ? "" : s).replace(/wbenc1\.[A-Za-z0-9_-]{20,}/g, "🔒");
+// Encrypted text: 🔒, or its words between ⟦ ⟧ once the phone page is unlocked, by the page's own lockLabel(). Only with a
+// page that says when it is locked again (board 1.6.29); with an older one it stays 🔒.
+const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (typeof cryptDraw === "function" ? lockLabel(t) : "🔒")).replace(/wbenc1\.[A-Za-z0-9_-]{20,}/g, "🔒");
