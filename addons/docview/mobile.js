@@ -1545,7 +1545,12 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     if (!dirty) return; dirty = false;
     st.saved().then(() => { if (zoom.length) loadZoom().then(window.draw); loadWeek(true); });
   }
-  back.onclick = () => { finish(); if (mode === "info" && steps.length) return stepTo(steps.pop()); if (!trail.length) return close(); const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; showBack(); };
+  // One step back: in Info, to the document before, or out of the selected line. It leaves only when there are no tabs to leave by
+  back.onclick = () => {
+    const typing = !!ed; finish(); if (mode === "info" && steps.length) return stepTo(steps.pop());
+    if (!trail.length) { if (selected()) return unselect(); if (typing && typeof tabsNow === "function" && tabsNow().length) return; return close(); }
+    const to = trail.pop(), keep = trail.slice(); openDoc(to).then(() => {}); trail = keep; showBack();
+  };
   undoB.onclick = () => { finish(); const m = st.undo(); toast(m || "Nothing to undo"); draw(); };
   name.onclick = () => { finish(); choose(); };
   // A line found by the search: selected where it is, when it is in this document; else in what holds it, opened as the document
