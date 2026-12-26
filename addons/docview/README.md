@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.33) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.34) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -319,7 +319,7 @@ Mark a line with **Track** (in the Details pane's **Versions** section) and the 
 
 ## On the phone
 
-With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in three views: **Outline**, an indented list like the [Outline view](#outline-view), **Writer**, the document as a page, and **Info**, what is inside a line and numbers about it. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with a **📄 Document** button beside Pages and Checklists (tick **Document button** in the phone page's own Settings; it is kept on that phone).
+With **Show on the phone** ticked (Settings > Document view, on the desktop board), the phone page (`/m`) has Document view too, in three views: **Outline**, an indented list like the [Outline view](#outline-view), **Writer**, the document as a page, and **Info**, what is inside a line and numbers about it. The switch under the name changes between them and keeps your place; the phone remembers which one you used. Open it from the **⋯** menu (**📄 Document view** opens the document you had, or asks for one), from the menu of a task, a group or a list: **📄 Open as document**, or with the **Doc** tab at the bottom (a switch in the phone page's own Settings takes it away). The tabs stay in view under a document; while a line is selected or you type, Document view's own bar takes their place.
 
 In **Outline**:
 
@@ -345,12 +345,12 @@ In **Writer** you read and write:
 
 In **Info** you see the line you are on (or the document):
 
-- **What is inside:** its lines and what is in those, with how many lines and words each holds. Tap one to go into it, like opening the next column on the desktop; **‹** goes back the way you came. **✎ Edit** and **Show in Outline** take you to the line.
+- **What is inside:** its lines, with how many lines and words each holds. **▸** opens one in place (**Open all** opens every one; they are closed again the next time). Tap a name to go into it, like opening the next column on the desktop; **‹** goes back the way you came. **✎ Edit** and **Show in Outline** take you to the line.
 - **Numbers,** with everything inside or for the line only. Headings are counted as Writer shows them, a table counts as one line (its cells add words), and encrypted text isn't counted. Completed lines count, also when they are hidden.
 - **Details:** type, when it and anything inside it was last changed, the words in notes, and how many versions are kept ([Versions](#versions) are turned on for a line on the desktop).
 - The server counts from its copy of your outline, so a big branch is no problem.
 
-**‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, opens or closes all branches (a ✓ shows when it is that way already) and gets a fresh copy from WorkFlowy.
+**‹** goes back to the document you came from, then to your day. The top **⋯** hides completed lines, opens or closes all branches (a ✓ shows when it is that way already) gets a fresh copy from WorkFlowy, and has the phone page's **Search** and **Settings**. A line you find is selected where it is: in this document, or in the line that holds it, opened as the document (**‹** comes back).
 
 - **Where you are:** the small line under the name is the path from Home to the line you are on; **…** stands for levels in the middle that don't fit. Tap it for every level. A level inside the document selects that line; one above it opens as the document (**‹** comes back).
 - **The line you are on** is marked with a blue edge: the last one you selected, edited, ticked, moved, opened the menu or note of, or jumped to. Switching views keeps it in view when it was on the screen, and opens what it is in; when you had scrolled away from it, what you were looking at stays instead.
@@ -600,6 +600,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.34:
+
+- **On the phone page:** Document view has a tab at the bottom (board 1.6.31), instead of the Document button of 1.7.32. See [On the phone](#on-the-phone).
 
 1.7.33:
 
