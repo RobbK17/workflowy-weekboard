@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.6.39 (2026-12-29)
+
+Includes Document view 1.7.39.
+
+- **Document view on the phone works without a connection, to read.** The last 8 documents you opened are saved whole. **⋯ > Keep offline** keeps one until you take it off (30 at most).
+- **Editing is off** while there is no connection. A strip shows when the copy was saved, and the document is read again when you are back.
+- **Search without a connection** looks in what is saved on the phone: the four weeks, the Inbox, Pages, Checklists, lines you opened, and saved documents. It says so above the results.
+- Home is saved as its top level only, and a document up to about 5,000 lines. Info still needs a connection. Encrypted text is kept encrypted, and signing out removes the copies.
+
+Copy `index.html`, `mobile.html`, `server.js` and the `addons/docview` folder, then restart.
+
+## 1.6.38 (2026-12-29)
+
+**The phone keeps the Inbox, Pages and Checklists without a connection.** Until now only the week was kept.
+
+- **Saved as they load:** the Inbox, Pages, Checklists and every line you open. After a restart with no connection they show that copy, with "Saved" and the time. A line this phone never opened says that it has no saved copy.
+- **Make changes offline** works there too: add, edit, tick and move. The changes wait on the phone and are sent when you are back.
+- **Before sending**, a line outside the days is compared on its own. If its text was changed elsewhere, you are asked first. Something else added to the same list no longer matters.
+- **A list made offline** can be opened and filled offline.
+- Encrypted text is kept encrypted. Signing out removes the saved copy.
+- Document view, Search and the calendar still need a connection.
+
+Copy `index.html`, `mobile.html` and `server.js`, then restart.
+
 ## 1.6.37 (2026-12-26)
 
 Includes Document view 1.7.38. Fixes from a review of 1.6.29 to 1.6.36, all on the phone.

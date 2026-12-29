@@ -190,7 +190,7 @@ Open **⋯ → Settings**. Choices are saved in this browser unless **Share sett
 | Show upcoming | Tasks in the next 14 days. |
 | Show calendar agenda | Meetings and free time from the desktop calendar. Read-only. Add the calendar in desktop **Settings → Calendar**. |
 | Free time counts | Only these hours count as free. |
-| Make changes offline | Keep edits on this phone until they can be sent. |
+| Make changes offline | Keep edits on this phone until they can be sent: in the week, the Inbox, Pages, Checklists and lines you opened. |
 | Inbox | The Inbox button opens this node. Paste a WorkFlowy link. |
 | Pages | The Pages button opens this node. Use the same node as the desktop Pages setting. |
 | Checklists | The Checklists button opens this node. Paste a WorkFlowy link. |

@@ -21,6 +21,8 @@
 
    GET /docview/branches?id=<id>[&done=hide]  ->  { id, branches }: how many lines inside it can be opened, for the phone's
    "Open all branches". Each counts once, a table as one, and with done=hide completed lines are left out.
+   GET /docview/whole?id=<id>  ->  { id, lists: { <id>: what /docview/children says }, lines, partial, indexTime }: a whole document,
+   up to about 5000 lines, for the phone to keep (src/phonekeep.js).
    Numbers about a line (info.js): GET /docview/info.
 
    Nothing here changes your outline. */
@@ -28,6 +30,7 @@
 
 const TOP = "None";
 const MAX_CHILDREN = 2000;
+const MAX_WHOLE = 5000;                                     // lines in one document kept on the phone, about
 const MAX_ROWS = 500, MAX_CELLS = 40;                       // tables: rows and cells returned with a table                                  // a column with more than this shows the first 2000
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHORT_RE = /^[0-9a-f]{12}$/i;
@@ -83,6 +86,9 @@ module.exports = (ctx) => {
     if (!idx) return ctx.sendJson(res, 503, { error: "The outline copy isn't loaded yet. Try again in a moment." });
     const n = find(idx, id);
     if (n === undefined) return ctx.sendJson(res, 404, { error: "That item isn't in the server's copy of your outline. It may be new (refresh) or deleted." });
+    ctx.sendJson(res, 200, { ...answer(idx, n), indexTime: idx.at, throttled });
+  }
+  function answer(idx, n) {
     const realId = n ? n.id : TOP;
     const all = kidsOf(idx, realId);
     const cellsOf = (rowId) => kidsOf(idx, rowId).slice(0, MAX_CELLS).map((c) => ({ id: c.id, name: c.name }));
@@ -93,7 +99,7 @@ module.exports = (ctx) => {
       const rows = kidsOf(idx, parent.id);
       tableRow = { tableId: parent.id, index: rows.findIndex((r) => r.id === n.id), header: rows.length ? cellsOf(rows[0].id).map((c) => c.name) : [], cells: cellsOf(n.id).map((c) => c.name) };
     }
-    ctx.sendJson(res, 200, {
+    return {
       id: realId,
       name: n ? n.name : "Home",
       note: n ? n.note || "" : "",
@@ -104,11 +110,26 @@ module.exports = (ctx) => {
       ...fileInfo(n), ...mirrorInfo(n),
       children: all.slice(0, MAX_CHILDREN).map((c) => (table ? { ...row(idx, c), cells: cellsOf(c.id).map((x) => x.name) } : row(idx, c))),
       truncated: all.length > MAX_CHILDREN ? all.length : 0,
-      indexTime: idx.at,
-      throttled,
       ...(table ? { table } : {}),
       ...(tableRow ? { tableRow } : {}),
-    });
+    };
+  }
+
+  // Every list of one document in one answer, for the phone to keep: what children() says for each, the ones nearest the top
+  // first. Home is its top level only. Only the document's own list has a path; the phone works out the others.
+  async function whole(req, res) {
+    const id = (new URL(req.url, "http://x").searchParams.get("id") || TOP).trim();
+    if (id !== TOP && !ID_RE.test(id)) return ctx.sendJson(res, 400, { error: "that isn't a node id" });
+    try { await ctx.ensureIndex(false); } catch (e) { return ctx.sendJson(res, e.status && e.status >= 400 ? e.status : 502, { error: e.message }); }
+    const idx = ctx.getIndex(); if (!idx) return ctx.sendJson(res, 503, { error: "The outline copy isn't loaded yet. Try again in a moment." });
+    const top = find(idx, id); if (top === undefined) return ctx.sendJson(res, 404, { error: "That item isn't in the server's copy of your outline. It may be new (refresh) or deleted." });
+    const root = top ? top.id : TOP, lists = {}, todo = [root], seen = new Set([root]); let lines = 0, partial = false;
+    for (let k = 0; k < todo.length; k++) {
+      if (k && lines >= MAX_WHOLE) { partial = true; break; }
+      const a = answer(idx, todo[k] === TOP ? null : idx.byId.get(todo[k])); if (k) delete a.path; lists[todo[k]] = a; lines += a.children.length; if (a.truncated) partial = true;
+      if (root !== TOP) for (const c of a.children) if (c.childCount && !seen.has(c.id)) { seen.add(c.id); todo.push(c.id); }
+    }
+    ctx.sendJson(res, 200, { id: root, lists, lines, partial, indexTime: idx.at });
   }
 
   // The same lines children() would list, level by level, so the number is the one the phone page reaches
@@ -140,5 +161,5 @@ module.exports = (ctx) => {
     res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff", "Content-Length": cmFile.length });
     res.end(cmFile);
   }
-  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, { method: "GET", path: "/docview/branches", handler: branches }, { method: "GET", path: "/docview/cm", handler: codemirror }, ...settings.routes, ...versions.routes, ...require("./info.js")(ctx).routes] };
+  return { routes: [{ method: "GET", path: "/docview/children", handler: children }, { method: "GET", path: "/docview/whole", handler: whole }, { method: "GET", path: "/docview/branches", handler: branches }, { method: "GET", path: "/docview/cm", handler: codemirror }, ...settings.routes, ...versions.routes, ...require("./info.js")(ctx).routes] };
 };

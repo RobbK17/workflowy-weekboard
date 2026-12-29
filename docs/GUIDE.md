@@ -382,6 +382,13 @@ The board is a web page, so a phone only needs to reach the server in its browse
 
 Phones open the phone page (`/m`); tablets 820px wide or narrower do too, while wider tablets (landscape) get the desktop board. Use **⋯ > Open the desktop page** on the phone page to switch.
 
+**On the phone page: without a connection**
+
+- **What you can read.** Four weeks, the Inbox, Pages, Checklists, and any line you opened before (the 500 read last). The page shows when that copy was saved. The last 8 documents opened in Document view are there too, to read only, and the ones with **⋯ > Keep offline**. **Search** looks in what is saved on the phone. The calendar needs a connection.
+- **What you can change.** Turn on **⋯ > Settings > Make changes offline** on each phone. Changes wait on the phone and are sent when it is back online. Deleting a line needs a connection, unless you added it offline.
+- **Changed elsewhere meanwhile?** You are asked before anything is written over. **Not now** keeps your changes waiting; tap the line at the top to choose later.
+- **On the phone only.** The copy stays in this browser. Encrypted text stays encrypted, and **Sign out** removes it.
+
 **On the phone page (1.5.9.1): Reorder a day**
 
 - **Long-press to reorder.** On the day view, press a task for about half a second, then drag it up or down. A line shows where it will land, and the board vibrates once when it lifts, if the phone allows that. Let go to save. The order is the same one the desktop grip saves.

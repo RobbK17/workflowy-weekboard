@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.37">
+<meta name="version" content="1.6.39">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -742,6 +742,7 @@ async function offlineLoad() {
   try {
     offlineSavedAt = (await idbGet("savedAt")) || 0;
     offQueue = (await idbGet("queue")) || [];
+    await keptLoad().catch(() => {});
     await Promise.all(offlineWindowKeys().map(async (k) => {
       const nodes = await idbGet("day:" + k);
       if (nodes) offDays[k] = nodes;
@@ -759,6 +760,77 @@ async function offlineLoad() {
     }));
   } catch (e) { /* this phone has no stored weeks */ }
 }
+/* Lists that aren't days (the Inbox, Pages, Checklists, and any line you opened): kept[id] = { at, nodes }, all their lines as
+   WorkFlowy last had them. call() saves each one as it is read, and changes it when one of our writes goes through. Changes that
+   are still waiting are not in it: materialize() adds them when it is shown, and the check before sending compares with it. So it
+   is not replaced while changes wait. The lists read longest ago go first when there are more than KEPT_MAX. */
+const kept = {}, keptDirty = new Set(), KEPT_MAX = 500;
+let keptTimer = 0;
+const isTmp = (id) => offQueue.some((op) => op.t === "add" && op.tmp === id);
+const parentOf = (path) => { const m = /[?&]parent_id=([^&]+)/.exec(path || ""); return m ? decodeURIComponent(m[1]) : ""; };
+async function keptLoad() {
+  const db = await offDb(), store = db.transaction("kv").objectStore("kv"), range = IDBKeyRange.bound("kids:", "kids:\uffff");
+  const all = (rq) => new Promise((resolve, reject) => { rq.onsuccess = () => resolve(rq.result); rq.onerror = () => reject(rq.error); });
+  const [keys, vals] = await Promise.all([all(store.getAllKeys(range)), all(store.getAll(range))]);
+  keys.forEach((k, i) => { const id = k.slice(5); if (!kept[id] && vals[i] && Array.isArray(vals[i].nodes)) kept[id] = vals[i]; });
+}
+function keptTouch(id) { keptDirty.add(id); clearTimeout(keptTimer); keptTimer = setTimeout(() => { keptSave().catch(() => {}); }, 400); }
+async function keptSave() {
+  clearTimeout(keptTimer);
+  const own = new Set([inbox, notesLoc, listsLoc].filter(Boolean).map((x) => x.id)), over = Object.keys(kept).length - KEPT_MAX;
+  if (over > 0) for (const id of Object.keys(kept).filter((x) => !own.has(x) && !offQueue.some((op) => op.parent === x || kept[x].nodes.some((n) => n.id === op.id))).sort((a, b) => kept[a].at - kept[b].at).slice(0, over)) { delete kept[id]; keptDirty.add(id); }
+  const ids = [...keptDirty]; keptDirty.clear(); if (!ids.length) return;
+  const db = await offDb(), tx = db.transaction("kv", "readwrite"), st = tx.objectStore("kv");
+  for (const id of ids) if (kept[id]) st.put(kept[id], "kids:" + id); else st.delete("kids:" + id);
+}
+function keepKids(id, data) {
+  if (!id || ISO_DAY.test(id) || (offQueue.length && kept[id])) return;
+  if (!data) { if (kept[id]) { delete kept[id]; keptTouch(id); } return; }                      // no longer in WorkFlowy
+  if (!Array.isArray(data.nodes)) return;
+  if (data.nodes.some((n) => offQueue.some((op) => op.id === n.id) && !baseParentOf(n.id) && !keptParentOf(n.id))) return;      // a waiting change made on an older copy: this one can't stand in for it
+  kept[id] = { at: Date.now(), nodes: JSON.parse(JSON.stringify(data.nodes)) }; keptTouch(id);
+}
+// One of our changes is in WorkFlowy now: the saved lists get it too. op: as in the queue, or { t: "delete", id }; id: a new line's id
+function keptApply(op, id) {
+  const put = (parent, n) => {
+    const k = kept[parent]; if (!k || k.nodes.some((x) => x.id === n.id)) return;
+    k.nodes.sort((a, b) => (a.priority || 0) - (b.priority || 0));
+    k.nodes.splice(op.position === "top" ? 0 : typeof op.position === "number" ? op.position : k.nodes.length, 0, { ...n, parent_id: parent });
+    k.nodes.forEach((x, i) => { x.priority = i; }); keptTouch(parent);
+  };
+  if (op.t === "add") { if (id) put(op.parent, { id, name: op.name || "", note: op.note || "", completedAt: null, data: { layoutMode: op.layoutMode || "bullets" } }); return; }
+  let found = null;
+  for (const p in kept) {
+    const n = kept[p].nodes.find((x) => x.id === op.id); if (!n) continue; found = n;
+    if (op.t === "patch") { if (op.name != null) n.name = op.name; if (op.note != null) n.note = op.note; if (op.layoutMode) n.data = { ...(n.data || {}), layoutMode: op.layoutMode }; }
+    else if (op.t === "done") n.completedAt = op.done ? n.completedAt || Math.floor(Date.now() / 1000) : null;
+    else if (op.t === "delete" || op.t === "move") kept[p].nodes = kept[p].nodes.filter((x) => x !== n);
+    keptTouch(p);
+  }
+  if (op.t === "delete" && kept[op.id]) { delete kept[op.id]; keptTouch(op.id); }
+  if (op.t === "move" && kept[op.parent]) {
+    if (!found) for (const k in allOf) { found = (allOf[k] || []).find((x) => x.id === op.id); if (found) break; }
+    if (found) put(op.parent, JSON.parse(JSON.stringify(found)));
+    else { delete kept[op.parent]; keptTouch(op.parent); }                                       // a line this phone hasn't seen: better no copy than one without it
+  }
+}
+// A write as a change for the queue (without an id for a new line), or null when it isn't one it knows
+function asOp(method, path, body) {
+  if (method === "DELETE") return { t: "delete", id: decodeURIComponent((path || "").replace(/^\/nodes\//, "")) };
+  if (method !== "POST") return null;
+  if (path === "/nodes") return { t: "add", parent: body.parent_id, name: body.name || "", ...(body.note ? { note: body.note } : {}), layoutMode: body.layoutMode || "bullets", position: body.position || "bottom" };
+  const m = /^\/nodes\/([^/]+)(?:\/(complete|uncomplete|move))?$/.exec(path || ""); if (!m) return null;
+  const id = decodeURIComponent(m[1]);
+  if (m[2] === "move") return { t: "move", id, parent: body.parent_id, position: body.position };
+  if (m[2]) return { t: "done", id, done: m[2] === "complete" };
+  const op = { t: "patch", id };
+  for (const f of ["name", "note", "layoutMode"]) if (body && typeof body[f] === "string") op[f] = body[f];
+  return Object.keys(op).length > 2 ? op : null;
+}
+// The list on screen when it isn't a day, for "Saved …"; and what an empty screen says while a list isn't here
+const listShown = () => (zoom.length ? zoomTop().id : view === "inbox" && inbox ? inbox.id : view === "notes" && notesLoc ? notesLoc.id : view === "lists" && listsLoc ? listsLoc.id : "");
+const waitText = () => (usingCache || navigator.onLine === false ? "No saved copy on this phone yet. Open it once with a connection." : "Loading…");
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && keptDirty.size) keptSave().catch(() => {}); });
 function paintOffNote() {
   const n = $("offNote");
   if (!n) return;
@@ -768,14 +840,15 @@ function paintOffNote() {
     n.hidden = false;
     n.textContent = waiting === 1 ? "1 change waiting" : waiting + " changes waiting";
     if (flushHold) {
-      n.textContent += flushHold === "gone" ? ". One is for a line that is no longer in WorkFlowy — tap to choose." : flushHold === "unknown" ? ". This phone couldn't tell whether the day changed — tap to choose." : ". The day changed — tap to choose.";
+      n.textContent += flushHold === "gone" ? ". One is for a line that is no longer in WorkFlowy — tap to choose." : flushHold === "unknown" ? ". This phone couldn't tell whether the day changed — tap to choose." : flushHold === "line" ? ". A line changed elsewhere — tap to choose." : ". The day changed — tap to choose.";
       n.classList.add("tap");
       n.onclick = () => { flushQueue({ ask: true }); };
     }
     return;
   }
-  if (usingCache && offlineSavedAt) {
-    const d = new Date(offlineSavedAt);
+  const shownId = listShown(), at = shownId && !ISO_DAY.test(shownId) ? (kept[shownId] || {}).at : offlineSavedAt;
+  if (usingCache && at) {
+    const d = new Date(at);
     n.hidden = false;
     n.textContent = "Saved " + d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
     return;
@@ -785,14 +858,16 @@ function paintOffNote() {
 function materialize(parent, nodes) {
   let list = (nodes || []).map((n) => ({ ...n, data: n.data ? { ...n.data } : n.data }));
   for (const op of offQueue) {
-    if (op.t === "add" && op.parent === parent && !list.some((n) => n.id === op.tmp)) list.push({ id: op.tmp, parent_id: parent, name: op.name, note: op.note || "", priority: 1e9, completedAt: op.done ? 1 : null, data: { layoutMode: op.layoutMode || "bullets" } });
+    if (op.t === "add" && op.parent === parent && !list.some((n) => n.id === op.tmp)) list.push({ id: op.tmp, parent_id: parent, name: op.name, note: op.note || "", priority: op.position === "top" ? -1e9 : 1e9, completedAt: op.done ? 1 : null, data: { layoutMode: op.layoutMode || "bullets" } });
     if (op.t === "move" && op.parent !== parent) list = list.filter((n) => n.id !== op.id);
   }
   for (const op of offQueue) {
     if (op.t !== "move" || op.parent !== parent || list.some((n) => n.id === op.id)) continue;
     let found = null;
     for (const k in offDays) { found = (offDays[k] || []).find((n) => n.id === op.id); if (found) break; }
-    if (found) list.push({ ...found, parent_id: parent });
+    if (!found) for (const k in kept) { found = kept[k].nodes.find((n) => n.id === op.id); if (found) break; }
+    if (!found) for (const k in offNests) { found = (offNests[k] || []).find((n) => n.id === op.id); if (found) break; }
+    if (found) list.push({ ...found, parent_id: parent, priority: op.position === "top" ? -1e9 : 1e9 });
   }
   for (const n of list) for (const op of offQueue) {
     if (op.t === "patch" && op.id === n.id) { if (op.name != null) n.name = op.name; if (op.note != null) n.note = op.note; if (op.layoutMode) n.data = { ...(n.data || {}), layoutMode: op.layoutMode }; }
@@ -801,10 +876,12 @@ function materialize(parent, nodes) {
   return list;
 }
 async function offlineReadGet(path) {
-  const m = /parent_id=([^&]+)/.exec(path || "");
-  if (!m) return undefined;
-  const id = decodeURIComponent(m[1]);
-  if (allOf[id]) return { nodes: allOf[id] };
+  const id = parentOf(path);
+  if (!id) return undefined;
+  if (isTmp(id)) return { nodes: materialize(id, []) };                 // a line added offline: only what was added in it
+  if (allOf[id]) return { nodes: ISO_DAY.test(id) ? allOf[id] : materialize(id, allOf[id]) };
+  if (!kept[id] && !ISO_DAY.test(id) && !offNests[id] && window.wbSaved) { try { const nodes = await window.wbSaved.kids(id); if (nodes) return { nodes: materialize(id, nodes) }; } catch (e) { /* not in a saved document either */ } }
+  if (kept[id]) return { nodes: materialize(id, kept[id].nodes) };      // every line; a group's own copy (nest) has its tasks only
   if (nest[id] && nest[id].todos) return { nodes: nest[id].todos };
   let raw = ISO_DAY.test(id) ? offDays[id] : offNests[id];
   if (!raw) { try { raw = await idbGet((ISO_DAY.test(id) ? "day:" : "nest:") + id); } catch (e) { raw = null; } }
@@ -849,6 +926,9 @@ function rewriteTmp(tmp, id) {
   for (const k in cache) for (const n of cache[k] || []) fix(n);
   for (const b in nest) for (const n of (nest[b] && nest[b].todos) || []) fix(n);
   for (const k in offDays) for (const n of offDays[k] || []) fix(n);
+  for (const o of [sect, zkids]) for (const k in o) for (const n of o[k] || []) fix(n);
+  for (const n of [...listsCache, ...zoom]) fix(n);
+  for (const o of [nest, sect, zkids, clProg]) if (o[tmp]) { o[id] = o[tmp]; delete o[tmp]; }
   for (const k in sortCache) if (Array.isArray(sortCache[k])) sortCache[k] = sortCache[k].map((x) => x === tmp ? id : x);
 }
 async function offlineTakeWrite(method, path, body) {
@@ -862,26 +942,15 @@ async function offlineTakeWrite(method, path, body) {
     await qSave(); paintOffNote();
     return null;
   }
-  if (method !== "POST") return undefined;
-  if (path === "/nodes") {
+  const op = asOp(method, path, body);
+  if (!op) return undefined;
+  if (op.t === "add") {
     const tmp = "off" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    await qPush({ t: "add", tmp, parent: body.parent_id, name: body.name || "", ...(body.note ? { note: body.note } : {}), layoutMode: body.layoutMode || "bullets", position: body.position || "bottom", done: false });
+    await qPush({ ...op, tmp, done: false });
     return { item_id: tmp };
   }
-  const acted = /^\/nodes\/([^/]+)(?:\/(complete|uncomplete|move))?$/.exec(path || "");
-  if (!acted) return undefined;
-  const id = decodeURIComponent(acted[1]), act = acted[2];
-  if (act === "complete" || act === "uncomplete") { await qPush({ t: "done", id, done: act === "complete" }); return null; }
-  if (act === "move") { await qPush({ t: "move", id, parent: body.parent_id, position: body.position }); return null; }
-  if (body && (typeof body.name === "string" || typeof body.note === "string" || typeof body.layoutMode === "string")) {
-    const op = { t: "patch", id };
-    if (typeof body.name === "string") op.name = body.name;
-    if (typeof body.note === "string") op.note = body.note;
-    if (typeof body.layoutMode === "string") op.layoutMode = body.layoutMode;
-    await qPush(op);
-    return null;
-  }
-  return undefined;
+  await qPush(op);
+  return null;
 }
 function posIn(sibs, visualIds, id) {
   const rest = sibs.filter((s) => s !== id);
@@ -986,6 +1055,7 @@ function baseParentOf(id) {
   for (const k in baseNests) if ((baseNests[k] || []).some((n) => n.id === id)) return k;
   return "";
 }
+function keptParentOf(id) { for (const p in kept) if (kept[p].nodes.some((n) => n.id === id)) return p; return ""; }
 async function freshSort(parent) {
   const res = await fetch(`/sort-order?parent=${encodeURIComponent(parent)}`);
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out. Redirecting to the sign-in page…"); }
@@ -994,14 +1064,27 @@ async function freshSort(parent) {
   return r && r.order ? r.order : null;
 }
 async function pagesDiffer() {
-  const parents = new Set();
+  const parents = new Set(), lines = [], lists = {};
   let unknown = false;
+  // A line outside the days is compared on its own: only what would be written over matters, not what else was added to its list
+  const lineDiffers = async (op, from) => {
+    const was = kept[from].nodes.find((n) => n.id === op.id);
+    if (op.t === "done") return false;
+    if (!lists[from]) { const d = await callNet("GET", `/nodes?parent_id=${encodeURIComponent(from)}`); lists[from] = (d && d.nodes) || []; }
+    let now = lists[from].find((n) => n.id === op.id);
+    if (op.t === "move") return !now && op.parent !== from;                // moved or deleted elsewhere
+    if (!now) { const d = await callNet("GET", `/nodes/${op.id}`); now = d && (d.node || d); }
+    if (!now) return false;                                               // deleted: askGone() asks about it
+    const lay = (n) => (n.data && n.data.layoutMode) || n.layoutMode || "bullets", clash = (mine, before, live) => mine != null && live !== before && live !== mine;
+    return clash(op.name, was.name || "", now.name || "") || clash(op.note, was.note || "", now.note || "") || (!!op.layoutMode && clash(op.layoutMode, lay(was), lay(now)));
+  };
   for (const op of offQueue) {
     if (op.t === "order" && op.day) parents.add(op.day);
-    if ((op.t === "add" || op.t === "move") && op.parent) parents.add(op.parent);
+    if ((op.t === "add" || op.t === "move") && op.parent && (ISO_DAY.test(op.parent) || baseNests[op.parent])) parents.add(op.parent);      // adding to another list writes over nothing
     if (op.t === "patch" || op.t === "done" || op.t === "move") {
       const from = baseParentOf(op.id);
       if (from) parents.add(from);
+      else if (keptParentOf(op.id)) { if (await lineDiffers(op, keptParentOf(op.id))) lines.push(shortText(kept[keptParentOf(op.id)].nodes.find((n) => n.id === op.id))); }
       else if (op.id && String(op.id).slice(0, 3) !== "off") unknown = true;
     }
   }
@@ -1009,6 +1092,7 @@ async function pagesDiffer() {
   for (const parent of parents) {
     const isDay = ISO_DAY.test(parent);
     const base = isDay ? baseDays[parent] : baseNests[parent];
+    if (!base && kept[parent]) continue;                                    // the order of a list that isn't a day: no text to lose
     if (!base) { unknown = true; continue; }
     const data = await callNet("GET", `/nodes?parent_id=${encodeURIComponent(parent)}`);
     const live = (data && data.nodes) || [];
@@ -1018,7 +1102,7 @@ async function pagesDiffer() {
       if (!sameOrder(baseSorts[parent], order)) changed.push(parent);
     }
   }
-  return { differ: unknown || changed.length > 0, days: [...new Set(changed.filter((k) => ISO_DAY.test(k)))], groups: changed.some((k) => !ISO_DAY.test(k)), unknown };
+  return { differ: unknown || changed.length > 0 || lines.length > 0, lines: [...new Set(lines)], days: [...new Set(changed.filter((k) => ISO_DAY.test(k)))], groups: changed.some((k) => !ISO_DAY.test(k)), unknown };
 }
 function askSend(check) {
   return new Promise((resolve) => {
@@ -1036,7 +1120,14 @@ function askSend(check) {
       else if (list) sub = list + " changed since this phone saved " + (names.length === 1 ? "it" : "them") + ". Sending can overwrite what is there now.";
       else if (check.groups) sub = "A group on this day changed since this phone saved it. Sending can overwrite what is there now.";
       else sub = "This phone doesn't have the earlier copy of this day, so it can't tell whether it changed. Sending can overwrite what is there now.";
-      head(s, names.length > 1 ? "These days changed" : names.length || check.groups ? "This day changed" : "Send these changes?", sub);
+      let title = names.length > 1 ? "These days changed" : names.length || check.groups ? "This day changed" : "Send these changes?";
+      const lines = check.lines || [];
+      if (lines.length) {                                              // lines in the Inbox, Pages, a checklist…
+        const what = lines.slice(0, 3).map((x) => `“${x}”`).join(", ") + (lines.length > 3 ? ` and ${lines.length - 3} more` : ""), one = lines.length === 1;
+        const said = `${what} ${one ? "was" : "were"} changed in WorkFlowy (or on another device) since this phone saved ${one ? "it" : "them"}. Sending replaces ${one ? "it" : "them"} with your version.`;
+        if (names.length || check.groups || check.unknown) sub = said + " " + sub; else { title = one ? "This line changed" : "These lines changed"; sub = said; }
+      }
+      head(s, title, sub);
       const row = document.createElement("div"); row.className = "row";
       const no = document.createElement("button"); no.type = "button"; no.textContent = "Not now"; no.onclick = () => done(false);
       const yes = document.createElement("button"); yes.type = "button"; yes.className = "go"; yes.textContent = "Send anyway"; yes.onclick = () => done(true);
@@ -1076,9 +1167,11 @@ async function callNet(method, path, body) {
   return res.status === 204 ? null : res.json().catch(() => null);
 }
 async function call(method, path, body) {
+  if (method === "GET" && isTmp(parentOf(path))) return offlineReadGet(path);      // WorkFlowy doesn't have it yet
   try {
     const data = await callNet(method, path, body);
-    if (method === "GET") usingCache = false;
+    if (method === "GET") { usingCache = false; if (parentOf(path)) keepKids(parentOf(path), data); }
+    else { const op = asOp(method, path, body); if (op) keptApply(op, data && (data.item_id || data.id || (data.node && data.node.id))); }
     return data;
   } catch (e) {
     if (flushing || !netFail(e)) throw e;
@@ -1116,7 +1209,7 @@ async function flushQueue(opts) {
     if (check.differ) {
       const yes = await askSend(check);
       askingFlush = false;
-      if (!yes) { flushHold = check.unknown && !check.days.length && !check.groups ? "unknown" : "changed"; paintOffNote(); return false; }
+      if (!yes) { flushHold = check.lines.length && !check.days.length && !check.groups ? "line" : check.unknown && !check.days.length && !check.groups ? "unknown" : "changed"; paintOffNote(); return false; }
       flushApproved = true;
       flushHold = "";
     } else askingFlush = false;
@@ -1124,7 +1217,7 @@ async function flushQueue(opts) {
   if (flushing) return false;
   flushing = true;
   const started = offQueue.length;
-  let skipped = 0;
+  let skipped = 0, other = false;                             // other: something outside the days was sent
   const orders = new Map();
   for (const op of offQueue) if (op.t === "order") orders.set(op.day, op.ids.slice());
   const days = new Set();
@@ -1141,7 +1234,7 @@ async function flushQueue(opts) {
         const res = await callNet("POST", "/nodes", req);
         const id = res && (res.item_id || res.id || (res.node && res.node.id));
         if (!id) throw new Error("WorkFlowy did not save the new line.");
-        rewriteTmp(op.tmp, id);
+        rewriteTmp(op.tmp, id); keptApply(op, id); if (!ISO_DAY.test(op.parent)) other = true;
         for (const [day, ids] of orders) orders.set(day, ids.map((x) => x === op.tmp ? id : x));
         if (ISO_DAY.test(op.parent)) days.add(op.parent);
         if (op.done) { offQueue[0] = { t: "done", id, done: true }; await qSave(); continue; }      // it is in WorkFlowy now: only the tick is left, so a failed tick can't add it twice
@@ -1155,7 +1248,7 @@ async function flushQueue(opts) {
         await callNet("POST", `/nodes/${op.id}/${op.done ? "complete" : "uncomplete"}`);
       } else if (op.t === "move") {
         await callNet("POST", `/nodes/${op.id}/move`, { parent_id: op.parent, position: op.position });
-        if (ISO_DAY.test(op.parent)) days.add(op.parent);
+        if (ISO_DAY.test(op.parent)) days.add(op.parent); else other = true;
       }
       } catch (e) {
         if (!/\(404\)/.test((e && e.message) || "")) throw e;
@@ -1168,6 +1261,7 @@ async function flushQueue(opts) {
         await qSave();
         continue;
       }
+      if (op.t !== "add") { if (keptParentOf(op.id)) other = true; keptApply(op); }
       offQueue.shift();
       await qSave();
     }
@@ -1183,6 +1277,7 @@ async function flushQueue(opts) {
     const sent = Math.max(0, started - skipped);
     toast((sent === 1 ? "Saved 1 change" : "Saved " + sent + " changes") + (skipped ? ", skipped " + skipped : ""));
     if (days.size) await reloadDays([...days]).catch(() => {});
+    if (other) await reloadPlaces().catch(() => {});
     return true;
   } catch (e) {
     for (const [day, ids] of orders) if (!offQueue.some((op) => op.t === "order" && op.day === day)) offQueue.push({ t: "order", day, ids });
@@ -1193,6 +1288,13 @@ async function flushQueue(opts) {
     if (!/Signed out/.test((e && e.message) || "")) err("Couldn't save the waiting changes: " + ((e && e.message) || "offline"));
     return false;
   }
+}
+async function reloadPlaces() {                             // the Inbox, Pages, Checklists and an opened line, as WorkFlowy has them now
+  if (inbox) await loadInbox();
+  if (notesLoc && wf.notes && !(currentNote && currentNote.id)) await loadNotes();
+  if (listsLoc && wf.notes) await loadLists();
+  if (zoom.length) await loadZoom();
+  zoomRedraw();
 }
 let fillingWindow = false;
 async function fillOfflineWindow() {
@@ -1547,6 +1649,31 @@ const forgetSearch = (q) => { const l = pastSearches().filter((x) => x.toLowerCa
 const keepSearch = (q) => { q = q.trim(); if (q) store.set("searches", JSON.stringify([q, ...forgetSearch(q)].slice(0, 10))); };
 // For a document (Document view): { onHit(hit): what a tap on a result does, id, name: the document to search in first, if it isn't everything }.
 // Without it, a result is opened on the week board's own list.
+// Search without a connection: the lines saved on this phone (the four weeks, the lists it kept, and an add-on's, window.wbSaved:
+// { lines(), kids(id) }; a line's where() gives the ids and names of the levels above it), matched as the server does it. Answers like /search, with saved: true.
+async function searchSaved(p) {
+  const all = new Map(), up = new Map(), lists = { ...Object.fromEntries(Object.entries(kept).map(([k, v]) => [k, v.nodes])), ...offDays };
+  for (const op of offQueue) if (op.t === "add" && !lists[op.parent] && isTmp(op.parent)) lists[op.parent] = [];
+  for (const k in lists) for (const n of materialize(k, lists[k])) if (!all.has(n.id)) { all.set(n.id, n); up.set(n.id, k); }
+  const names = new Map([inbox, notesLoc, listsLoc].filter(Boolean).map((x) => [x.id, x.name])), lines = new Map();
+  for (const [id, n] of all) {
+    const where = () => { const ids = [], path = []; for (let q = up.get(id); q && !ids.includes(q); q = up.get(q)) { ids.unshift(q); path.unshift(ISO_DAY.test(q) ? dayText(q) : (all.get(q) || {}).name || names.get(q) || "…"); } return { ids, path }; };
+    lines.set(id, { id, name: n.name || "", note: n.note || "", done: !!n.completedAt, todo: !!(n.data && n.data.layoutMode === "todo"), where });
+  }
+  if (window.wbSaved) try { for (const l of await window.wbSaved.lines()) { const had = lines.get(l.id); if (!had) lines.set(l.id, l); else { const mine = had.where; had.where = () => { const a = mine(), b = l.where(); return b.path.length > a.path.length ? b : a; }; } } } catch (e) { console.error("Saved lines failed:", e); }
+  const text = (x) => (/[<&]/.test(x) ? plain(x) : x);                  // plain() is slow for thousands of lines
+  const yes = [], no = []; for (const m of String(p.q || "").toLowerCase().matchAll(/(-?)"([^"]*)"?|(-?)(\S+)/g)) { const t = (m[2] !== undefined ? m[2] : m[4]).trim(); if (t) ((m[1] || m[3]) === "-" ? no : yes).push(t); }
+  const hits = yes.length ? [...lines.values()].filter((l) => {
+    if (p.done === "0" && l.done) return false;
+    const t = (text(l.name) + (p.notes === "0" ? "" : "\n" + text(l.note))).replace(TOKEN, " ").toLowerCase(); return yes.every((x) => t.includes(x)) && !no.some((x) => t.includes(x));
+  }).map((l) => ({ ...l, ...l.where(), where: undefined })) : [];
+  const here = p.in ? hits.filter((l) => l.ids.includes(p.in)) : hits, from = Number(p.offset) || 0;
+  return { total: here.length, hits: here.slice(from, from + Number(p.limit)).map((l) => ({ ...l, name: plain(l.name), path: l.path.map(plain) })), terms: yes, everywhere: hits.length, saved: true };
+}
+async function searchAny(p) {
+  if (navigator.onLine !== false) try { return await getJson("/search?" + new URLSearchParams(p)); } catch (e) { if (!netFail(e)) throw e; }
+  return searchSaved(p);
+}
 function openSearch(term, page) {
   openSheet((s) => {
     head(s, "Search", "Words match anywhere in a task or its note. Use “quotes” for a phrase.");
@@ -1584,8 +1711,9 @@ function openSearch(term, page) {
       if (!q) return;
       const m = document.createElement("div"); m.className = "sub"; m.textContent = "Searching…"; out.appendChild(m);
       try {
-        const PAGE = 30, get = (offset) => getJson("/search?" + new URLSearchParams({ q, limit: String(PAGE), offset: String(offset), done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) })), r = await get(0);
+        const PAGE = 30, get = (offset) => searchAny({ q, limit: String(PAGE), offset: String(offset), done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) }), r = await get(0);
         if (my !== searchSeq) return; out.textContent = ""; count(r);
+        if (r.saved) { const x = document.createElement("div"); x.className = "sub"; x.textContent = "No connection: searching only what is saved on this phone."; out.append(x); }
         if (r.total) { best = q; if (typed && document.activeElement !== inp) use(q); }      // the ✓ was pressed before the results were there
         if (!r.total && inside && r.everywhere) {                    // nothing here, but there is elsewhere
           const e = document.createElement("div"), b = document.createElement("button"); e.className = "sub"; e.textContent = `${inclCb.checked ? "No matches" : "No open matches"} in ${page.name}.`;
@@ -1814,7 +1942,7 @@ async function loadLists() {
   draw();
 }
 function drawListsList(list) {
-  if (!listsLoaded) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Loading…"; list.appendChild(m); return; }
+  if (!listsLoaded) { const m = document.createElement("div"); m.className = "empty"; m.textContent = waitText(); list.appendChild(m); return; }
   const newBtn = document.createElement("button"); newBtn.type = "button"; newBtn.className = "bulk"; newBtn.textContent = "＋ New checklist";
   newBtn.onclick = () => { if (!wf.notes) { toast(wfHint + "."); return; } openChecklist(); };
   list.appendChild(newBtn);
@@ -2153,7 +2281,7 @@ const inboxTasks = () => inboxEntries().flatMap((e) => e.kind === "task" || e.ki
 const sectionShown = (e) => (e.items || []).filter((x) => typeOf(x) !== "todo" || showDone || !x.completedAt);
 const inboxCount = () => inboxEntries().reduce((a, e) => a + (e.kind === "group" ? e.all.filter((x) => !x.completedAt).length : e.kind === "section" ? sectionShown(e).length : 1), 0);
 function drawInboxList(list) {
-  if (!(inbox.id in allOf)) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Loading…"; list.appendChild(m); return; }
+  if (!(inbox.id in allOf)) { const m = document.createElement("div"); m.className = "empty"; m.textContent = waitText(); list.appendChild(m); return; }
   const ents = inboxEntries(), tasks = inboxTasks();
   if (!ents.length) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Your " + inbox.name + " is empty 🎉"; list.appendChild(m); return; }
   if (tasks.length > 1) { const bulk = document.createElement("button"); bulk.type = "button"; bulk.className = "bulk"; bulk.textContent = `Move all ${tasks.length} tasks to today…`; bulk.onclick = () => openBulk(tasks); list.appendChild(bulk); }
@@ -2216,7 +2344,7 @@ const wbNotes = (() => {
 })();
 let noteRev = 0;                // changes each time a note is loaded, locked or unlocked
 function drawNotesList(list) {
-  if (!notesLoaded) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Loading…"; list.appendChild(m); return; }
+  if (!notesLoaded) { const m = document.createElement("div"); m.className = "empty"; m.textContent = waitText(); list.appendChild(m); return; }
   // New note button
   const newBtn = document.createElement("button"); newBtn.type = "button"; newBtn.className = "bulk"; newBtn.textContent = "＋ New page";
   newBtn.onclick = () => openNoteEditor(null);
@@ -2807,7 +2935,7 @@ async function loadZoom() {
   if (!zoom.length) return;
   const t = zoomTop();
   try { const d = await call("GET", `/nodes?parent_id=${t.id}`); zkids[t.id] = ((d && d.nodes) || []).sort((x, y) => x.priority - y.priority); }
-  catch (e) { err(e.message); if (!zkids[t.id]) zkids[t.id] = []; }
+  catch (e) { err(e.message); if (!zkids[t.id] && !/No saved copy/.test(e.message)) zkids[t.id] = []; }      // no copy: it says so, not that it is empty
 }
 async function zoomInto(n, meta) {
   closeSheet();
@@ -2842,7 +2970,7 @@ function drawZoom(list) {
   if (lib) { const dayBtn = document.createElement("button"); dayBtn.type = "button"; const on = listDay(lib); dayBtn.textContent = on ? "On " + dayText(on) : "Show on a day"; dayBtn.onclick = () => openListDay(lib); bar.appendChild(dayBtn); }
   list.appendChild(bar);
   const kids = zkids[top.id];
-  if (!kids) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Loading…"; list.appendChild(m); return; }
+  if (!kids) { const m = document.createElement("div"); m.className = "empty"; m.textContent = waitText(); list.appendChild(m); return; }
   if (!kids.length) { const m = document.createElement("div"); m.className = "empty"; m.textContent = "Nothing under this yet"; list.appendChild(m); }
   let num = 0;
   for (const c of kids) { if (typeOf(c) === "numbered") { num++; c._num = num; } else num = 0; list.appendChild(cardEl(c, null, true)); }
@@ -3819,6 +3947,7 @@ function openMainMenu() {
       try { await fetch("/m/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ follow: false }) }); } catch (e) { /* a shared phone should not pick the choices back up */ }
       try { await fetch("/logout", { method: "POST" }); } catch (e) { /* leave anyway */ }
       try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* blocked: nothing to clear */ }      // shared phone: leave no Inbox, settings or names behind, as the desktop page does
+      clearTimeout(keptTimer); keptDirty.clear();
       try { await idbDeleteDb(); } catch (e) { /* the saved weeks go with the rest */ }
       location.href = "/login";
     });
