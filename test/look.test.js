@@ -107,3 +107,34 @@ test("the new look: a place has the same icon on the phone and on the desktop", 
   has('.ic[data-i="calendar"]', tab("week")); has('.ic[data-i="inbox"]', tab("inbox")); has('.ic[data-i="page"]', tab("notes")); has('.ic[data-i="lock"]', lock); has("#cryptBtn", lock);
   has("#olBtn .olico", read("addons/docview/src/phone.js").match(/DOC_ICON = \["([^"]+)"/)[1]);
 });
+
+// Opens Settings (every section) and each window, menu and message in turn, the way a click does.
+async function everyWindow(p, each) {
+  const shut = () => p.mouse.click(700, 700);
+  const show = async (what, open, wait) => { await open(); await until(what + " opens", () => p.locator(wait).first().isVisible()); await sleep(350); await each(what); await p.keyboard.press("Escape"); await p.evaluate(() => { for (const m of document.querySelectorAll(".modal:not([hidden])")) m.hidden = true; }); };
+  await p.locator("#settingsBtn").click(); for (const b of await p.locator(".set-nav button").all()) if (await b.isVisible()) { await b.click(); await sleep(60); await each("Settings, " + (await b.textContent()).trim()); } await p.keyboard.press("Escape");
+  await show("Search", async () => { await p.locator("#searchBtn").click(); await p.keyboard.type("re"); }, ".sr"); await show("Pages", () => p.locator("#notesBtn").click(), ".nt-item"); await p.evaluate(() => document.getElementById("ntClose").click());
+  await show("Groups", () => p.locator("#grpBtn").click(), "#grpModal .modal-box"); await show("Reports", () => p.locator("#reportsBtn").click(), "#reportsPop"); await show("Board filters", () => p.evaluate(() => bfOpenWin()), "#bfModal .modal-box");
+  for (const [n, id, box] of [["Completed tasks", "repDone", "#doneModal"], ["Saved filters", "repFlt", "#fltModal"], ["Encrypted items", "repEnc", "#encModal"], ["Today digest", "repToday", "#digModal"]]) await show(n, async () => { await p.locator("#reportsBtn").click(); await p.locator("#" + id).click(); }, box + " .modal-box");
+  await show("Move tasks", () => p.evaluate((k) => openRoll({ title: "Move tasks", items: (cache[k] || []).filter((n) => !n.completedAt).map((n) => ({ n, k })), dest: k }), WED), "#rollModal .modal-box");
+  await show("the menu of a card", () => p.locator(".col.today .card").first().click({ button: "right" }), ".pop.fixed:not([hidden]) .kmrow"); await shut(); await show("the reminder box", () => p.locator(".col.today .bellb").first().click(), ".movepop"); await shut();
+  await show("Unlock", () => p.locator("#cryptBtn").click(), ".crypt-dialog"); await show("Encryption", () => p.evaluate(() => { document.getElementById("cryptPanel").hidden = false; }), "#cryptPanel"); await p.evaluate(() => { document.getElementById("cryptPanel").hidden = true; });
+  await show("the time blocking panel", () => p.locator(".tbbtn").first().click(), "#tbPanel.open"); await show("a message", () => p.evaluate(() => showToast("Moved to Thu 11.", true)), ".toast");
+}
+for (const scheme of ["light", "dark"]) board(`the new look, ${scheme}: Settings and every window are easy to read, with line icons`, [...WEEK, { name: "Papers", type: "bullets" }, { in: "Papers", name: "Trip ideas", note: "Lisbon in spring" }], async ({ p, w }) => {
+  const id = (await w.line("Papers")).id; await w.api("POST", "/docview/settings", { enabled: true }); await p.evaluate((id) => localStorage.setItem("notesNode", JSON.stringify({ id, name: "Pages" })), id);
+  await p.emulateMedia({ colorScheme: scheme }); await p.reload(); await until("the cards", async () => (await p.locator(".card").count()) >= 8); await sleep(300); const seen = [], wrong = [];
+  await everyWindow(p, async (what) => {
+    const { bad } = await p.evaluate(lowContrast); seen.push(what);
+    const signs = await p.evaluate((src) => { const re = new RegExp(src, "u"), out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { const e = t.parentElement, r = e.getBoundingClientRect(); if (re.test(t.data) && r.width && r.height && parseFloat(getComputedStyle(e).fontSize) > 0 && !e.closest("script, style, .grpm-star")) out.push("sign " + t.data.trim()); } return out; }, SIGN.source);
+    wrong.push(...[...bad, ...signs].map((x) => what + ": " + x));
+  });
+  assert.deepEqual(wrong, []);
+  assert.ok(seen.length >= 26, seen.join(", "));
+}, { storage: { look: "new", ...FULL } });
+
+board("the new look: a panel's own title row isn't the top bar, and the open section and a chosen option are raised", WEEK, async ({ p, col }) => {
+  const css = (q, k) => p.locator(q).first().evaluate((e, k) => getComputedStyle(e)[k], k); await col(WED).waitFor();
+  await p.locator(".tbbtn").first().click(); await until("the panel", () => p.locator("#tbPanel.open").isVisible()); assert.equal(await css("#tbPanel header", "backgroundColor"), "rgba(0, 0, 0, 0)"); assert.equal(await css("body > header", "backgroundColor"), "rgb(49, 46, 129)"); await p.keyboard.press("Escape");
+  await p.locator("#settingsBtn").click(); for (const q of [".set-nav .on", "#seg .on"]) { assert.equal(await css(q, "backgroundColor"), "rgb(255, 255, 255)", q); assert.equal(await css(q, "color"), "rgb(67, 56, 202)", q); }
+}, { storage: { look: "new" } });

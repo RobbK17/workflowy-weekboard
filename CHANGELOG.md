@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.41 (2026-12-29)
+
+**The new look for 2.0 reaches Settings and the windows.** Still hidden: open the board once with `?look=new`, and with `?look=old` to go back. Without it, the board looks as before. Includes Encryption 0.3.4.
+
+- **Settings:** a quiet list on the left with the open section raised, and a little more room. A choice of a few (Light, Dark, Auto) is a soft track with the chosen one raised. Checkboxes that are on are indigo; green is only for finished tasks.
+- **Every window** (Search, Pages, Groups, Completed tasks, Saved filters, Board filters, Encrypted items, the digests, Move tasks, Encryption) has the same corners, title row, boxes and close button. So have the menus, the date and reminder boxes, time blocking and the messages at the bottom.
+- **Line icons** take the place of the emoji in these windows too.
+- Fixed in the new look: the time blocking panel had the dark band of the top bar, which hid its ✕.
+- Plan day, Review week, Panes, Document view and the phone page are next.
+
+Copy `index.html`, `mobile.html`, `server.js`, `web/` and `addons/crypt`, then restart.
+
 ## 1.6.40 (2026-12-29)
 
 **The second part of the new look for 2.0** is in, still hidden. Open the board once with `?look=new` to see it in that browser, and with `?look=old` to go back. Without it, the board looks as before.
