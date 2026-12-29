@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.39">
+<meta name="version" content="1.6.40">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -1183,18 +1183,21 @@
   @media (max-width: 820px) { .planbody { flex-direction: column; overflow-y: auto; } .planpane { flex: none; max-height: 70vh; } }
 /*@include web/look.css*/
 </style>
+<script>
+/*@include web/look.js*/
+</script>
 </head>
 <body>
 <header>
-  <h1>Workflowy Week Board <small class="wk"><button id="prev" class="wnav" title="Previous week" aria-label="Previous week">&larr;</button><button id="today" class="rangelink" title="Back to this week" aria-label="Back to this week"><span id="range"></span></button><button id="next" class="wnav" title="Next week" aria-label="Next week">&rarr;</button></small></h1>
+  <h1><span class="h1a">Workflowy </span>Week Board <small class="wk"><button id="prev" class="wnav" title="Previous week" aria-label="Previous week">&larr;</button><button id="today" class="rangelink" title="Back to this week" aria-label="Back to this week"><span id="range"></span></button><button id="next" class="wnav" title="Next week" aria-label="Next week">&rarr;</button></small></h1>
   <div class="hsearch">
-    <button id="searchBtn" title="Search your whole outline (Ctrl+K)">&#128269; Search nodes</button>
+    <button id="searchBtn" title="Search your whole outline (Ctrl+K)"><span class="ic" data-i="search" aria-hidden="true">&#128269;</span> Search nodes</button>
   </div>
   <div class="settings">
-    <button id="settingsBtn" aria-haspopup="dialog" aria-expanded="false" title="Panes and Plan day settings">&#9881; Settings</button>
+    <button id="settingsBtn" aria-haspopup="dialog" aria-expanded="false" title="Panes and Plan day settings"><span class="ic" data-i="sliders" aria-hidden="true">&#9881;</span><span class="tl"> Settings</span></button>
   </div>
   <!--@addons:button-->
-  <button id="refresh" type="button" title="Reload everything from WorkFlowy (days, Past due, Upcoming, sub-items and the Daily notes)" aria-label="Reload everything from WorkFlowy (days, Past due, Upcoming, sub-items and the Daily notes)">&#8635;</button>
+  <button id="refresh" type="button" title="Reload everything from WorkFlowy (days, Past due, Upcoming, sub-items and the Daily notes)" aria-label="Reload everything from WorkFlowy (days, Past due, Upcoming, sub-items and the Daily notes)"><span class="ic" data-i="refresh" aria-hidden="true">&#8635;</span></button>
   <button id="sideBtn" aria-pressed="false" title="Hide the sidebar (Ctrl+\)" aria-label="Hide the sidebar (Ctrl+\)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></svg></button>
 </header>
 <div id="error"></div>
@@ -1250,19 +1253,19 @@
       <div class="counters" id="counters" hidden></div>
       <div class="outbar">
         <span class="outright">
-          <button id="inboxBtn" class="unset" title="Open your Inbox (I). Drop a task here to send it to the Inbox.">&#128229; Inbox<span class="cnt" id="inboxCnt" hidden></span></button>
-          <button id="notesBtn" hidden title="Open your pages (N)">&#128221; Pages<span class="cnt" id="notesCnt" hidden></span></button>
-          <button id="grpBtn" hidden title="Groups tracker (G)">&#128204; Groups<span class="cnt" id="grpCnt" hidden></span></button>
+          <button id="inboxBtn" class="unset" title="Open your Inbox (I). Drop a task here to send it to the Inbox."><span class="ic" data-i="inbox" aria-hidden="true">&#128229;</span> Inbox<span class="cnt" id="inboxCnt" hidden></span></button>
+          <button id="notesBtn" hidden title="Open your pages (N)"><span class="ic" data-i="page" aria-hidden="true">&#128221;</span> Pages<span class="cnt" id="notesCnt" hidden></span></button>
+          <button id="grpBtn" hidden title="Groups tracker (G)"><span class="ic" data-i="pin" aria-hidden="true">&#128204;</span> Groups<span class="cnt" id="grpCnt" hidden></span></button>
           <span class="reports">
-            <button id="reportsBtn" aria-haspopup="true" aria-expanded="false" title="Reports">&#128202; Reports &#9662;</button>
+            <button id="reportsBtn" aria-haspopup="true" aria-expanded="false" title="Reports"><span class="ic" data-i="bars" aria-hidden="true">&#128202;</span> Reports &#9662;</button>
             <div class="pop fixed" id="reportsPop" role="menu" hidden>
-              <label id="repDone" role="menuitem" tabindex="0"><span>&#10003; Completed tasks<small>What you finished, by the day you completed it</small></span></label>
-              <label id="repFlt" role="menuitem" tabindex="0"><span>&#9873; Saved filters<small>Tasks anywhere in your outline by priority, date, estimate or words</small></span></label>
-              <label id="repEnc" role="menuitem" tabindex="0"><span>&#128274; Encrypted items<small>Every item with encrypted text, and where it is</small></span></label>
-              <label id="repExport" role="menuitem" tabindex="0"><span>&#8681; Export&hellip;<small>The whole outline as Formatted, Markdown, Plain text, OPML, Traverse or Word</small></span></label>
-              <label id="repToday" role="menuitem" tabindex="0"><span>&#9728;&#65039; Today digest<small>A day at a glance: schedule, tasks, groups, past due</small></span></label>
-              <label id="repWeek" role="menuitem" tabindex="0" hidden><span>&#128202; Your week<small>Lines created, changed, completed and deleted this week; busiest days</small></span></label>
-              <label id="repDaily" role="menuitem" tabindex="0" hidden><span>&#128240; Daily update<small>What changed in your outline on a day</small></span></label>
+              <label id="repDone" role="menuitem" tabindex="0"><span><span class="ic" data-i="check" aria-hidden="true">&#10003;</span> Completed tasks<small>What you finished, by the day you completed it</small></span></label>
+              <label id="repFlt" role="menuitem" tabindex="0"><span><span class="ic" data-i="flag" aria-hidden="true">&#9873;</span> Saved filters<small>Tasks anywhere in your outline by priority, date, estimate or words</small></span></label>
+              <label id="repEnc" role="menuitem" tabindex="0"><span><span class="ic" data-i="lock" aria-hidden="true">&#128274;</span> Encrypted items<small>Every item with encrypted text, and where it is</small></span></label>
+              <label id="repExport" role="menuitem" tabindex="0"><span><span class="ic" data-i="download" aria-hidden="true">&#8681;</span> Export&hellip;<small>The whole outline as Formatted, Markdown, Plain text, OPML, Traverse or Word</small></span></label>
+              <label id="repToday" role="menuitem" tabindex="0"><span><span class="ic" data-i="sun" aria-hidden="true">&#9728;&#65039;</span> Today digest<small>A day at a glance: schedule, tasks, groups, past due</small></span></label>
+              <label id="repWeek" role="menuitem" tabindex="0" hidden><span><span class="ic" data-i="bars" aria-hidden="true">&#128202;</span> Your week<small>Lines created, changed, completed and deleted this week; busiest days</small></span></label>
+              <label id="repDaily" role="menuitem" tabindex="0" hidden><span><span class="ic" data-i="news" aria-hidden="true">&#128240;</span> Daily update<small>What changed in your outline on a day</small></span></label>
             </div>
           </span>
         </span>
@@ -1272,8 +1275,8 @@
 </div>
 <footer id="foot">
   <div class="tools">
-    <button id="planBtn" aria-pressed="false" title="Focus on one day: see what's planned and what you could bring in">&#128197; Plan day</button>
-    <button id="rvBtn" aria-pressed="false" title="What got done, what slipped, and where the open tasks go">&#9745; Review week</button>
+    <button id="planBtn" aria-pressed="false" title="Focus on one day: see what's planned and what you could bring in"><span class="ic" data-i="calendar" aria-hidden="true">&#128197;</span> Plan day</button>
+    <button id="rvBtn" aria-pressed="false" title="What got done, what slipped, and where the open tasks go"><span class="ic" data-i="review" aria-hidden="true">&#9745;</span> Review week</button>
     <button id="kbBtn" aria-pressed="false" title="Your chosen nodes as side-by-side panes (B)" style="display:inline-flex;align-items:center;gap:6px"><svg class="pic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l4.5 2v12L3 18zM7.5 8l4.5-2v12l-4.5 2zM12 6l4.5 2v12L12 18zM16.5 8L21 6v12l-4.5 2z"/></svg> Panes</button>
   </div>
   <div class="footright">
@@ -1305,6 +1308,12 @@
         <div class="seg" id="wgLay" title="How the widgets are laid out"><button type="button" data-lay="stack">Stacked</button><button type="button" data-lay="tabs">Tabs</button></div></div>
       </div>
       <div class="set-pane setpane" data-sec="board">
+        <div id="lookSet" hidden>
+        <div class="srcs"><div class="sh">Appearance<small>How Week Board looks in this browser.</small></div></div>
+        <div class="setrow"><span>Theme<small>Auto follows your computer.</small></span>
+        <div class="seg" id="themeSeg" role="group" aria-label="Theme"><button type="button" data-theme-pick="light">Light</button><button type="button" data-theme-pick="dark">Dark</button><button type="button" data-theme-pick="auto">Auto</button></div>
+        </div>
+        </div>
         <div class="srcs"><div class="sh">Board<small>How the week is laid out.</small></div></div>
         <div class="setrow"><span>Days shown<small>3 is today and the next two days.</small></span>
         <div class="seg" id="seg" title="Days to show">
@@ -2573,7 +2582,6 @@ function openCount(k) {
   }
   return n;
 }
-const newLook = document.documentElement.dataset.look === "new";
 function badgeRow(where) {                                // the new look keeps a task's badges together in one row under its text
   if (!newLook) return where;
   const last = where.lastElementChild; if (last && last.className === "metarow") return last;
@@ -2585,7 +2593,7 @@ function liveMeta(wrap, pr, est, done) {                  // cards you type in h
 }
 function metaBadges(where, pr, est, done) {               // "P1" and "⏱ 45m" after a task's text (cards you type in show the markers as text instead)
   if (pr) { const b = document.createElement("span"); b.className = "pbadge p" + pr; b.textContent = "P" + pr; b.title = PRIO_NAMES[pr] + " priority"; where.appendChild(b); }
-  if (est && !done && !prefs.hideEst) { const b = document.createElement("span"); b.className = "ebadge"; b.textContent = "⏱ " + fmtMins(est); b.title = "Time estimate"; where.appendChild(b); }
+  if (est && !done && !prefs.hideEst) { const b = document.createElement("span"); b.className = "ebadge"; icoText(b, "⏱ " + fmtMins(est)); b.title = "Time estimate"; where.appendChild(b); }
 }
 function entryEl(e, showDate) {
   if (e.kind === "group") return groupCard(e, showDate);
@@ -2638,7 +2646,8 @@ function render() {
   calEnsure(calVisibleKeys(), calRedraw);                  // meetings for the days shown (the board draws what it has now and again when they arrive)
   const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const last = days[days.length - 1];
-  document.getElementById("range").textContent = `${fmt(days[0])} – ${fmt(last)}, ${last.getFullYear()}`;
+  const oneMonth = days[0].getMonth() === last.getMonth() && days[0].getFullYear() === last.getFullYear(), thisYear = last.getFullYear() === new Date().getFullYear();
+  document.getElementById("range").textContent = newLook && thisYear ? `${fmt(days[0])} – ${oneMonth && /^\D+\d+$/.test(fmt(last)) ? last.getDate() : fmt(last)}` : `${fmt(days[0])} – ${fmt(last)}, ${last.getFullYear()}`;
   document.querySelectorAll("#seg button").forEach((b) => b.classList.toggle("on", Number(b.dataset.span) === span));
   document.getElementById("hwRow").hidden = span === 7;
   document.getElementById("wsRow").hidden = span !== 7;
@@ -2667,7 +2676,7 @@ function render() {
     // Header (day title + add box) stays fixed; only the task list below it scrolls.
     const head = document.createElement("div");
     head.className = "colhead";
-    head.innerHTML = `<h2>${DAY_NAMES[d.getDay()]} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}<span class="on">${bfOpen(k, open)}</span>${OPEN_WORD}${(() => { const t = estFor(k); return t.mins && !capFor(k) ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
+    head.innerHTML = `<h2>${DAY_NAMES[d.getDay()]} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? icoHtml("⚠") + " " : ""}<span class="on">${bfOpen(k, open)}</span>${OPEN_WORD}${(() => { const t = estFor(k); return t.mins && !capFor(k) ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
     const list = document.createElement("div");
     list.className = "tasks";
     if (!ents.length) {
@@ -2747,7 +2756,7 @@ function render() {
         const sec = document.createElement("div"); sec.className = "wksec" + (k === todayKey ? " istoday" : ""); sec.dataset.key = k;
         const d = keyToDate(k), open = openCount(k), stale = prefs.pastAlert && k < todayKey && open > 0;
         const secHead = document.createElement("div"); secHead.className = "colhead";
-        secHead.innerHTML = `<h2>${dn(k)} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? "⚠ " : ""}<span class="on">${bfOpen(k, open)}</span>${OPEN_WORD}${(() => { const t = estFor(k); return t.mins && !capFor(k) ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
+        secHead.innerHTML = `<h2>${dn(k)} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? icoHtml("⚠") + " " : ""}<span class="on">${bfOpen(k, open)}</span>${OPEN_WORD}${(() => { const t = estFor(k); return t.mins && !capFor(k) ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
         { const u = underHint(k); if (u) secHead.appendChild(u); }
         secHead.appendChild(dayTools(k));
         { const band = allDayBand(k); if (band) secHead.appendChild(band); }
@@ -2836,7 +2845,7 @@ function renderCounters() {
     if (prefs[pref]) { peek[pref] = false; return; }
     const b = document.createElement("button");
     b.type = "button"; b.className = "cnt" + (peek[pref] ? " on" : "");
-    b.textContent = `${label} ${loadingExtras ? "…" : sum(keys)}`;
+    b.textContent = `${label} ${loadingExtras ? "…" : sum(keys)}`; if (pref === "showLate" && !loadingExtras && sum(keys)) b.dataset.due = "1";
     b.setAttribute("aria-pressed", peek[pref] ? "true" : "false");
     b.title = peek[pref] ? `Hide the ${label} panel again (the setting stays off)` : `Open tasks in ${label}. Click to peek at the panel; the setting stays off.`;
     b.onclick = () => {
@@ -2899,7 +2908,7 @@ function extraColumn(title, sub, items, cls, emptyText, peekPref, optId) {
   if (peekPref) {
     col.classList.add("peeking"); name.title = "Peek: shown for now, the setting is still off";
     const pin = document.createElement("button");
-    pin.className = "xroll xpin"; pin.type = "button"; pin.textContent = "📌"; pin.title = "Keep showing this panel (turns the setting on)";
+    pin.className = "xroll xpin"; pin.type = "button"; icoText(pin, "📌"); pin.title = "Keep showing this panel (turns the setting on)";
     pin.addEventListener("click", () => { peek[peekPref] = false; peekReexpand = false; const el = document.getElementById(optId); el.checked = true; el.onchange(); });
     const x = document.createElement("button");
     x.className = "xroll xclose"; x.type = "button"; x.textContent = "✕"; x.title = "Close the peek";
@@ -3184,7 +3193,7 @@ function groupCard(e, showDate) {
       row.append(cb, txt);
       if (ttm && !t.completedAt && !gLive) {
         const bb = document.createElement("button");
-        bb.type = "button"; bb.className = "bellb"; bb.textContent = "🔔 " + fmtTime(ttm.h, ttm.mi) + (ttag && ttag.key !== k ? " · " + dayLabel(ttag.key) : "");
+        bb.type = "button"; bb.className = "bellb"; icoText(bb, "🔔 " + fmtTime(ttm.h, ttm.mi) + (ttag && ttag.key !== k ? " · " + dayLabel(ttag.key) : ""));
         bb.title = ttag ? "Reminder from the date tag" : "Reminder: click to change";
         bb.addEventListener("click", (ev) => { ev.stopPropagation(); openRemPop(bb, t, k, b, ttm); });
         if (newLook) badgeRow(txt).appendChild(bb); else row.appendChild(bb);
@@ -3334,7 +3343,7 @@ function card(n, k, showDate, opts) {
     const badge = document.createElement("span");
     const cls = conflicts.length ? "conflict" : (isCurrent ? "now" : "sched");
     badge.className = "tbbadge " + cls;
-    badge.textContent = conflicts.length ? "⚠ " + fmtTimeBlock(tb.h, tb.mi) : (isCurrent ? "▶ NOW" : fmtTimeBlock(tb.h, tb.mi) + (est ? " · " + fmtMins(est) : ""));
+    icoText(badge, conflicts.length ? "⚠ " + fmtTimeBlock(tb.h, tb.mi) : (isCurrent ? "▶ NOW" : fmtTimeBlock(tb.h, tb.mi) + (est ? " · " + fmtMins(est) : "")));
     badge.title = conflicts.length ? `Time conflict with ${conflicts.length} other task${conflicts.length > 1 ? "s" : ""}` : (isCurrent ? `Scheduled ${fmtTimeBlock(tb.h, tb.mi)} – ${fmtTimeBlock(Math.floor(endMins / 60), endMins % 60)}` : "Time block");
     if (k === key(new Date())) { badge.dataset.s = tb.mins; badge.dataset.e = endMins; badge.dataset.lab = fmtTimeBlock(tb.h, tb.mi) + (est ? " · " + fmtMins(est) : "");
     badge.dataset.win = `Scheduled ${fmtTimeBlock(tb.h, tb.mi)} – ${fmtTimeBlock(Math.floor(endMins / 60), endMins % 60)}`; }
@@ -3372,7 +3381,7 @@ function card(n, k, showDate, opts) {
   const earlyL = parseLeads(plain(n.name));
   if ((tm || earlyL.length) && !n.completedAt) {
     const bb = document.createElement("button");
-    bb.type = "button"; bb.className = "bellb"; bb.textContent = "🔔 " + (tm ? fmtTime(tm.h, tm.mi) + (tag && tag.key !== k ? " · " + dayLabel(tag.key) : "") : "early") + (earlyL.length ? " · " + earlyL.join(" ") : "");
+    bb.type = "button"; bb.className = "bellb"; icoText(bb, "🔔 " + (tm ? fmtTime(tm.h, tm.mi) + (tag && tag.key !== k ? " · " + dayLabel(tag.key) : "") : "early") + (earlyL.length ? " · " + earlyL.join(" ") : ""));
     bb.title = tag ? "Reminder from the date tag" : "Reminder: click to change";
     bb.addEventListener("click", (e) => { e.stopPropagation(); openRemPop(bb, n, k, nested ? opts.bullet : null, tm); });
     badgeRow(txt).appendChild(bb);
@@ -3380,7 +3389,7 @@ function card(n, k, showDate, opts) {
   const repL = parseRepeat(plain(n.name));
   if (repL) {
     const rbg = document.createElement("button");
-    rbg.type = "button"; rbg.className = "bellb"; rbg.textContent = "🔁 " + repeatLabel(repL); rbg.title = "Repeats: click to change";
+    rbg.type = "button"; rbg.className = "bellb"; icoText(rbg, "🔁 " + repeatLabel(repL)); rbg.title = "Repeats: click to change";
     rbg.addEventListener("click", (e) => { e.stopPropagation(); openRepeatPop(rbg, n, k, nested ? opts.bullet : null); });
     badgeRow(txt).appendChild(rbg);
   }
@@ -4444,6 +4453,11 @@ syncPastOpts();
 // Settings window: sections on the left (Week board, Plan day), their options on the right. Esc, the ✕ or a click outside closes it.
 const settingsBtn = document.getElementById("settingsBtn");
 const settingsPop = document.getElementById("settingsPop");
+if (newLook) {                                             // Settings > Week board > Appearance comes with the new look
+  const seg = document.getElementById("themeSeg"), show = () => seg.querySelectorAll("button").forEach((b) => { const on = b.dataset.themePick === themePick; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+  document.getElementById("lookSet").hidden = false; settingsBtn.title = "Settings"; show();
+  seg.onclick = (e) => { const v = e.target.dataset.themePick; if (v) { themeSet(v); show(); } }; document.addEventListener("themechange", show);
+}
 function showSettingsSection(sec) {
   document.querySelectorAll(".set-nav button").forEach((b) => { const on = b.dataset.sec === sec; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
   document.querySelectorAll(".set-pane").forEach((p) => { p.hidden = p.dataset.sec !== sec; });
@@ -5241,7 +5255,7 @@ function remShow(it) {
   const el = document.createElement("div");
   el.className = "rem";
   el.innerHTML = "<b></b><div class='rt'></div><div class='rb'></div>";
-  el.querySelector("b").textContent = it.lead ? `🔔 In ${it.leadLabel} · ` + (it.day === key(new Date()) ? "" : dayLabel(it.day) + " ") + fmtTime(+it.time.slice(0, 2), +it.time.slice(3)) : "🔔 Reminder · " + fmtTime(+it.time.slice(0, 2), +it.time.slice(3));
+  icoText(el.querySelector("b"), it.lead ? `🔔 In ${it.leadLabel} · ` + (it.day === key(new Date()) ? "" : dayLabel(it.day) + " ") + fmtTime(+it.time.slice(0, 2), +it.time.slice(3)) : "🔔 Reminder · " + fmtTime(+it.time.slice(0, 2), +it.time.slice(3)));
   el.querySelector(".rt").textContent = it.name;
   const rb = el.querySelector(".rb");
   const btn = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { el.remove(); fn(); }; rb.appendChild(b); };
@@ -5553,7 +5567,7 @@ function makeAddBox(k) {
   const says = () => {
     const p = parseDateWords(add.value, todayDate(), k);
     hint.hidden = !p;
-    if (p) hint.textContent = `→ ${dayLabel(p.k)}${qaSays(p)} · Shift+Enter adds it here as typed`;
+    if (p) icoText(hint, `→ ${dayLabel(p.k)}${qaSays(p)} · Shift+Enter adds it here as typed`);
   };
   add.addEventListener("input", says); says();                 // also for text kept through a redraw
   add.dataset.day = k;
@@ -6489,7 +6503,7 @@ function planRow(n, k, label) {
   row.className = "brow";
   const t = document.createElement("span");
   t.className = "bt"; t.textContent = dropRepeat(dropMeta(shownName(n.name))) || "(empty)"; metaBadges(t, prioOf(n), estOf(n), n.completedAt);
-  { const rp = parseRepeat(plain(n.name)); if (rp) { const s = document.createElement("span"); s.className = "bellb"; s.textContent = "🔁 " + repeatLabel(rp); t.appendChild(s); } }
+  { const rp = parseRepeat(plain(n.name)); if (rp) { const s = document.createElement("span"); s.className = "bellb"; icoText(s, "🔁 " + repeatLabel(rp)); t.appendChild(s); } }
   const d = document.createElement("span");
   d.className = "bd"; d.textContent = ISO_DAY.test(k) ? dayLabel(k) : "";
   const b = document.createElement("button");
@@ -7262,7 +7276,7 @@ function ntDrawRuler() {
   ntRulerC.style.width = w + "px";
   ctx.scale(dpr, dpr);
   // Colours
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = themeDark();
   const tickColor = dark ? "rgba(255,255,255,.25)" : "rgba(0,0,0,.18)";
   const numColor = dark ? "rgba(255,255,255,.45)" : "rgba(0,0,0,.38)";
   ctx.font = "10px system-ui, sans-serif";

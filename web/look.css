@@ -1,4 +1,4 @@
-  /* ---------- The new look for 2.0 (Indigo focus), part 1: colors, cards, badges and checkboxes of the board ----------
+  /* ---------- The new look for 2.0 (Indigo focus), parts 1 and 2: colors, cards, badges, checkboxes, the top bar and the icons ----------
      Hidden: it only applies with data-look="new" on <html>, set by opening the board once with ?look=new (?look=old goes back).
      When every screen is done it becomes the only look: this wrapper goes, and the old rules it replaces go with it.
      Colors mean something: indigo is today and what is switched on, green is done, sky is a reminder or repeat, red is late or P1, amber is P2.
@@ -11,6 +11,7 @@
     --danger: #be123c; --caution: #d97706; --late-text: #be123c;
     --done: #15803d; --remind: #075985; --remind-bg: #e0f2fe;
     --chip: #f2f2f5; --ring: #85828f; --hair: rgba(24,20,50,.06); --tint: #e9e8fd; --lift: 0 1px 2px rgba(16,24,40,.05);
+    --band: #312e81; --i-sky: #0369a1; --i-rust: #c2410c; --i-green: #15803d;
   }
   @media (prefers-color-scheme: dark) {
     :root[data-look="new"] {
@@ -19,6 +20,7 @@
       --p1: #ff9aa8; --p2: #f7b873; --p3: #b3afff; --p4: #a3a1b0; --s1: #46222c; --s2: #41301d; --s3: #302f57;
       --danger: #ff9aa8; --late-text: #ff9aa8; --remind: #7dd3fc; --remind-bg: #12344a;
       --chip: #30303a; --ring: #7d7b8c; --hair: rgba(255,255,255,.05); --tint: #2b2a4d; --lift: none;
+      --band: #262262; --i-sky: #7dd3fc; --i-rust: #f7b873; --i-green: #6ee7a0;
     }
   }
   :root[data-look="new"] .col.pastcount h2 span { color: var(--p1); }        /* the old rule for dark is a strong one */
@@ -93,4 +95,60 @@
     .calgrid .day i.late, .calgrid .day.istoday i.late { background: var(--late-text); } .calgrid .day.istoday i.late { background: #ffc2cc; }
     .wgl { background: none; padding: 0; } .wgr { padding: 5px 4px; border-radius: 6px; } .wgl .wge { padding: 2px 4px; } .wgr .wgw.late { color: var(--late-text); }
     .wgr.done .wgt { opacity: 1; color: var(--muted); }
+
+    /* ---------- part 2: the top bar and the line icons ---------- */
+    /* icons: the sign stays in the page (web/look.js, icoText) but isn't drawn; its place gets a line icon in the color of the words.
+       Calendar, inbox, page and lock are the phone page's (Phosphor Icons, MIT, phosphoricons.com), so a place looks the same on both; test/look.test.js compares them */
+    .ic { display: inline-block; font-size: 0 !important; line-height: 0; vertical-align: -3px; }      /* !important: a day title sets the size of every span in it */
+    .ic::before, #cryptBtn::before, #aiBtn::before { content: ""; display: inline-block; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+    .ic[data-i="search"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M20 20l-4.2-4.2'/%3E%3C/svg%3E"); }
+    .ic[data-i="sliders"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='15.2' cy='8' r='2.2'/%3E%3Ccircle cx='8.8' cy='16' r='2.2'/%3E%3Cpath d='M4 8h9M17.5 8H20M4 16h2.5M11 16h9'/%3E%3C/svg%3E"); }
+    .ic[data-i="lock"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z'/%3E%3C/svg%3E"); }
+    .ic[data-i="refresh"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15'/%3E%3C/svg%3E"); }
+    .ic[data-i="inbox"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,16V152h-28.7A15.86,15.86,0,0,0,168,156.69L148.69,176H107.31L88,156.69A15.86,15.86,0,0,0,76.69,152H48V48Zm0,160H48V168H76.69L96,187.31A15.86,15.86,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z'/%3E%3C/svg%3E"); }
+    .ic[data-i="page"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M184,112a8,8,0,0,1-8,8H112a8,8,0,0,1,0-16h64A8,8,0,0,1,184,112Zm-8,24H112a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Zm48-88V208a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V48A16,16,0,0,1,48,32H208A16,16,0,0,1,224,48ZM48,208H72V48H48Zm160,0V48H88V208H208Z'/%3E%3C/svg%3E"); }
+    .ic[data-i="pin"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 4h7M10 4v6l-3 4h10l-3-4V4M12 14v6'/%3E%3C/svg%3E"); }
+    .ic[data-i="bars"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 14v6M12 4v16M18 10v10'/%3E%3C/svg%3E"); }
+    .ic[data-i="calendar"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM72,48v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24V80H48V48ZM208,208H48V96H208V208Zm-68-76a12,12,0,1,1-12-12A12,12,0,0,1,140,132Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,132ZM96,172a12,12,0,1,1-12-12A12,12,0,0,1,96,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,140,172Zm44,0a12,12,0,1,1-12-12A12,12,0,0,1,184,172Z'/%3E%3C/svg%3E"); }
+    .ic[data-i="review"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='3'/%3E%3Cpath d='M8 12.2l2.8 2.8L16 9.2'/%3E%3C/svg%3E"); }
+    .ic[data-i="clock"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 7.5V12h3.5'/%3E%3C/svg%3E"); }
+    .ic[data-i="bell"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 21h4'/%3E%3C/svg%3E"); }
+    .ic[data-i="repeat"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11V9.5a3 3 0 0 1 3-3h10M15.5 4 18 6.5 15.5 9M19 13v1.5a3 3 0 0 1-3 3H6M8.5 20 6 17.5 8.5 15'/%3E%3C/svg%3E"); }
+    .ic[data-i="warn"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill-rule='evenodd'%3E%3Cpath d='M12 3.5a1.2 1.2 0 0 1 1 .6l8.3 14.6a1.2 1.2 0 0 1-1 1.8H3.7a1.2 1.2 0 0 1-1-1.8L11 4.1a1.2 1.2 0 0 1 1-.6zM11 9.5v5h2v-5zM11 16v2h2v-2z'/%3E%3C/svg%3E"); }
+    .ic[data-i="check"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+    .ic[data-i="flag"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 21V4h12l-2.5 4L18 12H6'/%3E%3C/svg%3E"); }
+    .ic[data-i="download"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14'/%3E%3C/svg%3E"); }
+    .ic[data-i="sun"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.300 5.300l1.8 1.8M16.900 16.900l1.8 1.8M5.300 18.7l1.8-1.8M16.900 7.1l1.8-1.8'/%3E%3C/svg%3E"); }
+    .ic[data-i="news"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='14.5' rx='2'/%3E%3Cpath d='M8 9h8M8 12.5h8M8 16h4'/%3E%3C/svg%3E"); }
+    .ic[data-i="bolt"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 3 5.5 13.5H11L10 21l8-11h-5.5z'/%3E%3C/svg%3E"); }
+    #cryptBtn { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z'/%3E%3C/svg%3E"); } #cryptBtn.crypt-on { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,80H96V56a32,32,0,0,1,32-32c15.37,0,29.2,11,32.16,25.59a8,8,0,0,0,15.68-3.18C171.32,24.15,151.2,8,128,8A48.05,48.05,0,0,0,80,56V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm0,128H48V96H208V208Z'/%3E%3C/svg%3E"); } #aiBtn { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z'/%3E%3C/svg%3E"); }
+    .ic.ic:is(:is(.bellb, .ebadge, .blktag, .tbbadge, .colhead) *) { vertical-align: -2px; } :is(.bellb, .ebadge, .blktag, .tbbadge) .ic::before { width: 12px; height: 12px; }
+    .colhead .ic::before { width: 14px; height: 14px; }
+    @media (forced-colors: active) { .ic::before, #cryptBtn::before, #aiBtn::before { forced-color-adjust: none; background: ButtonText; } }
+
+    /* places have a color of their own, on their button and in the Reports menu */
+    #inboxBtn .ic, #kbBtn .pic { color: var(--i-sky); } #grpBtn .ic { color: var(--i-rust); } #reportsBtn .ic, #rvBtn .ic { color: var(--i-green); } #planBtn .ic, #notesBtn .ic { color: var(--accent-text); }
+    :is(#planBtn, #rvBtn, #kbBtn).on :is(.ic, .pic) { color: #fff; }
+    #foot .tools button { display: inline-flex; align-items: center; gap: 6px; } .reports label .ic { color: var(--muted); margin-right: 3px; }
+    :is(#inboxBtn, #notesBtn, #grpBtn, #reportsBtn) .ic::before { width: 14px; height: 14px; } :is(#inboxBtn, #notesBtn, #grpBtn, #reportsBtn) .ic { vertical-align: -2.5px; } #inboxBtn.unset { opacity: 1; color: var(--muted); }
+
+    #counters [data-due] { color: var(--p1); font-weight: 650; }
+
+    /* the top bar: one dark band on every screen, buttons of one height without outlines */
+    header { background: var(--band); color: #fff; padding: 10px 16px; margin-bottom: 14px; gap: 6px; }
+    header h1 { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 16px; font-weight: 700; white-space: nowrap; } .h1a { display: none; }
+    header h1::before { content: ""; flex: none; width: 22px; height: 22px; border-radius: 6px; background: #655ee8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='%23fff'%3E%3Crect x='5' y='5' width='3.2' height='11' rx='1'/%3E%3Crect x='9.4' y='5' width='3.2' height='7.5' rx='1'/%3E%3Crect x='13.8' y='5' width='3.2' height='5' rx='1'/%3E%3C/svg%3E") center / 22px no-repeat; }
+    header h1 small { color: #fff; font-size: 14px; margin-left: 6px; }
+    header button, header .wnav, header .rangelink { display: inline-flex; align-items: center; justify-content: center; gap: 7px; box-sizing: border-box; height: 34px; min-width: 34px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: #fff; font-size: 14px; }
+    header button[hidden] { display: none; }
+    header button:hover, header .rangelink:hover { background: rgba(255,255,255,.14); text-decoration: none; }
+    header button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+    header .ic::before, #cryptBtn::before, #aiBtn::before { width: 18px; height: 18px; }
+    #searchBtn { min-width: min(320px, 30vw); background: rgba(255,255,255,.14); } #searchBtn:hover { background: rgba(255,255,255,.22); }
+    #settingsBtn .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    header :is(#sideBtn.off, #aiBtn[aria-pressed="true"]) { background: rgba(255,255,255,.24); }
+    #cryptBtn, #aiBtn { font-size: 0; gap: 0; }
+    #cryptBtn.crypt-on { background: var(--done); } #cryptBtn.crypt-on::after { content: "Unlocked"; font-size: 13px; margin-left: 6px; }
+    .olswitch { background: rgba(255,255,255,.14); border-radius: 8px; } .olswitch > button[aria-pressed="true"] { background: #fff; color: #312e81; border-radius: 8px; }
+    @media (max-width: 820px) { #searchBtn { min-width: 0; } }
   }

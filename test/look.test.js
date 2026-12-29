@@ -1,6 +1,6 @@
 /* The new look (web/look.css, hidden behind ?look=new): it changes nothing until it is turned on, and all its text is easy to read. */
 "use strict";
-const assert = require("node:assert/strict");
+const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
 const { board, until, sleep, MON, TUE, WED, THU, FRI } = require("./lib/board.js");
 const SAT = "2027-02-13";
 const WEEK = [
@@ -29,7 +29,11 @@ function lowContrast() {
     if (got < 4.5) bad.set((el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + String(el.className).split(" ").join(".")) + ` "${text.trim().slice(0, 24)}"`, got.toFixed(2));
   };
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let t;
-  while ((t = w.nextNode())) if (!t.parentElement.closest("script, style, header")) look(t.parentElement, t.data);      // the top bar comes in the next part
+  while ((t = w.nextNode())) if (!t.parentElement.closest("script, style, .ic")) look(t.parentElement, t.data);
+  for (const e of document.querySelectorAll(".ic, #cryptBtn")) {      // the line icons: 3:1 is what a sign needs
+    const s = getComputedStyle(e, "::before"), r = e.getBoundingClientRect(); if (!r.width || fade(e) < 0.05) continue;
+    const bg = behind(e), c = rgba(s.backgroundColor), got = ratio(over([c[0], c[1], c[2], c[3] * fade(e)], bg), bg); if (got < 3) bad.set("icon " + (e.dataset.i || e.id), got.toFixed(2));
+  }
   for (const f of document.querySelectorAll("textarea, input:not([type=checkbox], [type=radio])")) if (f.value) look(f, f.value); else look(f, f.placeholder || "", getComputedStyle(f, "::placeholder").color);
   return { n, bad: [...bad].map(([k, v]) => `${v}  ${k}`) };
 }
@@ -55,7 +59,8 @@ board("the new look: first cards line up across the week, and a Saturday can be 
   const top = (day) => col(day).locator(".card").first().boundingBox().then((b) => Math.round(b.y)), head = (day) => col(day).locator("h2").first().boundingBox().then((b) => Math.round(b.y));
   await until("the cards", async () => (await col(FRI).locator(".card").count()) > 0); assert.equal(await top(MON), await top(THU)); assert.equal(await head(WED), await head(THU)); assert.equal(await top(WED), await top(THU));
   await p.clock.setFixedTime(new Date("2027-02-13T10:20:00-05:00")); await p.reload(); const sat = p.locator(".wksec.istoday"); await sat.waitFor();
-  await until("the solid header", () => sat.locator(".colhead").evaluate((e) => getComputedStyle(e).backgroundColor === "rgb(79, 70, 229)"));      // the board may just be drawing it again const { bad } = await p.evaluate(lowContrast); assert.deepEqual(bad, []);
+  await until("the solid header", () => sat.locator(".colhead").evaluate((e) => getComputedStyle(e).backgroundColor === "rgb(79, 70, 229)"));      // the board may just be drawing it again
+  const { bad } = await p.evaluate(lowContrast); assert.deepEqual(bad, []);
 }, { storage: { look: "new" } });
 
 board("the usual look stays until ?look=new, and ?look=old brings it back", WEEK, async ({ p, w, col }) => {
@@ -64,4 +69,40 @@ board("the usual look stays until ?look=new, and ?look=old brings it back", WEEK
   assert.equal(await look(), OLD); assert.equal(await col(WED).locator(".metarow .bellb").count(), 0);
   await open("&look=new"); assert.equal(await look(), NEW); await open(""); assert.equal(await look(), NEW, "it is remembered");
   await open("&look=old"); assert.equal(await look(), OLD); await open(""); assert.equal(await look(), OLD);
+});
+
+const SIGN = /[\u{1F300}-\u{1FAFF}\u2600-\u26FF\u23F0-\u23F3\u{1F500}-\u{1F5FF}]/u;
+board("the new look: line icons take the place of the signs, but not of one in a task's own words", [...WEEK, { in: THU, name: "Buy a 🔔 for the bike" }], async ({ p, col, sees }) => {
+  await sees(THU, "Buy a 🔔 for the bike");
+  const seen = await p.evaluate((src) => {                          // signs on the board and in the top bar that are still drawn as text
+    const re = new RegExp(src, "u"), out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let t;
+    while ((t = w.nextNode())) { const e = t.parentElement, r = e.getBoundingClientRect(); if (re.test(t.data) && r.width && r.height && parseFloat(getComputedStyle(e).fontSize) > 0 && !e.closest("script, style, .card .txt")) out.push(t.data.trim()); }
+    return out;
+  }, SIGN.source);
+  assert.deepEqual(seen, []); assert.equal(await col(THU).locator('.txt > .ic, .cd-live .ic').count(), 0);
+  const icons = await p.evaluate(() => [...document.querySelectorAll(".ic")].filter((e) => !getComputedStyle(e, "::before").maskImage.startsWith("url(")).map((e) => e.dataset.i)); assert.deepEqual(icons, [], "every icon has a drawing");
+  assert.equal(await p.locator("#settingsBtn").innerText().then((t) => t.includes("Settings")), true, "a screen reader still hears Settings");
+  for (const b of ["#searchBtn", "#settingsBtn", "#refresh", "#sideBtn", "#prev", "#next"]) assert.equal((await p.locator(b).boundingBox()).height, 34, b);
+  assert.equal(await p.locator("#range").textContent(), "Feb 8 – 12");
+}, { storage: { look: "new" } });
+
+const COLORS = () => ["body", "header", ".card", ".colhead", ".panel"].map((q) => getComputedStyle(document.querySelector(q)).backgroundColor).concat(getComputedStyle(document.body).color, getComputedStyle(document.documentElement).colorScheme);
+board("the new look: Light, Dark and Auto", WEEK, async ({ p, col }) => {
+  const colors = () => p.evaluate(COLORS), pick = async (t) => { await p.locator("#settingsBtn").click(); await p.locator(`#themeSeg [data-theme-pick=${t}]`).click(); assert.equal(await p.locator("#themeSeg .on").textContent(), { light: "Light", dark: "Dark", auto: "Auto" }[t]); await p.keyboard.press("Escape"); };
+  await p.emulateMedia({ colorScheme: "light" }); const light = await colors(); await p.emulateMedia({ colorScheme: "dark" }); const dark = await colors(); assert.notDeepEqual(light, dark, "Auto follows the computer");
+  await pick("light"); assert.deepEqual(await colors(), light, "Light on a dark computer"); await p.reload(); await col(WED).waitFor(); assert.deepEqual(await colors(), light, "it is remembered");
+  await p.emulateMedia({ colorScheme: "light" }); await pick("dark"); assert.deepEqual(await colors(), dark, "Dark on a light computer"); assert.equal(await p.evaluate(() => themeDark()), true);
+  await until("the cards", async () => (await col(WED).locator(".card").count()) >= 4); await sleep(300); assert.deepEqual((await p.evaluate(lowContrast)).bad, []);
+  await pick("auto"); assert.deepEqual(await colors(), light); await p.emulateMedia({ colorScheme: "dark" }); assert.deepEqual(await colors(), dark, "Auto follows it again");
+}, { storage: { look: "new" } });
+
+board("the usual look has no theme choice, and doesn't use a saved one", WEEK, async ({ p }) => {
+  await p.emulateMedia({ colorScheme: "light" }); assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(244, 245, 247)"); assert.equal(await p.evaluate(() => document.documentElement.dataset.theme || ""), "");
+  await p.locator("#settingsBtn").click(); assert.equal(await p.locator("#themeSeg").isVisible(), false); assert.equal(await p.locator("#range").textContent(), "Feb 8 – Feb 12, 2027");
+}, { storage: { theme: "dark" } });
+
+test("the new look: a place has the same icon on the phone and on the desktop", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), phone = read("mobile.html"), css = read("web/look.css");
+  const tab = (id) => phone.match(new RegExp(`\\n  ${id}: \\["([^"]+)"`))[1], lock = phone.match(/const LOCK_SVG = '.*?<path d="([^"]+)"/)[1], has = (sel, d) => assert.ok(css.includes(`${sel} { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='${d}'/%3E`), sel);
+  has('.ic[data-i="calendar"]', tab("week")); has('.ic[data-i="inbox"]', tab("inbox")); has('.ic[data-i="page"]', tab("notes")); has('.ic[data-i="lock"]', lock); has("#cryptBtn", lock);
 });
