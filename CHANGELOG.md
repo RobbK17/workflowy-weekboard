@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.38 (2026-12-29)
+
+**The phone keeps the Inbox, Pages and Checklists without a connection.** Until now only the week was kept.
+
+- **Saved as they load:** the Inbox, Pages, Checklists and every line you open. After a restart with no connection they show that copy, with "Saved" and the time. A line this phone never opened says that it has no saved copy.
+- **Make changes offline** works there too: add, edit, tick and move. The changes wait on the phone and are sent when you are back.
+- **Before sending**, a line outside the days is compared on its own. If its text was changed elsewhere, you are asked first. Something else added to the same list no longer matters.
+- **A list made offline** can be opened and filled offline.
+- Encrypted text is kept encrypted. Signing out removes the saved copy.
+- Document view, Search and the calendar still need a connection.
+
+Copy `index.html`, `mobile.html` and `server.js`, then restart.
+
 ## 1.6.37 (2026-12-26)
 
 Includes Document view 1.7.38. Fixes from a review of 1.6.29 to 1.6.36, all on the phone.

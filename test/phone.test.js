@@ -116,3 +116,49 @@ phone("locking encryption leaves nothing readable in a sheet, and loses no typed
   await unlock(); await m.evaluate(() => { window.said = null; askSend({ days: [], groups: true }).then((x) => { window.said = x; }); }); await m.evaluate(() => lockCrypto("Locked")); assert.match(await shows(), /Not now/); await m.evaluate(() => closeSheet()); await until("answered", async () => (await m.evaluate(() => window.said)) === false);
   await m.evaluate(() => { window.said = null; askGone({ t: "edit", name: "Mine" }).then((x) => { window.said = x; }); openSettings(); }); await until("answered", async () => (await m.evaluate(() => window.said)) === false); assert.ok(await open()); assert.deepEqual(await w.writes(), []);
 }, [...SEED, { in: WED, name: "Door " + HIDDEN }]);
+/* ---------- the Inbox, Pages, Checklists and opened lines without a connection ---------- */
+const PLACES = [...SEED, { in: null, name: "Tray", type: "bullets" }, { in: "Tray", name: "Letter" }, { in: "Tray", name: "Errands", type: "bullets" }, { in: "Errands", name: "Stamps" }, { in: "Errands", name: "Near the station", type: "bullets" }, { in: null, name: "Papers", type: "bullets" }, { in: "Papers", name: "Page one", type: "bullets", note: "first text" }, { in: null, name: "Lists of mine", type: "bullets" }, { in: "Lists of mine", name: "Packing !list", type: "bullets" }, { in: "Packing !list", name: "Socks" }, { in: "Packing !list", name: "Hat", done: true }];
+function places(name, fn) {
+  phone(name, async (h) => {
+    const { m, w } = h, id = async (n) => (await w.line(n)).id;
+    await m.evaluate(([a, b, c]) => { for (const [k, x, n] of [["m.inbox", a, "Tray"], ["m.notesLoc", b, "Papers"], ["m.listsLoc", c, "Lists"]]) localStorage.setItem(k, JSON.stringify({ id: x, name: n })); localStorage.setItem("m.offline", "1"); }, [await id("Tray"), await id("Papers"), await id("Lists of mine")]);
+    // the page itself comes from its saved copy (m-sw.js); a new page then has only what the phone kept
+    const settled = async () => { await until("all read", () => m.evaluate(() => listsLoaded && extrasReady && !fillingWindow)); await m.clock.fastForward(2000); await m.evaluate(() => keptSave()); await sleep(200); };
+    await m.reload(); await settled();
+    const offline = async () => { await m.evaluate(() => navigator.serviceWorker.ready); await m.context().setOffline(true); await m.reload(); await m.locator("#tabs [data-tab=inbox]").waitFor(); await h.card("Budget").waitFor(); };
+    const online = async () => { await m.context().setOffline(false); await m.evaluate(() => window.dispatchEvent(new Event("online"))); for (let i = 0; i < 4; i++) { await m.clock.fastForward(2000); await sleep(80); } };
+    await fn({ ...h, id, settled, offline, online, tab: (n) => m.locator(`#tabs [data-tab=${n}]`).tap(), list: (text) => m.locator("#list", { hasText: text }).waitFor() });
+  }, PLACES);
+}
+places("offline after a restart: the Inbox, Pages, Checklists and an opened line show their saved copy", async ({ m, w, id, offline, tab, list }) => {
+  const near = await id("Near the station"); await offline();
+  await tab("inbox"); await list("Letter"); await list("Stamps"); assert.match(await m.locator("#offNote").innerText(), /^Saved Feb 10/);
+  await m.evaluate(() => zoomInto(allOf[inbox.id].find((n) => n.name === "Errands"))); await list("Near the station"); await list("Stamps");      // every line, not only the tasks
+  await m.evaluate((x) => zoomInto({ id: x, name: "Near the station" }), near); await list("No saved copy on this phone yet"); assert.equal(await m.locator("#list", { hasText: "Nothing under this yet" }).count(), 0);
+  await tab("notes"); await list("Page one"); await m.locator("#list .ncard").first().locator(".nbody").tap(); assert.equal(await m.locator("#noteText").inputValue(), "first text"); await m.locator("#noteBack").tap();
+  await tab("lists"); await list("Packing"); await list("1/2"); assert.deepEqual(await w.writes(), []);
+});
+places("offline changes in the Inbox, a page and a checklist wait through a restart, and are sent once", async ({ m, w, offline, online, tab, list, stored }) => {
+  await offline(); await tab("inbox"); await list("Letter"); await m.locator("#addin").fill("Thought of this"); await m.locator("#addin").press("Enter"); await list("Thought of this");
+  await tab("notes"); await list("Page one"); await m.locator("#list .ncard").first().locator(".nbody").tap(); await m.locator("#noteText").fill("second text"); await m.clock.fastForward(1200); await until("kept", async () => m.evaluate(() => offQueue.length === 2)); await m.locator("#noteBack").tap();
+  await tab("lists"); await list("Packing"); await m.evaluate(() => zoomInto(listsCache[0])); await m.locator("#list .card", { hasText: "Socks" }).locator("input[type=checkbox]").first().click(); await until("three", () => m.evaluate(() => offQueue.length === 3));
+  await m.evaluate(() => persistLive()); await m.reload(); await m.locator("#tabs [data-tab=inbox]").waitFor(); await tab("inbox"); await list("Thought of this"); await tab("notes"); await list("second text"); await tab("lists"); await list("2/2"); assert.deepEqual(await w.writes(), []);
+  await w.editElsewhere("Letter", { name: "Letter to Bo" });                    // another line of the same list: nothing to ask
+  await online(); await stored("Tray", ["Letter to Bo", "Errands", "Thought of this"]); await until("the page", async () => (await w.line("Page one")).note === "second text"); await until("ticked", async () => (await w.line("Socks")).completed);
+  assert.equal((await w.writes()).filter((x) => x.path === "/nodes").length, 1); assert.equal(await m.locator("#sheet").isVisible(), false); await tab("inbox"); await list("Letter to Bo");
+});
+places("an offline change to a page that was changed elsewhere asks first", async ({ m, w, offline, online, tab, list }) => {
+  await offline(); await tab("notes"); await list("Page one"); await m.locator("#list .ncard").first().locator(".nbody").tap(); await m.locator("#noteText").fill("mine"); await m.clock.fastForward(1200); await until("kept", () => m.evaluate(() => offQueue.length === 1)); await m.locator("#noteBack").tap();
+  await w.editElsewhere("Page one", { note: "theirs" }); await online(); await m.locator("#sheet", { hasText: "This line changed" }).waitFor(); assert.match(await m.locator("#sheet").innerText(), /“Page one” was changed/); assert.deepEqual(await w.writes(), []);
+  await m.locator("#sheet button", { hasText: "Not now" }).tap(); assert.match(await m.locator("#offNote").innerText(), /1 change waiting. A line changed elsewhere/); await m.evaluate(() => loadWeek(true)); await m.locator("#offNote").tap(); await m.locator("#sheet", { hasText: "This line changed" }).waitFor();      // reading it again doesn't forget what the change was made on
+  assert.equal((await w.line("Page one")).note, "theirs"); await m.locator("#sheet button", { hasText: "Send anyway" }).tap(); await until("sent", async () => (await w.line("Page one")).note === "mine");
+});
+places("a list made offline can be filled offline, and a line moved to the Inbox is in it", async ({ m, w, offline, online, tab, list, stored, menu, pick }) => {
+  await offline(); await menu("Dana"); await pick("Move to Tray"); await tab("inbox"); await list("Dana");
+  await m.evaluate(async () => { const r = await call("POST", "/nodes", { parent_id: listsLoc.id, name: "Shop !list", layoutMode: "bullets", position: "bottom" }); await call("POST", "/nodes", { parent_id: r.item_id, name: "Milk", layoutMode: "todo", position: "bottom" }); zoomInto({ id: r.item_id, name: "Shop !list" }); }); await list("Milk");
+  await online(); await stored("Shop !list", ["Milk"]); await stored("Tray", ["Letter", "Errands", "Call <b>Dana</b>"]); await list("Milk"); assert.equal(await m.evaluate(() => zoom[0].id.startsWith("off")), false);
+});
+places("a change made online is in the saved copy, and signing out leaves none", async ({ m, w, offline, tab, list }) => {
+  await tab("inbox"); await list("Letter"); await m.evaluate(async () => { const n = allOf[inbox.id].find((x) => x.name === "Letter"); await call("POST", `/nodes/${n.id}`, { name: "Letter, signed" }); await keptSave(); }); await offline(); await tab("inbox"); await list("Letter, signed");
+  await m.evaluate(async () => { clearTimeout(keptTimer); keptDirty.clear(); await idbDeleteDb(); }); await m.reload(); await m.locator("#tabs [data-tab=inbox]").waitFor(); await tab("inbox"); await list("No saved copy on this phone yet");      // as Sign out does
+});
