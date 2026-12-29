@@ -105,4 +105,5 @@ test("the new look: a place has the same icon on the phone and on the desktop", 
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), phone = read("mobile.html"), css = read("web/look.css");
   const tab = (id) => phone.match(new RegExp(`\\n  ${id}: \\["([^"]+)"`))[1], lock = phone.match(/const LOCK_SVG = '.*?<path d="([^"]+)"/)[1], has = (sel, d) => assert.ok(css.includes(`${sel} { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='${d}'/%3E`), sel);
   has('.ic[data-i="calendar"]', tab("week")); has('.ic[data-i="inbox"]', tab("inbox")); has('.ic[data-i="page"]', tab("notes")); has('.ic[data-i="lock"]', lock); has("#cryptBtn", lock);
+  has("#olBtn .olico", read("addons/docview/src/phone.js").match(/DOC_ICON = \["([^"]+)"/)[1]);
 });

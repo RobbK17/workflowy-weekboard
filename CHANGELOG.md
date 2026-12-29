@@ -5,7 +5,7 @@
 **The second part of the new look for 2.0** is in, still hidden. Open the board once with `?look=new` to see it in that browser, and with `?look=old` to go back. Without it, the board looks as before.
 
 - **Top bar:** a dark indigo band with buttons of one height and no outlines. The name is "Week Board", the dates are shorter ("Feb 8 – 12"), and Settings is an icon.
-- **Line icons** take the place of the emoji on the board, in the sidebar, the Reports menu and the top bar. Inbox, Pages, Groups, Reports, Plan day, Review week and Panes have a color. Calendar, Inbox, Pages and the lock have the same icon as on the phone. Emoji you type in a task stay as they are, and so does the 🎉 of "All done".
+- **Line icons** take the place of the emoji on the board, in the sidebar, the Reports menu and the top bar. Inbox, Pages, Groups, Reports, Plan day, Review week and Panes have a color. Calendar, Inbox, Pages, the lock and Document have the same icon as on the phone. Emoji you type in a task stay as they are, and so does the 🎉 of "All done".
 - **Light, Dark or Auto:** Settings > Week board > Appearance, with the new look on. Each browser keeps its own choice, and add-ons follow it.
 - The Past due count is red when there is something in it.
 - Settings, Plan day, Review week, Panes, Document view, the other windows and the phone page still have the old look inside, so it isn't finished.
