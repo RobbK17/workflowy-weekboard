@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.38) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.39) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -354,7 +354,8 @@ In **Info** you see the line you are on (or the document):
 
 - **Where you are:** the small line under the name is the path from Home to the line you are on; **…** stands for levels in the middle that don't fit. Tap it for every level. A level inside the document selects that line; one above it opens as the document (**‹** comes back).
 - **The line you are on** is marked with a blue edge: the last one you selected, edited, ticked, moved, opened the menu or note of, or jumped to. Switching views keeps it in view when it was on the screen, and opens what it is in; when you had scrolled away from it, what you were looking at stays instead.
-- **It needs a connection.** Changes here never go into the phone page's *Make changes offline* queue. When a save fails, you get what you typed back, to copy.
+- **Without a connection you can read, not edit.** The last 8 documents you opened are saved on the phone, whole (up to about 5,000 lines; Home only its top level). **⋯ > Keep offline** keeps a document until you take it off, 30 at most; those are saved again when the phone page opens and the copy is over half an hour old. A strip shows when the copy was saved. Info needs a connection. **Sign out** removes the copies.
+- Changes here never go into the phone page's *Make changes offline* queue. When a save fails, you get what you typed back, to copy.
 - A line or note changed elsewhere is never overwritten: it asks which text to keep.
 - **Encrypted text** follows the phone page's own unlock, the same as Pages: **⋯ > Unlock encryption** (here or on the phone page), or a second tap on a 🔒 line. Its words then show between ⟦ ⟧ in both views, until you lock it, reload, or are away for five minutes. A note that has some opens in the editor Pages uses, and is saved encrypted; **↶** doesn't undo that. A line's own encrypted text is read here, but edited on the desktop board. Readable words are never stored on the phone.
 - Tables are shown, not edited. Mirrored lines can't be deleted here.
@@ -600,6 +601,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.39:
+
+- **On the phone page, documents open without a connection,** to read only: the last 8 you opened, and those with **Keep offline** in the document's **⋯** menu. Choosing a document offline lists what is saved. With board 1.6.39, Search looks in them too.
 
 1.7.38:
 

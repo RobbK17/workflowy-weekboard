@@ -1,7 +1,8 @@
 /* Document view on the phone page (/m), in two views of the same document: Outline, an indented list you fold and edit in
    place, and Writer, the document as a page (a tap on a paragraph makes it a text box, right there). It uses
    the same store, drawing and editing helpers as the desktop (store.js, render.js, edit.js); build.js puts those and this
-   file into mobile.js. It works online only: its saves never go into the phone page's offline queue.
+   file into mobile.js. Without a connection it shows the documents kept on the phone (phonekeep.js), to read only: its saves
+   never go into the phone page's offline queue.
 
    Off until Settings > Document view > "Show on the phone" is ticked on the desktop board. Opened from the ⋯ menu
    (window.wbMenu) or from a task's or group's menu, "Open as document" (window.wbItemMenu, board 1.6.28).
@@ -29,7 +30,8 @@
   const jump = mk("button", "dvjump", "☰"); jump.hidden = true; jump.setAttribute("aria-label", "Jump to heading");
   const list = mk("div", "dvlist"), bar = mk("div", "dvbar"); bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Line");
   const note = mk("div", "dvbusy"); note.hidden = true; note.setAttribute("role", "status");
-  panel.append(head1, seg, note, list, jump, bar); document.body.append(panel);
+  const offS = mk("div", "dvoff"); offS.hidden = true; offS.setAttribute("role", "status");
+  panel.append(head1, seg, offS, note, list, jump, bar); document.body.append(panel);
 
   let doc = null, trail = [], rows = [], ed = null, problem = "";
   let dirty = false, reloading = false, holdDraw = 0, seq = 0;
@@ -92,13 +94,15 @@
     if (top.layoutMode === "table") out.push({ kind: "table", id: doc, parent: doc, depth: 0 }); else walk(doc, 0, new Set([doc]));
     return out;
   }
-  const readOnly = () => { const e = st.peek(doc); return !!(e && (e.layoutMode === "table" || e.tableRow)); };
+  const away = () => shelf.away || navigator.onLine === false;         // no connection: what is shown is this phone's copy, to read only
+  const NEEDS = "Editing needs a connection";
+  const readOnly = () => { if (away()) return true; const e = st.peek(doc); return !!(e && (e.layoutMode === "table" || e.tableRow)); };
   const spread = (id) => mode === "writer" || open.has(id);          // Writer shows everything, folded in Outline or not
   const rowOf = (id) => rows.find((r) => r.kind === "line" && r.id === id);
 
   function tableEl(id) {
     const box = mk("div", "dvgrid"), e = st.peek(id);
-    if (!e || !e.table) { box.textContent = "Loading…"; st.load(id).catch(() => {}); return box; }
+    if (!e || !e.table) { box.textContent = gaps.has(id) ? NOT_SAVED : "Loading…"; if (!gaps.has(id)) st.load(id).catch(() => {}); return box; }
     const t = mk("table");
     e.table.rows.forEach((r, k) => { const tr = mk("tr"); for (const c of r.cells) { const d = mk(k ? "td" : "th"); d.append(render.name(c.name || " ")); tr.append(d); } t.append(tr); });
     box.append(t); return box;
@@ -138,7 +142,7 @@
     const e = doc && st.peek(doc);
     title.textContent = doc === TOP ? "Home" : e ? shownName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
     showWhere(); showBack();
-    undoB.disabled = !st.undoMark() && !ed; showBar();
+    undoB.disabled = (!st.undoMark() && !ed) || (away() && !ed); showBar(); showOff();
     for (const v in segB) segB[v].setAttribute("aria-pressed", String(v === mode));
     list.classList.toggle("dvw", mode === "writer"); list.classList.toggle("dvi", mode === "info"); jump.hidden = true;
     if (!e) {
@@ -150,7 +154,7 @@
     if (mode === "info") return drawInfo();
     rows = flatten();
     if (picked && !ed && !rows.some((r) => r.kind === "wait") && !rowOf(st.realId(lines.get(doc)))) { picked = false; showBar(); }      // it is out of sight (closed, completed or gone): the bar must not change it
-    if (mode === "outline") for (const r of rows) if (r.kind === "wait") st.load(r.parent).catch(() => {});
+    if (mode === "outline") for (const r of rows) if (r.kind === "wait" && !gaps.has(r.parent)) st.load(r.parent).catch(() => {});
     let editing = ed && rows.find((r) => (ed.draft ? r.kind === "draft" : r.kind === "line" && r.id === ed.id));
     if (ed && !editing) {                                             // the line went away (deleted elsewhere) while it was being edited
       const was = ed; ed = null; showBar();
@@ -158,7 +162,7 @@
     }
     if (mode === "writer") return drawPage(e, editing);
     const made = rows.map((r) => {
-      const el = r === editing ? editEl(r) : r.kind === "line" ? lineEl(r) : r.kind === "table" ? tableEl(r.id) : mk("div", "dvsay", r.kind === "wait" ? "Loading…" : r.text);
+      const el = r === editing ? editEl(r) : r.kind === "line" ? lineEl(r) : r.kind === "table" ? tableEl(r.id) : mk("div", "dvsay", r.kind === "wait" ? (gaps.has(r.parent) ? NOT_SAVED : "Loading…") : r.text);
       el.style.setProperty("--d", r.depth); return el;
     });
     const end = [];
@@ -285,7 +289,7 @@
     const boxed = (r, cls) => { const el = editEl(r); el.className = "dvr dved" + cls + (r.n && r.n.completedAt ? " done" : ""); add(el); return el; };
     const walk = (pid, depth, seen) => {
       const en = st.peek(pid), draft = editing && editing.kind === "draft" && st.realId(ed.parent) === st.realId(pid);
-      if (!en) { if (failed.has(pid)) stub(pid, "Couldn't read this part. Tap to try again"); else if (left.has(pid)) stub(pid, "This document is very long. Tap to open this part on its own"); else add(mk("div", "dvsay", "Loading…")); return; }
+      if (!en) { if (failed.has(pid)) stub(pid, away() ? NOT_SAVED : "Couldn't read this part. Tap to try again"); else if (left.has(pid)) stub(pid, "This document is very long. Tap to open this part on its own"); else add(mk("div", "dvsay", "Loading…")); return; }
       en.children.forEach((n, index) => {
         if (draft && ed.index === index) { if (!depth) fresh(false); boxed(editing, ""); }
         const me = editing && editing.kind === "line" && editing.id === n.id && editing.parent === pid; if (hideDone && n.completedAt && !me) return;
@@ -381,7 +385,7 @@
     if (!now) count(id); if (id !== doc) ways.set(doc, { id, up: levels().slice(0, -1) });
     const card = (cls) => { const c = mk("div", "dvsheet " + (cls || "")); out.push(c); return c; };
     const top = card("dvitop"), h = mk("h2"); top.dataset.id = id; if (n.layoutMode === "todo") h.append(render.glyph(n) + " "); h.append(render.name(n.name)); if (n.completedAt) h.classList.add("done"); top.append(h);
-    if (now && now.error) { top.append(mk("p", "dvisub", "Couldn't count this: " + now.error)); const b = mk("button", "nbtn", "Try again"); b.onclick = () => { counted = null; draw(); }; top.append(b); }
+    if (now && now.error) { top.append(mk("p", "dvisub", away() ? "Info needs a connection. Outline and Writer show the saved copy." : "Couldn't count this: " + now.error)); const b = mk("button", "nbtn", "Try again"); b.onclick = () => { counted = null; draw(); }; top.append(b); }
     else top.append(mk("p", "dvisub", d ? [many(d.all.words, "word"), many(d.all.lines, "line") + " inside", ...(d.all.tasks ? [`${d.all.done} of ${d.all.tasks} done`] : [])].join(" · ") : "Counting…"));
     if (n.note) { const x = mk("div", "dvbn"); x.append(render.name(n.note, { links: true })); x.onclick = (ev) => { if (!ev.target.closest("a")) openNoteBox(id); }; top.append(x); }
     if (id !== doc) { const r = mk("div", "dviact"), a = mk("button", "nbtn", "Show in Outline"), m = mk("button", "nbtn", "⋯"); a.onclick = () => { switchView("outline"); select(id); }; m.setAttribute("aria-label", "Menu for " + shownName(n)); m.onclick = () => lineMenu(id); if (!readOnly()) { const ed1 = mk("button", "nbtn", "✎ Edit"); ed1.onclick = () => startEdit(id); r.append(ed1); } r.append(a, m); top.append(r); }
@@ -558,21 +562,21 @@
     } catch (e) { return undefined; }
   }
   // while you are typing in one line, a tap on another goes on typing there: the keyboard is open already
-  function tapped(id, caret) { if (readOnly()) return; if (ed || selected() === st.realId(id)) startEdit(id, caret); else select(st.realId(id)); }
+  function tapped(id, caret) { if (away()) toast(NEEDS); if (readOnly()) return; if (ed || selected() === st.realId(id)) startEdit(id, caret); else select(st.realId(id)); }
   let swallow = false;
   list.addEventListener("click", (e) => {
     if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
     const b = e.target.closest(".dvb");
     if (b) {                                                          // Writer
       if (e.target.closest("a")) return; const id = b.dataset.id, picked = window.getSelection(); if (picked && !picked.isCollapsed) return;      // words being selected to copy
-      if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); } else if (e.target.closest(".dvbn")) openNoteBox(id);
+      if (e.target.closest(".dvck")) { if (away()) toast(NEEDS); if (!readOnly()) tick(id); } else if (e.target.closest(".dvbn")) openNoteBox(id);
       else if (e.target.closest(".dvbl")) tapped(id, caretAt(b.querySelector(".dvt"), e.clientX, e.clientY));
       return;
     }
     const row = e.target.closest(".dvr"); if (!row || row.classList.contains("dved") || e.target.closest("a")) return;
     const id = row.dataset.id, n = st.node(id); if (!n) return;
     if (e.target.closest("button.dvf")) { batch(() => { commit(); ed = null; picked = false; lines.set(doc, id); if (open.has(id)) open.delete(id); else open.add(id); keepOpen(); }); return; }
-    if (e.target.closest(".dvck")) { if (!readOnly()) tick(id); return; }
+    if (e.target.closest(".dvck")) { if (away()) toast(NEEDS); if (!readOnly()) tick(id); return; }
     if (e.target.closest(".dvmore")) { finish(); lineMenu(id); return; }
     if (e.target.closest(".dvn")) { finish(); openNoteBox(id); return; }
     const t = row.querySelector(".dvt"); tapped(id, caretAt(t, e.clientX, e.clientY));
@@ -663,7 +667,7 @@
   }
   function openNoteBox(id) {
     const n = st.node(id); if (!n) return;
-    finish();
+    finish(); if (away() && HAS_TOK.test(n.note || "")) { if (pass === null && typeof cryptDraw === "function") openUnlock(); else toast(NEEDS); return; }
     if (HAS_TOK.test(n.note || "")) { if (typeof cryptDraw === "function") lockedNote(id); else toast("This note has encrypted text: edit it on the desktop board"); return; }      // an older board's editor is for pages only
     if (edit.locked(n.note)) { toast("This note has encrypted text that can't be read here"); return; }
     if (id !== doc) onLine(id);
@@ -732,6 +736,8 @@
   }
   st.on((ev) => {
     if (ev.type === "conflict") return void conflict(ev);
+    if (ev.type === "error" && ev.error && ev.error.offline) gaps.add(ev.id);
+    if (ev.type === "saved") saveSoon();
     if (ev.type === "writeError") lostText(ev.error.message, ev.lost, ev.others);
     if (ev.type === "id") {
       if (open.delete(ev.from)) { open.add(ev.to); keepOpen(); }
@@ -754,6 +760,25 @@
     soon = setTimeout(() => { soon = 0; draw(); drewAt = performance.now(); }, left);
   }
 
+  /* ---------- without a connection: the documents kept on this phone (phonekeep.js) ---------- */
+  const NOT_SAVED = "This part isn't saved on this phone", gaps = new Set();      // gaps: lists that were asked for and aren't here
+  const when = (at) => dayTime(at).replace(/^[TY]/, (c) => c.toLowerCase());
+  let offFor = "", keepTimer = 0;
+  function showOff() {
+    const is = away(), key = is ? doc + "|" + st.pending : ""; if (key === offFor && offS.hidden === !is) return; offFor = key; offS.hidden = !is; if (!is) return;
+    const text = mk("span", "", "No connection. Reading only."), again = mk("button", "", "Try again"); again.onclick = () => ask4(true); offS.replaceChildren(text, again);
+    shelf.savedAt(doc).then((at) => { if (at && text.isConnected) text.textContent = `Saved ${when(at)}. Reading only.`; }, () => {});
+  }
+  // the document on the screen is saved a moment after it was opened, and after each change
+  function saveSoon(ms) { clearTimeout(keepTimer); const id = doc; if (!id) return; keepTimer = setTimeout(async () => { await st.saved(); if (!away()) shelf.save(st.realId(id)); }, ms || 3000); }
+  shelf.on((type) => {
+    if (type === "saved") return; counted = null;
+    if (type === "back") { gaps.clear(); if (!panel.hidden && !ed) { st.invalidate(); return; } }      // read again as it is in WorkFlowy now
+    if (!panel.hidden) draw();
+  });
+  window.addEventListener("offline", () => shelf.net(false)); window.addEventListener("online", () => { ask4(); setTimeout(ask4, 4000); });
+  setInterval(() => { if (shelf.away && !panel.hidden && navigator.onLine !== false && document.visibilityState === "visible") ask4(); }, 15000);
+
   /* ---------- documents ---------- */
   const recent = () => readLs("recent", []).filter((x) => x && x.id);
   function remember() { const e = st.peek(doc); if (!e) return; writeLs("last", doc); writeLs("recent", [{ id: doc, name: doc === TOP ? "Home" : hushed(e).slice(0, 120) }, ...recent().filter((x) => x.id !== doc)].slice(0, RECENT)); }
@@ -769,15 +794,14 @@
   }
   const tabsAgain = () => { if (typeof drawTabs === "function") drawTabs(); };      // the Doc tab is lit while this is open
   async function openDoc(id, deeper) {
-    if (navigator.onLine === false) { toast("Document view needs a connection"); return; }
     finish(); closeSheet(); $("toast").style.display = "none";
     const wasOpen = !panel.hidden;
     if (wasOpen && doc) { scrolls.set(mode + doc, list.scrollTop); if (deeper && doc !== id) trail.push(doc); else if (!deeper && doc !== id) trail = []; } else trail = [];
     steps = []; peeked.clear(); viewFor(id, deeper); doc = id; const my = ++seq; problem = ""; picked = false; forget(); keep = null;
-    if (!wasOpen && !st.pending) st.invalidate();                       // read it as it is now, not as it was the last time
+    gaps.clear(); if (!wasOpen && !st.pending && !away()) st.invalidate();                       // read it as it is now, not as it was the last time
     panel.hidden = false; quiet(); tabsAgain(); fit(); draw(); list.scrollTop = 0;
-    try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (mode !== "writer") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
-    catch (e) { if (my === seq) { problem = "Couldn't open this document: " + e.message; draw(); } }
+    try { const e = await st.load(id); if (my !== seq) return; doc = e.id; remember(); if (!away()) saveSoon(1500); if (mode !== "writer") await reload(false); else { draw(); while (reading && my === seq) await readDone(); } if (my === seq && !list.scrollTop) list.scrollTop = scrolls.get(mode + doc) || 0; }
+    catch (e) { if (my === seq) { problem = e.offline ? "This document isn't saved on this phone. Open it once with a connection." : "Couldn't open this document: " + e.message; draw(); } }
   }
   function close() {
     finish(); if (doc) scrolls.set(mode + doc, list.scrollTop);
@@ -818,7 +842,8 @@
       if (folds.length) state(act("▾ Open all branches", () => unfold()), openNow === folds.length);
       if (folds.length) state(act("▸ Close all branches", () => { quiet(); for (const r of rows) if (r.id) open.delete(r.id); keepOpen(); draw(); }), !openNow);
       act(pass === null ? "🔓 Unlock encryption…" : "🔒 Lock encryption", () => (pass === null ? openUnlock() : lockCrypto("Locked")));
-      act("↻ Refresh from WorkFlowy", async () => { if (busy) return; working("Getting a fresh copy from WorkFlowy…"); try { await st.saved(); await reload(true); } finally { working(""); } toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
+      if (shelf.can && doc !== TOP) { const id = st.realId(doc), is = shelf.kept(id); if (is || !away()) act(is ? "📌 Keep offline  ✓" : "📌 Keep offline", async () => { try { await st.saved(); await shelf.keep(id, !is); toast(is ? "No longer kept offline" : "Kept on this phone" + ((shelf.list().find((x) => x.id === id) || {}).partial ? ": the first 5,000 lines or so" : "")); } catch (e) { toast(e.message); } }); }
+      if (!away()) act("↻ Refresh from WorkFlowy", async () => { if (busy) return; working("Getting a fresh copy from WorkFlowy…"); try { await st.saved(); await reload(true); } finally { working(""); } toast(st.throttled ? "WorkFlowy gives a new copy once a minute; this is the latest one" : "Up to date"); });
       sbtn(s, "⚙ Settings", openSettings);
       if (!local()) act("↗ Open in WorkFlowy", () => window.open(render.link(doc), "_blank", "noopener"));
       sbtn(s, "Close", closeSheet, "cancel");
@@ -839,7 +864,7 @@
     if (busy) return; let left = rest === true ? Infinity : UNFOLD_MAX, more = false, count = 0, said = null; const my = seq, seen = new Set([doc]), gone = () => my !== seq || panel.hidden;
     working("Opening branches…");
     try {
-      await st.saved(); let total = (await api("/docview/branches?id=" + encodeURIComponent(st.realId(doc)) + (hideDone ? "&done=hide" : ""))).branches;
+      await st.saved(); let total = (await api("/docview/branches?id=" + encodeURIComponent(st.realId(doc)) + (hideDone ? "&done=hide" : "")).catch((e) => { if (e.offline) return { branches: 0 }; throw e; })).branches;
       for (let level = [doc]; level.length && !gone();) {
         const lists = new Array(level.length); let k = 0;
         await Promise.all(Array.from({ length: Math.min(AT_ONCE, level.length) }, async () => { while (k < level.length && !gone()) { const at = k++; lists[at] = await st.load(level[at]); } }));
@@ -863,7 +888,12 @@
       const out = mk("div", "dvhits"); s.append(inp, out);
       const row = (id, label, path) => { const b = mk("button", "sbtn"); b.append(mk("div", "", label || "(empty)")); if (path) b.append(mk("div", "sub", path)); b.onclick = () => openDoc(id); out.append(b); };
       const start = async () => {
-        out.textContent = ""; const quick = shortcuts(), seen = new Set(quick.map((x) => x.id));
+        out.textContent = "";
+        if (away()) {                                                 // only what is on this phone
+          const my = ++find; await shelf.ready; if (my !== find) return; const have = shelf.list(); out.append(mk("div", "dvgrp", have.length ? "Saved on this phone" : "No documents are saved on this phone yet"));
+          for (const x of have) row(x.id, (x.keep ? "📌 " : "") + x.name, "Saved " + when(x.at)); return;
+        }
+        const quick = shortcuts(), seen = new Set(quick.map((x) => x.id));
         if (quick.length) { out.append(mk("div", "dvgrp", "Shortcuts")); for (const x of quick) { row(x.id, " " + x.name); out.lastChild.firstChild.prepend(typeof tabIcon === "function" ? tabIcon(x.icon) : x.icon); } }
         const list0 = recent().filter((x) => !seen.has(x.id)); if (list0.length) { out.append(mk("div", "dvgrp", "Recent")); for (const r of list0) { seen.add(r.id); row(r.id, r.name); } }
         const my = ++find; let e = null; try { e = await st.load(TOP); } catch (x) { if (my === find) out.append(mk("div", "sub", "Couldn't read your outline: " + x.message)); return; }
@@ -878,7 +908,7 @@
         if (id) return row(id, "Open the line this link points to");
         out.append(mk("div", "sub", "Searching…"));
         try {
-          const r = await getJson("/search?" + new URLSearchParams({ q, limit: "30", done: "0", todos: "0", notes: "0" })); if (my !== find) return; out.textContent = "";
+          const r = await (typeof searchAny === "function" ? searchAny : (p) => getJson("/search?" + new URLSearchParams(p)))({ q, limit: "30", done: "0", todos: "0", notes: "0" }); if (my !== find) return; out.textContent = "";
           if (!r.total) out.append(mk("div", "sub", "No matches."));
           for (const h of r.hits) row(h.id, render.plain(h.name), (h.path || []).map((p) => render.plain(p)).join(" › ") || "Top level");
         } catch (e) { if (my === find) { out.textContent = ""; out.append(mk("div", "sub", "Couldn't search: " + e.message)); } }
@@ -890,10 +920,10 @@
 
   /* ---------- on or off, and the ways in ---------- */
   let on = readLs("on", false);                                       // the last answer, so the menu knows it offline too
-  const ask4 = async () => { try { const r = await fetch("/docview/settings"); if (!r.ok) return; const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on) window.draw(); if (!on && !panel.hidden) close(); } catch (e) { /* offline: as it was */ } };
+  const ask4 = async (tapped) => { try { const r = await fetch("/docview/settings"); if (!r.ok) { if (tapped === true) toast("The board doesn't answer yet"); return; } shelf.net(true); const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on) window.draw(); if (!on && !panel.hidden) close(); if (on) shelf.freshen().catch(() => {}); } catch (e) { shelf.net(false); if (tapped === true) toast("Still no connection to the board"); } };
   ask4(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ask4(); });
-  const enter = () => { if (navigator.onLine === false) { closeSheet(); toast("Document view needs a connection"); return; } const last = readLs("last", null); if (last) openDoc(last); else choose(); };
-  (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view" + (navigator.onLine === false ? " (needs a connection)" : ""), enter); });
+  const enter = async () => { const last = readLs("last", null); if (away()) { closeSheet(); await shelf.ready; if (!last || !(shelf.has(last) || await shelf.savedAt(last))) return choose(); } if (last) openDoc(last); else choose(); };
+  (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view", enter); });
   (window.wbItemMenu = window.wbItemMenu || []).push((s, n) => { if (on && n && n.id && !/^(tmp|off)/.test(n.id)) sbtn(s, "📄 Open as document", () => openDoc(n.id)); });
   const DOC_ICON = ["M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z", "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,176H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm-8-56V44l44,44Z"];      // Phosphor Icons, file-text
   (window.wbTabs = window.wbTabs || []).push({ id: "doc", icon: DOC_ICON, label: "Doc", says: "Document view", available: () => on, open: enter, active: () => !panel.hidden, close });      // its switch is in the phone page's Settings

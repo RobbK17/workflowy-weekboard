@@ -294,3 +294,44 @@ doc("encrypted text: the title of an open note is hidden by the lock, and an old
   assert.equal(await m.locator(".dvnt").innerText(), "Code 🔒"); assert.equal(await m.locator(".dvnote textarea").inputValue(), "typed"); assert.deepEqual(await h.readable(), []); await m.locator(".dvnote button", { hasText: "Cancel" }).tap(); await m.locator(".dvask button", { hasText: "Discard" }).tap();
   await line("Safe").waitFor(); await m.evaluate(() => { cryptDraw = undefined; }); await line("Safe").locator(".dvn").tap(); await m.locator("#toast", { hasText: "desktop board" }).waitFor(); assert.equal(await m.locator("#noteEditor.open").count(), 0); assert.deepEqual(await w.writes(), []);
 }, SECRET);
+/* ---------- without a connection ---------- */
+const KEPT = [...SEED, { in: "Inside", name: "Deeper", note: "about oak" }, { in: null, name: "Garden", type: "bullets" }, { in: "Garden", name: "Beds", type: "bullets" }, { in: "Beds", name: "Oak chips" }, ...Array.from({ length: 9 }, (_, i) => [{ in: null, name: "Book " + (i + 1), type: "bullets" }, { in: "Book " + (i + 1), name: "Chapter of " + (i + 1) }]).flat()];
+function off(name, fn) {
+  doc(name, async (h) => {
+    const { m, w } = h, saved = (n) => until(`${n} saved`, async () => { await m.clock.fastForward(4000); return m.evaluate(async (n) => ((await idbGet("docs")) && Object.values(await idbGet("docs")).some((x) => x.name === n)), n); });
+    await fn({ ...h, saved, id: async (n) => (await w.line(n)).id, strip: () => m.locator("#dvPhone .dvoff"), menu: () => m.locator("#dvPhone header").getByLabel("Document menu").tap(),
+      restart: async () => { await m.evaluate(() => navigator.serviceWorker.ready); await m.context().setOffline(true); await m.reload(); await m.locator("#tabs [data-tab=doc]").waitFor(); },
+      online: async () => { await m.context().setOffline(false); await m.evaluate(() => window.dispatchEvent(new Event("online"))); await m.clock.fastForward(5000); } });
+  }, KEPT);
+}
+off("offline after a restart, a document that was opened shows whole, to read only, and is itself again once back", async ({ w, m, open, saved, restart, online, strip, shows, fold, line, list, menu, stored, key }) => {
+  await open(); await saved("Plan"); await restart(); await m.locator("#tabs [data-tab=doc]").tap(); await shows(["First big step", "Buy wood", "Paint"]); await until("when", async () => /^Saved today, 10:2\d AM\. Reading only\./.test(await strip().innerText()));
+  await fold("First"); await fold("Inside"); await shows(["First big step", "-Inside", "--Deeperabout oak".replace("about oak", ""), "Buy wood", "Paint"]);      // lists that were never opened
+  assert.equal(await list.locator(".dvadd").count(), 0); await line("Buy wood").locator(".dvt").tap(); await line("Buy wood").locator(".dvt").tap(); assert.equal(await m.locator("#dvPhone textarea").count(), 0); assert.match(await m.locator("#toast").innerText(), /Editing needs a connection/); await line("Buy wood").locator(".dvck").tap();
+  await line("Buy wood").locator(".dvmore").tap(); assert.equal(await m.locator("#sheet button", { hasText: /Edit|Delete|Add|done|type/ }).count(), 0); await m.evaluate(() => closeSheet()); await menu(); assert.equal(await m.locator("#sheet button", { hasText: "Refresh from" }).count(), 0); await m.evaluate(() => closeSheet());
+  await m.locator("#dvPhone .dvseg button", { hasText: "Writer" }).tap(); await m.locator("#dvPhone .dvb", { hasText: "Deeper" }).waitFor(); assert.equal(await m.locator("#dvPhone .dvstub").count(), 0); await m.locator("#dvPhone .dvseg button", { hasText: "Info" }).tap(); await m.locator("#dvPhone", { hasText: "Info needs a connection" }).waitFor(); await m.locator("#dvPhone .dvseg button", { hasText: "Outline" }).tap();
+  assert.deepEqual(await w.writes(), []); await w.api("POST", "/api/v1/nodes/" + (await w.line("Buy wood")).id, { name: "Buy oak" }); await online();      // changed on the desktop board meanwhile
+  await m.locator("#dvPhone .dvr", { hasText: "Paint" }).waitFor(); await until("connected", async () => !(await strip().isVisible())); await line("Buy oak").waitFor();
+  await twice(line("Paint").locator(".dvt")); await m.keyboard.press("End"); await m.keyboard.type(" it"); await key("Done"); await until("written", async () => (await w.names("Plan")).includes("Paint it"));
+});
+off("a change is in the saved copy; losing the connection while it is open keeps it on the screen", async ({ m, open, tap, key, saved, restart, strip, shows, line, stored }) => {
+  await open(); await saved("Plan"); await tap("Paint"); await m.keyboard.press("End"); await m.keyboard.type(" red"); await key("Done"); await stored("Plan", ["First <b>big</b> step", "Buy wood", "Paint red"]); await m.clock.fastForward(4000); await sleep(400);
+  await m.context().setOffline(true); await strip().waitFor(); await shows(["First big step", "Buy wood", "Paint red"]); assert.equal(await m.locator("#dvPhone header").getByLabel("Undo").isDisabled(), true); await restart(); await m.locator("#tabs [data-tab=doc]").tap(); await line("Paint red").waitFor();
+});
+off("Keep offline outlasts the recent ones; the list offline is what is saved; a document that isn't says so", async ({ m, w, open, saved, restart, menu, sheet, id, line, shows }) => {
+  await open(); await menu(); await sheet("Keep offline"); await until("kept", async () => /Kept on this phone/.test(await m.locator("#toast").innerText()));
+  for (let i = 1; i <= 9; i++) { await m.evaluate((x) => wbOutline.phone.open(x), await id("Book " + i)); await saved("Book " + i); }
+  const garden = await id("Garden"), first = await id("Book 1"); await restart(); await m.locator("#tabs [data-tab=doc]").tap(); await line("Chapter of 9").waitFor(); await m.locator("#dvPhone .dvpick").tap(); const rows = m.locator("#sheet .dvhits button"); await until("nine", async () => (await rows.count()) === 9); const names = (await rows.allInnerTexts()).map((x) => x.split("\n")[0]);
+  assert.deepEqual([...names].sort(), ["Book 2", "Book 3", "Book 4", "Book 5", "Book 6", "Book 7", "Book 8", "Book 9", "📌 Plan"]); await rows.filter({ hasText: "Plan" }).tap(); await shows(["First big step", "Buy wood", "Paint"]);
+  for (const x of [garden, first]) { await m.evaluate((x) => wbOutline.phone.open(x), x); await m.locator("#dvPhone", { hasText: "isn't saved on this phone" }).waitFor(); } await m.evaluate((x) => wbOutline.phone.open(x), await id("First <b>big</b> step")); await shows(["Inside"]);      // inside one that is
+  await m.evaluate((x) => wbOutline.phone.open(x), await id("Plan")); await menu(); await sheet("Keep offline"); await until("let go", () => m.evaluate(async () => !Object.values(await idbGet("docs")).some((x) => x.keep))); assert.deepEqual(await w.writes(), []);
+});
+off("Search offline looks in what is saved, and a result opens", async ({ m, w, open, saved, restart, menu, sheet, line }) => {
+  await open(); await saved("Plan"); await restart(); const hits = () => m.locator("#sheet .sres .hit").allInnerTexts(), find = async (q) => { await m.locator("#sheet input[type=search]").fill(q); await m.clock.fastForward(500); await m.locator("#sheet .sres", { hasText: "only what is saved" }).waitFor(); };
+  await m.evaluate(() => openSearch("")); await find("oak"); await until("the hit", async () => (await hits()).length === 1); assert.match((await hits())[0], /Deeper[\s\S]*Plan › First big step › Inside/); await find("budget"); await until("the task", async () => /Budget/.test((await hits()).join())); await find("deeper -oak"); assert.deepEqual(await hits(), []); await m.evaluate(() => closeSheet());
+  await m.locator("#tabs [data-tab=doc]").tap(); await line("Paint").waitFor(); await menu(); await sheet("Search"); await find("deeper"); await m.locator("#sheet .sres .hit").first().tap(); await line("Deeper").waitFor(); assert.deepEqual(await w.writes(), []);
+});
+off("Home is saved as its top level only, and encrypted text as it is in WorkFlowy", async ({ m, saved, w, id, stored }) => {
+  await m.evaluate(() => wbOutline.phone.open("None")); await saved("Home"); const d = await m.evaluate(async () => { const b = await idbGet("doc:None"); return [Object.keys(b.lists), b.lists.None.children.some((c) => c.name === "Garden")]; }); assert.deepEqual(d, [["None"], true]);
+  assert.equal((await w.api("GET", "/docview/whole?id=../etc")).status, 400); assert.equal((await w.api("GET", "/docview/whole?id=" + "9".repeat(20))).status, 404);
+});

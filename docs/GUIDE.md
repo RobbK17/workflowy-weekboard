@@ -384,7 +384,7 @@ Phones open the phone page (`/m`); tablets 820px wide or narrower do too, while 
 
 **On the phone page: without a connection**
 
-- **What you can read.** Four weeks, the Inbox, Pages, Checklists, and any line you opened before (the 500 read last). The page shows when that copy was saved. Document view, Search and the calendar need a connection.
+- **What you can read.** Four weeks, the Inbox, Pages, Checklists, and any line you opened before (the 500 read last). The page shows when that copy was saved. The last 8 documents opened in Document view are there too, to read only, and the ones with **⋯ > Keep offline**. **Search** looks in what is saved on the phone. The calendar needs a connection.
 - **What you can change.** Turn on **⋯ > Settings > Make changes offline** on each phone. Changes wait on the phone and are sent when it is back online. Deleting a line needs a connection, unless you added it offline.
 - **Changed elsewhere meanwhile?** You are asked before anything is written over. **Not now** keeps your changes waiting; tap the line at the top to choose later.
 - **On the phone only.** The copy stays in this browser. Encrypted text stays encrypted, and **Sign out** removes it.

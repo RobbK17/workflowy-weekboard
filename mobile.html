@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.38">
+<meta name="version" content="1.6.39">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -880,6 +880,7 @@ async function offlineReadGet(path) {
   if (!id) return undefined;
   if (isTmp(id)) return { nodes: materialize(id, []) };                 // a line added offline: only what was added in it
   if (allOf[id]) return { nodes: ISO_DAY.test(id) ? allOf[id] : materialize(id, allOf[id]) };
+  if (!kept[id] && !ISO_DAY.test(id) && !offNests[id] && window.wbSaved) { try { const nodes = await window.wbSaved.kids(id); if (nodes) return { nodes: materialize(id, nodes) }; } catch (e) { /* not in a saved document either */ } }
   if (kept[id]) return { nodes: materialize(id, kept[id].nodes) };      // every line; a group's own copy (nest) has its tasks only
   if (nest[id] && nest[id].todos) return { nodes: nest[id].todos };
   let raw = ISO_DAY.test(id) ? offDays[id] : offNests[id];
@@ -1648,6 +1649,31 @@ const forgetSearch = (q) => { const l = pastSearches().filter((x) => x.toLowerCa
 const keepSearch = (q) => { q = q.trim(); if (q) store.set("searches", JSON.stringify([q, ...forgetSearch(q)].slice(0, 10))); };
 // For a document (Document view): { onHit(hit): what a tap on a result does, id, name: the document to search in first, if it isn't everything }.
 // Without it, a result is opened on the week board's own list.
+// Search without a connection: the lines saved on this phone (the four weeks, the lists it kept, and an add-on's, window.wbSaved:
+// { lines(), kids(id) }; a line's where() gives the ids and names of the levels above it), matched as the server does it. Answers like /search, with saved: true.
+async function searchSaved(p) {
+  const all = new Map(), up = new Map(), lists = { ...Object.fromEntries(Object.entries(kept).map(([k, v]) => [k, v.nodes])), ...offDays };
+  for (const op of offQueue) if (op.t === "add" && !lists[op.parent] && isTmp(op.parent)) lists[op.parent] = [];
+  for (const k in lists) for (const n of materialize(k, lists[k])) if (!all.has(n.id)) { all.set(n.id, n); up.set(n.id, k); }
+  const names = new Map([inbox, notesLoc, listsLoc].filter(Boolean).map((x) => [x.id, x.name])), lines = new Map();
+  for (const [id, n] of all) {
+    const where = () => { const ids = [], path = []; for (let q = up.get(id); q && !ids.includes(q); q = up.get(q)) { ids.unshift(q); path.unshift(ISO_DAY.test(q) ? dayText(q) : (all.get(q) || {}).name || names.get(q) || "…"); } return { ids, path }; };
+    lines.set(id, { id, name: n.name || "", note: n.note || "", done: !!n.completedAt, todo: !!(n.data && n.data.layoutMode === "todo"), where });
+  }
+  if (window.wbSaved) try { for (const l of await window.wbSaved.lines()) { const had = lines.get(l.id); if (!had) lines.set(l.id, l); else { const mine = had.where; had.where = () => { const a = mine(), b = l.where(); return b.path.length > a.path.length ? b : a; }; } } } catch (e) { console.error("Saved lines failed:", e); }
+  const text = (x) => (/[<&]/.test(x) ? plain(x) : x);                  // plain() is slow for thousands of lines
+  const yes = [], no = []; for (const m of String(p.q || "").toLowerCase().matchAll(/(-?)"([^"]*)"?|(-?)(\S+)/g)) { const t = (m[2] !== undefined ? m[2] : m[4]).trim(); if (t) ((m[1] || m[3]) === "-" ? no : yes).push(t); }
+  const hits = yes.length ? [...lines.values()].filter((l) => {
+    if (p.done === "0" && l.done) return false;
+    const t = (text(l.name) + (p.notes === "0" ? "" : "\n" + text(l.note))).replace(TOKEN, " ").toLowerCase(); return yes.every((x) => t.includes(x)) && !no.some((x) => t.includes(x));
+  }).map((l) => ({ ...l, ...l.where(), where: undefined })) : [];
+  const here = p.in ? hits.filter((l) => l.ids.includes(p.in)) : hits, from = Number(p.offset) || 0;
+  return { total: here.length, hits: here.slice(from, from + Number(p.limit)).map((l) => ({ ...l, name: plain(l.name), path: l.path.map(plain) })), terms: yes, everywhere: hits.length, saved: true };
+}
+async function searchAny(p) {
+  if (navigator.onLine !== false) try { return await getJson("/search?" + new URLSearchParams(p)); } catch (e) { if (!netFail(e)) throw e; }
+  return searchSaved(p);
+}
 function openSearch(term, page) {
   openSheet((s) => {
     head(s, "Search", "Words match anywhere in a task or its note. Use “quotes” for a phrase.");
@@ -1685,8 +1711,9 @@ function openSearch(term, page) {
       if (!q) return;
       const m = document.createElement("div"); m.className = "sub"; m.textContent = "Searching…"; out.appendChild(m);
       try {
-        const PAGE = 30, get = (offset) => getJson("/search?" + new URLSearchParams({ q, limit: String(PAGE), offset: String(offset), done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) })), r = await get(0);
+        const PAGE = 30, get = (offset) => searchAny({ q, limit: String(PAGE), offset: String(offset), done: inclCb.checked ? "1" : "0", todos: "0", notes: "1", ...(inside ? { in: page.id } : {}) }), r = await get(0);
         if (my !== searchSeq) return; out.textContent = ""; count(r);
+        if (r.saved) { const x = document.createElement("div"); x.className = "sub"; x.textContent = "No connection: searching only what is saved on this phone."; out.append(x); }
         if (r.total) { best = q; if (typed && document.activeElement !== inp) use(q); }      // the ✓ was pressed before the results were there
         if (!r.total && inside && r.everywhere) {                    // nothing here, but there is elsewhere
           const e = document.createElement("div"), b = document.createElement("button"); e.className = "sub"; e.textContent = `${inclCb.checked ? "No matches" : "No open matches"} in ${page.name}.`;
