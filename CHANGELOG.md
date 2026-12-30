@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.47 (2026-12-30)
+
+**The phone page is split into smaller files.** Nothing changes in how it looks or works.
+
+- Most of `mobile.html` is now in 13 files in `web/`, named `phone…`: its styles, encryption, working offline, search, checklists, the calendar agenda, Pages, opened lines, the bottom sheet and its menus, mirrors, reminders with time blocks and repeats, Settings, and dragging to reorder. The server puts them back together, so your phone gets the same page as before.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder (it has 13 new files), then restart.
+
 ## 1.6.46 (2026-12-30)
 
 **The phone page: one "Move or copy to…" menu.** Includes Document view 1.7.41.
