@@ -162,3 +162,13 @@ places("a change made online is in the saved copy, and signing out leaves none",
   await tab("inbox"); await list("Letter"); await m.evaluate(async () => { const n = allOf[inbox.id].find((x) => x.name === "Letter"); await call("POST", `/nodes/${n.id}`, { name: "Letter, signed" }); await keptSave(); }); await offline(); await tab("inbox"); await list("Letter, signed");
   await m.evaluate(async () => { clearTimeout(keptTimer); keptDirty.clear(); await idbDeleteDb(); }); await m.reload(); await m.locator("#tabs [data-tab=inbox]").waitFor(); await tab("inbox"); await list("No saved copy on this phone yet");      // as Sign out does
 });
+phone("the tabs at the bottom stand apart from the cards and the page, in light and dark, and can be read", async ({ m }) => {
+  await m.evaluate(() => { inbox = { id: "x", name: "Inbox" }; drawTabs(); });
+  for (const colorScheme of ["light", "dark"]) {
+    await m.emulateMedia({ colorScheme });
+    const c = await m.evaluate(() => { const css = (x, p) => getComputedStyle(x)[p], bar = document.getElementById("tabs"); return { bar: css(bar, "backgroundColor"), line: css(bar, "borderTopColor"), card: css(document.querySelector("#list .card"), "backgroundColor"), page: css(document.body, "backgroundColor"), words: css(bar.querySelector("button:not(.on)"), "color"), on: css(bar.querySelector(".on"), "color") }; });
+    const lum = (s) => { const [r, g, b] = s.match(/\d+/g).map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    for (const k of ["card", "page"]) assert.ok(c.bar !== c[k] && ratio(c.line, c[k]) >= 1.6, `${colorScheme}: the line above the tabs against the ${k}: ${ratio(c.line, c[k]).toFixed(2)}`);
+    for (const k of ["words", "on"]) assert.ok(ratio(c.bar, c[k]) >= 4.5, `${colorScheme} ${k}: ${ratio(c.bar, c[k]).toFixed(2)}`);
+  }
+});

@@ -10,6 +10,7 @@
 - **Right-click a group,** on its card or in the Groups window: Open, Rename, Add a task, Move, Mirror, Star and Export.
 - **Right-click a task in a group:** **Mirror to a date** keeps it in the group and shows it on the day too. **Move out to a date** takes it out of the group. Both have Undo.
 - **A line in the board's window** and in Panes can be mirrored to a day from its right-click menu.
+- **Phone page:** the tabs at the bottom have a color of their own and a clearer line above them, so a long page or document no longer runs into them.
 
 Copy `index.html`, `mobile.html`, `server.js`, `web/` and the `addons/docview` folder, then restart.
 
