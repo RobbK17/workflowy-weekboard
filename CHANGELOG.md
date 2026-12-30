@@ -13,6 +13,45 @@
 
 Copy `index.html`, `mobile.html` and `server.js`, then restart.
 
+## 1.6.42 (2026-12-29)
+
+**Opening a group opens the group.** This works in both looks. Includes Document view 1.7.40.
+
+- **The Groups window (G):** clicking a row opens the group itself, with everything under it. Before, it moved the board to that week, or opened the day in a pop-up when Plan day was open.
+- **Show on its day** takes the place of **Go ▸**. It opens the day in a pop-up with the group marked. The week on the board stays as it is, with Plan day open or not.
+- **Open groups in Document view** (Settings > Document view): groups open in Outline, and Esc goes back to where you were. Until you set it, it follows **Open Inbox in Document view**. Shift+click opens a group the other way.
+- **Right-click a group,** on its card or in the Groups window: Open, Rename, Add a task, Move, Mirror, Star and Export.
+- **Right-click a task in a group:** **Mirror to a date** keeps it in the group and shows it on the day too. **Move out to a date** takes it out of the group. Both have Undo.
+- **A line in the board's window** and in Panes can be mirrored to a day from its right-click menu.
+- **Phone page:** the tabs at the bottom have a color of their own and a clearer line above them, so a long page or document no longer runs into them.
+
+Copy `index.html`, `mobile.html`, `server.js`, `web/` and the `addons/docview` folder, then restart.
+
+## 1.6.41 (2026-12-29)
+
+**The new look for 2.0 reaches Settings and the windows.** Still hidden: open the board once with `?look=new`, and with `?look=old` to go back. Without it, the board looks as before. Includes Encryption 0.3.4.
+
+- **Settings:** a quiet list on the left with the open section raised, and a little more room. A choice of a few (Light, Dark, Auto) is a soft track with the chosen one raised. Checkboxes that are on are indigo; green is only for finished tasks.
+- **Every window** (Search, Pages, Groups, Completed tasks, Saved filters, Board filters, Encrypted items, the digests, Move tasks, Encryption) has the same corners, title row, boxes and close button. So have the menus, the date and reminder boxes, time blocking and the messages at the bottom.
+- **Line icons** take the place of the emoji in these windows too.
+- Fixed in the new look: the time blocking panel had the dark band of the top bar, which hid its ✕.
+- Plan day, Review week, Panes, Document view and the phone page are next.
+
+Copy `index.html`, `mobile.html`, `server.js`, `web/` and `addons/crypt`, then restart.
+
+## 1.6.40 (2026-12-29)
+
+**The second part of the new look for 2.0** is in, still hidden. Open the board once with `?look=new` to see it in that browser, and with `?look=old` to go back. Without it, the board looks as before.
+
+- **Top bar:** a dark indigo band with buttons of one height and no outlines. The name is "Week Board", the dates are shorter ("Feb 8 – 12"), and Settings is an icon.
+- **Line icons** take the place of the emoji on the board, in the sidebar, the Reports menu and the top bar. Inbox, Pages, Groups, Reports, Plan day, Review week and Panes have a color. Calendar, Inbox, Pages, the lock and Document have the same icon as on the phone. Emoji you type in a task stay as they are, and so does the 🎉 of "All done".
+- **Light, Dark or Auto:** Settings > Week board > Appearance, with the new look on. Each browser keeps its own choice, and add-ons follow it.
+- The Past due count is red when there is something in it.
+- Settings, Plan day, Review week, Panes, Document view, the other windows and the phone page still have the old look inside, so it isn't finished.
+- Tests: the contrast check for a Saturday as today was skipped by mistake. It runs now, and passes.
+
+Copy `index.html`, `mobile.html`, `server.js` and `web/`, then restart.
+
 ## 1.6.39 (2026-12-29)
 
 Includes Document view 1.7.39.

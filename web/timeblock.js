@@ -322,7 +322,7 @@ function openTbTpl(startWd) {
     for (let ci = 0; ci < chipData.length; ci++) {
       const cd = chipData[ci];
       const chip = document.createElement("button"); chip.type = "button"; chip.className = "tpChip";
-      if (cd.src === "quick") { const ic = document.createElement("span"); ic.className = "cIcon"; ic.textContent = cd.icon; chip.appendChild(ic); }
+      if (cd.src === "quick") { const ic = document.createElement("span"); ic.className = "cIcon"; icoText(ic, cd.icon); chip.appendChild(ic); }
       if (cd.src === "sched" && cd.time) { const tm = document.createElement("span"); tm.className = "cIcon"; tm.textContent = cd.time; chip.appendChild(tm); }
       const lbl = document.createElement("span"); lbl.className = "cLabel"; lbl.textContent = cd.label; chip.appendChild(lbl);
       const dur = document.createElement("span"); dur.className = "cDur"; dur.textContent = fmtMins(cd.mins); chip.appendChild(dur);
@@ -861,10 +861,10 @@ function renderCalBar(k, clashN) {
   if (d.all.length) { const top = document.createElement("div"); top.className = "tbCalTop"; for (const e of d.all) { const c = document.createElement("span"); c.className = "calev" + (e.busy ? "" : " free"); c.style.setProperty("--evc", e.color); c.textContent = e.title; c.title = e.cal; top.appendChild(c); } bar.appendChild(top); }
   const line = document.createElement("div"); line.className = "tbCalLine";
   const meet = d.timed.filter((e) => e.busy).length, f = calDayFree(k);
-  line.append("📅 " + (meet ? `${meet} meeting${meet === 1 ? "" : "s"}` : "No meetings") + (f && !f.over ? ` · ${fmtMins(f.free)} ${f.left ? "left today" : "free"} (${calTime(f.from)}–${calTime(f.to % 1440)})` : ""));
+  icoText(line, "📅 " + (meet ? `${meet} meeting${meet === 1 ? "" : "s"}` : "No meetings") + (f && !f.over ? ` · ${fmtMins(f.free)} ${f.left ? "left today" : "free"} (${calTime(f.from)}–${calTime(f.to % 1440)})` : ""));
   const rf = document.createElement("button"); rf.type = "button"; rf.className = "tbCalRef"; rf.textContent = "↻"; rf.title = "Check the calendar again"; rf.setAttribute("aria-label", "Check the calendar again"); rf.onclick = calRefresh;
   line.appendChild(rf); bar.appendChild(line);
-  if (clashN) { const w = document.createElement("div"); w.className = "tbWarn"; w.textContent = `⚠ ${clashN} time block${clashN === 1 ? " overlaps" : "s overlap"} a meeting`; bar.appendChild(w); }
+  if (clashN) { const w = document.createElement("div"); w.className = "tbWarn"; icoText(w, `⚠ ${clashN} time block${clashN === 1 ? " overlaps" : "s overlap"} a meeting`); bar.appendChild(w); }
   if (CAL.error) { const er = document.createElement("div"); er.className = "tbCalErr"; er.textContent = "Calendar problem: " + CAL.error; bar.appendChild(er); }
 }
 // Settings > Calendar
@@ -1092,8 +1092,8 @@ function renderTimelinePanel() {
         const lt = document.createElement("span");
         lt.textContent = (done ? "✓ " : "") + (n._planned ? "Planned: " : "") + (tb.mins === slotMins ? "" : fmtTimeBlock(tb.h, tb.mi) + " ") + dropMeta(shownVisible(n.name)).slice(0, 40) + (dur > 30 ? ` (${fmtMins(dur)})` : "");
         lab.appendChild(lt);
-        if (n._planned) { const bt = document.createElement("span"); bt.className = "blktag"; bt.textContent = "⏱ template"; bt.title = "From the day template — not yet written to WorkFlowy"; lab.appendChild(bt); }
-        else if (BLK_RE.test(plain(n.name))) { const bt = document.createElement("span"); bt.className = "blktag"; bt.textContent = "⏱ from template"; bt.title = "Written from the day template"; lab.appendChild(bt); }
+        if (n._planned) { const bt = document.createElement("span"); bt.className = "blktag"; icoText(bt, "⏱ template"); bt.title = "From the day template — not yet written to WorkFlowy"; lab.appendChild(bt); }
+        else if (BLK_RE.test(plain(n.name))) { const bt = document.createElement("span"); bt.className = "blktag"; icoText(bt, "⏱ from template"); bt.title = "Written from the day template"; lab.appendChild(bt); }
         const nline = (n.note && !TOKEN_TEST(n.note)) ? shownVisible(n.note).split("\n")[0].trim().slice(0, 80) : "";
         if (nline) { const ln = document.createElement("span"); ln.className = "tbn"; ln.textContent = nline; lab.appendChild(ln); }
         const isPlan = !!n._planned;

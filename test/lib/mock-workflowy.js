@@ -1,6 +1,6 @@
 /* A fake WorkFlowy for the main board's tests: a small outline in memory that answers the endpoints the board uses.
    It copies the parts of WorkFlowy that have caused bugs: a place is "top", "bottom" or an index among all the children, and a
-   new line's name has its entities decoded once. Controls, used by the tests: /__state (every line, and what was written),
+   new line's name has its entities decoded once. A day has a line of its own (its id is not its date), and a line can be mirrored. Controls, used by the tests: /__state (every line, and what was written),
    /__edit (a change made in WorkFlowy itself, not through the board) and /__fail (refuse the next requests, or only those for one path). */
 "use strict";
 const http = require("http");
@@ -29,7 +29,9 @@ function start(seed) {
     const n = make(up ? up.id : s.in || null, { name: s.name, note: s.note, layoutMode: s.type || "todo" }, "bottom");
     if (s.done) { n.completed = true; n.completedAt = s.done === true ? now() - 600 : Date.parse(s.done) / 1000; }
   }
-  const parentOf = (p) => (!p || p === "None" ? null : p);
+  const dayId = (k) => "00000000-0000-4000-9000-0000" + k.replace(/-/g, ""), DAY = /^00000000-0000-4000-9000-0000(\d{4})(\d\d)(\d\d)$/;
+  const parentOf = (p) => { const d = DAY.exec(p || ""); return d ? d.slice(1).join("-") : !p || p === "None" ? null : p; };
+  const source = (p) => { const n = nodes.find((x) => x.id === p); return (n && n.data.mirror && n.data.mirror.origin_id) || p; };      // a mirror shows its original's lines
 
   const server = http.createServer((req, res) => {
     let raw = ""; req.on("data", (c) => (raw += c)); req.on("end", () => {
@@ -44,11 +46,18 @@ function start(seed) {
       if (req.method === "GET") reads++; else writes.push({ method: req.method, path: p, body: b });
       if (p === "/nodes-export") return send({ nodes });
       if (p === "/targets") return send({ targets: [] });
-      if (p === "/nodes" && req.method === "GET") return send({ nodes: kids(parentOf(u.searchParams.get("parent_id"))) });
+      if (p === "/nodes" && req.method === "GET") return send({ nodes: kids(source(parentOf(u.searchParams.get("parent_id")))) });
       if (p === "/nodes") return send({ item_id: make(parentOf(b.parent_id), { ...b, name: decodeOnce(b.name) }, b.position).id });
-      const m = /^\/nodes\/([^/]+)(?:\/(move|complete|uncomplete))?$/.exec(p), n = m && nodes.find((x) => x.id === m[1]);
+      const day = /^\/nodes\/(\d{4}-\d\d-\d\d)$/.exec(p); if (day && req.method === "GET") return send({ node: { id: dayId(day[1]), name: day[1], parent_id: null, data: { layoutMode: "bullets" } } });
+      const m = /^\/nodes\/([^/]+)(?:\/(move|complete|uncomplete|mirror))?$/.exec(p), n = m && nodes.find((x) => x.id === m[1]);
       if (!n) return send({ error: "not found" }, 404);
       if (req.method === "GET") return send({ node: n });
+      if (m[2] === "mirror") {
+        const o = nodes.find((x) => x.id === source(n.id));
+        if (req.method === "DELETE") { nodes = nodes.filter((x) => x !== n); o.data.mirror = { mirror_ids: o.data.mirror.mirror_ids.filter((x) => x !== n.id) }; return send({ status: "ok" }); }
+        const c = make(parentOf(b.parent_id), { name: o.name, note: o.note, layoutMode: o.data.layoutMode }, b.position); c.data.mirror = { origin_id: o.id };
+        o.data.mirror = { mirror_ids: [...((o.data.mirror || {}).mirror_ids || []), c.id] }; return send({ item_id: c.id, origin_id: o.id });
+      }
       if (req.method === "DELETE") {
         const gone = new Set([n.id]);
         for (let more = true; more;) { more = false; for (const x of nodes) if (!gone.has(x.id) && gone.has(x.parent_id)) { gone.add(x.id); more = true; } }

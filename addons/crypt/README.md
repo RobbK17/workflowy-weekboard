@@ -1,4 +1,4 @@
-# Encryption add-on (wbcrypt) 0.3.3
+# Encryption add-on (wbcrypt) 0.3.4
 
 WorkFlowy cannot encrypt your outline end to end, so this add-on lets you encrypt the sensitive parts of your own text **before** it goes into WorkFlowy. WorkFlowy then stores unreadable text, and only someone with your passphrase can read it.
 
@@ -13,7 +13,7 @@ It comes in three forms that share one file of crypto code (`wbcrypt-core.js`), 
 ## Install (board)
 
 1. Copy this folder into the board's `addons/` folder, next to `server.js`: `addons/crypt/`. Update `server.js` and `index.html` to 1.2.1 at the same time.
-2. Restart the board. The startup line should list `crypt 0.3.3`, and `http://localhost:3000/addons` shows its status.
+2. Restart the board. The startup line should list `crypt 0.3.4`, and `http://localhost:3000/addons` shows its status.
 3. To remove it, delete the folder and restart. The board works as before, with one cosmetic difference described below.
 
 It has no server part. Its switches live in **Settings > Encryption** and are remembered per browser. It works in `local`, `vps` and `fly` modes. Browsers only allow encryption on `https://` addresses and `localhost`, which all three already use.
@@ -120,7 +120,7 @@ With the add-on removed, a name holding a token still shows as a 🔒 on the boa
 
 ## Versions
 
-The add-on has its own version (`manifest.json`, currently 0.3.3). The token format has its own name, `wbenc1`, which stays stable: if the format ever changes it becomes `wbenc2` and the code will keep reading `wbenc1`.
+The add-on has its own version (`manifest.json`, currently 0.3.4). The token format has its own name, `wbenc1`, which stays stable: if the format ever changes it becomes `wbenc2` and the code will keep reading `wbenc1`.
 
 ## For developers
 

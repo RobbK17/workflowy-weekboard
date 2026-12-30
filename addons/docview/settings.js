@@ -2,18 +2,19 @@
    the server, can follow them).
 
      docview-settings.json next to the board (DOCVIEW_SETTINGS_FILE to put it elsewhere):
-       { "enabled": false, "keepAllDays": 2, "inboxInDoc": false, "inboxView": "outline", "pagesInDoc": false }
+       { "enabled": false, "keepAllDays": 2, "inboxInDoc": false, "inboxView": "outline", "pagesInDoc": false, "groupsInDoc": null }
      enabled      Document view is off until you turn it on (Settings > Document view). Off: no Board | Document switch,
                   Ctrl+` does nothing, and the server doesn't save new versions. Saved versions and tracked lines stay.
      keepAllDays  Versions: keep every version for this many days (2, 3, 5, 7 or 10), then the newest of each day.
      inboxInDoc   The board's Inbox button (and I) opens the Inbox in Document view instead of the board's window,
      inboxView    in this view: outline, columns (Auto), manual, writer, or last (the view you used last).
      pagesInDoc   The Pages button (and N) opens your Pages node in Document view's Writer view.
+     groupsInDoc  Opening a group opens it in Document view's Outline. Until you choose (null), it does what inboxInDoc does.
      notePopup    Shift+Enter / Edit opens the editor popup (name and note, Markdown editor with a preview); off: the
                   note box in the Details pane. On by default.
      onPhone      Document view on the phone page (/m) too, while enabled is on. Off by default.
 
-     GET  /docview/settings  ->  { enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, notePopup, onPhone, choices }
+     GET  /docview/settings  ->  { enabled, keepAllDays, inboxInDoc, inboxView, pagesInDoc, groupsInDoc, notePopup, onPhone, choices }
      POST /docview/settings  { any of those }  ->  the same */
 "use strict";
 const fs = require("fs");
@@ -21,8 +22,8 @@ const path = require("path");
 
 const DAYS = [2, 3, 5, 7, 10];
 const VIEWS = ["outline", "columns", "manual", "writer", "last"];
-const DEFAULTS = { enabled: false, keepAllDays: 2, inboxInDoc: false, inboxView: "outline", pagesInDoc: false, notePopup: true, onPhone: false };
-const FLAGS = ["enabled", "inboxInDoc", "pagesInDoc", "notePopup", "onPhone"];
+const DEFAULTS = { enabled: false, keepAllDays: 2, inboxInDoc: false, inboxView: "outline", pagesInDoc: false, groupsInDoc: null, notePopup: true, onPhone: false };
+const FLAGS = ["enabled", "inboxInDoc", "pagesInDoc", "groupsInDoc", "notePopup", "onPhone"];
 
 module.exports = (ctx) => {
   const file = path.resolve(process.env.DOCVIEW_SETTINGS_FILE || path.join(__dirname, "..", "..", "docview-settings.json"));
@@ -46,7 +47,7 @@ module.exports = (ctx) => {
     fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + "\n"); fs.renameSync(tmp, file);
     cache = next;
   }
-  const reply = (res, code, s) => ctx.sendJson(res, code, { ...s, choices: DAYS });
+  const reply = (res, code, s) => ctx.sendJson(res, code, { ...s, groupsInDoc: s.groupsInDoc === null ? s.inboxInDoc : s.groupsInDoc, choices: DAYS });
   async function route(req, res) {
     if (req.method === "GET") return reply(res, 200, get());
     let b; try { b = JSON.parse((await ctx.readBody(req, 4096)).toString() || "{}"); } catch (e) { return ctx.sendJson(res, 400, { error: "bad request" }); }

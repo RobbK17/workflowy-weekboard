@@ -1322,13 +1322,19 @@ async function kbMoveEnd(n, ta, sib, ctx, where) {
   try { await kbQueued(() => call("POST", `/nodes/${n.id}/move`, { parent_id: sib.parentId, position: where })); kbDirty = true; await ctx.reload(); } catch (e) { /* already shown */ }
 }
 // Move a line (with everything under it) to a day. A bullet or numbered line becomes a task, because only tasks show on a day.
-function kbMoveToDay(n, ta, sib, ctx) {
+function kbMoveToDay(n, ta, sib, ctx, first) {
   const anchor = (ta && ta.isConnected ? ta : null) || kbMenu, oldParent = sib.parentId, oldType = kbType(n), label = (shownVisible(n.name) || "line").slice(0, 40);
-  setTimeout(() => openMovePop(anchor, key(todayDate()), async (to) => {       // opened after the menu click has finished, or the page's click-away would close it at once
+  setTimeout(() => openMovePop(anchor, key(todayDate()), async (to, mode) => {       // opened after the menu click has finished, or the page's click-away would close it at once
     if (!ISO_DAY.test(to)) return;
     const toTask = oldType === "bullets" || oldType === "numbered"; let places = null;
     try {
       if (ta && ta._flush) { try { await ta._flush(); } catch (e) { /* shown already */ } }
+      if (mode === "mirror") {                               // the line stays where it is, so its type stays too
+        await mirrorMany([{ id: n.id, from: oldParent, name: label, node: n }], to); kbDirty = true; if (ta && ta.isConnected) ta.blur();
+        await ctx.reload(); if (!deferRedraw("render", render)) render();      // the board behind shows it too
+        if (oldType !== "todo") kbStat(`Mirrored to ${dayLabel(to)}. A line that isn't a task shows on a day only when it has tasks under it.`, "note", 6000);
+        return;
+      }
       await kbQueued(async () => {
         places = await keepPlaces([{ id: n.id, parent: oldParent }]);
         await call("POST", `/nodes/${n.id}/move`, { parent_id: to, position: "bottom" });
@@ -1344,7 +1350,7 @@ function kbMoveToDay(n, ta, sib, ctx) {
         kbDirty = true; await ctx.reload();
       });
     } catch (x) { showError(x.message); try { await ctx.reload(); } catch (e) { /* nothing more to do */ } }
-  }), 0);
+  }, { mirror: !n.pending, mode: first }), 0);
 }
 function kbLineMenu(e, n, ta, sib, ctx) {
   kbMenu.textContent = ""; kbMenuLine = ta;
@@ -1362,6 +1368,7 @@ function kbLineMenu(e, n, ta, sib, ctx) {
   if (window.wbcryptLive && window.wbcryptLive.ready()) add("Encrypt, or remove encryption", () => kbCryptKey(n, ta, ctx), kbK("Alt+Shift+E", "Option+Shift+E"));
   if (ctx.col.kind === "calendar" && !n.pending && type === "todo") add("Repeat…", () => setTimeout(() => openRepeatPop(ta, n, kbCalState(ctx.col).sel, null, async () => { await ctx.reload(); }), 0), "", "rep");
   if (ctx.col.kind !== "calendar" && !n.pending && sib && sib.parentId && !kbIsRootLine(n)) add("Move to a day…", () => kbMoveToDay(n, ta, sib, ctx));
+  if (canMirror() && ctx.col.kind !== "calendar" && !n.pending && sib && sib.parentId && !kbIsRootLine(n)) add("Mirror to a day…", () => kbMoveToDay(n, ta, sib, ctx, "mirror"));
   if (ctx.col.kind !== "calendar" && kbView(ctx.col) === "outline") add("Zoom into this line", () => kbZoomLine(n, ta, ctx, true), "Ctrl+Shift+→");
   if (ctx.lane && sib.real === ctx.top) for (const t of (kbData[ctx.col.id] || {}).cards || []) if (t.id !== ctx.lane.id) add("Move to “" + (shownVisible(t.name) || "(empty)").slice(0, 30) + "”", () => kbMoveToTitle(n, ta, ctx, t));
   add("Move to the top of its list", () => kbMoveEnd(n, ta, sib, ctx, "top"));
