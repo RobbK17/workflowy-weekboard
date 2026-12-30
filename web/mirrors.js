@@ -2,40 +2,7 @@
    A mirror shows another line (its origin) in a second place: same text, note and done state; editing or ticking either
    changes both. Removing a mirror leaves the origin. WorkFlowy marks it in data.mirror: origin_id on the mirror,
    mirror_ids on the origin. Idea and first version: romuloalves (pull request #2). Not with a storage that has none (docs/STORAGE.md). */
-const canMirror = () => document.documentElement.dataset.mirrors !== "off";
-function mirrorOrigin(n) { const m = n && n.data && n.data.mirror; return m && typeof m.origin_id === "string" && m.origin_id ? m.origin_id : ""; }
-function mirrorCount(n) { const m = n && n.data && n.data.mirror; return m && Array.isArray(m.mirror_ids) ? m.mirror_ids.length : 0; }
-const isMirror = (n) => !!mirrorOrigin(n);
 const inMirrorPair = (n) => isMirror(n) || mirrorCount(n) > 0;
-/* Lines that hold a file. WorkFlowy's API doesn't say so, so a line counts when its whole text is a file name
-   ("Budget.xlsx"): it gets a 📎 that opens the line in WorkFlowy, where the file is, and a warning before it is deleted,
-   because Undo brings back the text but not the file. The standalone app keeps files itself (window.wbFiles, its add-on). */
-const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
-const isFileLine = (n) => document.documentElement.dataset.storage !== "local" && !!n && !n.pending && FILE_LINE.test(plain(n.name || "").replace(/(?:^|\s)[#@!][^\s.]+(?=\s|$)/g, " ").trim());
-const fileRow = (n) => (window.wbFiles && n && !n.pending ? window.wbFiles.row(n) : null);
-function fileClip(n) {
-  if (!n || !n.id || !isFileLine(n)) return null;
-  const a = document.createElement("a");
-  a.className = "fclip"; a.href = "https://workflowy.com/#/" + String(n.id).slice(-12); a.target = "_blank"; a.rel = "noopener"; a.draggable = false;
-  a.textContent = "📎"; a.title = "This looks like a file: open the line in WorkFlowy"; a.setAttribute("aria-label", "Open this file's line in WorkFlowy");
-  for (const ev of ["click", "mousedown", "dblclick"]) a.addEventListener(ev, (e) => e.stopPropagation());
-  return a;
-}
-// Files among these lines and everything inside them (the server's copy knows the lines that aren't loaded here)
-async function fileWarning(nodes) {
-  if (document.documentElement.dataset.storage === "local") return "";
-  const names = [], walk = (n) => { if (mirrorOrigin(n)) return; if (isFileLine(n)) names.push(plain(n.name).trim()); (n.children || []).forEach(walk); };
-  nodes.forEach(walk);
-  let count = names.length, list = names;
-  let unknown = false;
-  try {
-    const r = await fetch("/filelines", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: nodes.map((n) => n.id) }), signal: AbortSignal.timeout(3000) });
-    if (r.ok) { const j = await r.json(); unknown = !!j.unknown; if (j.count > count) { count = j.count; list = j.names; } }
-  } catch (e) { unknown = true; /* the lines on this page are all we know */ }
-  if (!count) return unknown ? "Couldn't check for attached files inside. Undo brings back the lines' text, but not files." : "";
-  const shown = list.slice(0, 3).map((x) => `“${x.slice(0, 60)}”`).join(", ") + (count > 3 ? ` and ${count - 3} more` : "");
-  return count === 1 ? `${shown} looks like an attached file. Undo brings back the line's text, but not the file.` : `These look like attached files: ${shown}. Undo brings back the lines' text, but not the files.`;
-}
 const confirmDel = async (nodes, msg) => { const w = await fileWarning(nodes); return confirm(msg + (w ? "\n\n📎 " + w : "")); };
 function mirrorTagEl(n) {
   const mine = isMirror(n), cnt = mirrorCount(n);
@@ -98,18 +65,6 @@ async function openMirrorPop(anchor, id) {
 }
 document.addEventListener("click", (e) => { if (mirrorPopEl && !mirrorPopEl.contains(e.target)) closeMirrorPop(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && mirrorPopEl) { e.stopPropagation(); closeMirrorPop(); } }, true);
-// WorkFlowy's mirror call needs a day's real line id, not "2026-12-21": look it up, or make the day the way adding a task does
-async function dayLineId(k) {
-  if (!ISO_DAY.test(k)) return k;
-  try { const r = await call("GET", `/nodes/${k}`); const nd = r && (r.node || r); if (nd && nd.id && nd.id !== k) return nd.id; } catch (e) { /* not made yet */ }
-  const made = await call("POST", "/nodes", { parent_id: k, name: "·", position: "bottom" });
-  const ph = made && made.item_id;
-  if (!ph) throw new Error("That day isn't in WorkFlowy yet, and it couldn't be made.");
-  let dayId = "";
-  try { const r = await call("GET", `/nodes/${ph}`); const nd = r && (r.node || r); if (nd && nd.parent_id && nd.parent_id !== k) dayId = nd.parent_id; } finally { await call("DELETE", `/nodes/${ph}`).catch(() => {}); }
-  if (!dayId) throw new Error("Couldn't find that day's line in WorkFlowy.");
-  return dayId;
-}
 // Mirror tasks (or groups) onto a day; the originals stay where they are. items: [{ id, from, name, node }]. Undo removes them.
 async function mirrorMany(items, dest) {
   if (!canMirror()) throw new Error("This board's storage has no mirrors.");

@@ -9,9 +9,9 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) 
 function sandbox(files, globals) {
   const box = vm.createContext(Object.assign({ console, setTimeout, clearTimeout }, globals));
   box.window = box;
-  // the board's own editing helpers, taken from index.html as they are
-  const html = require(BOARD).assemble("index.html").text, a = html.indexOf("const entityCache = {};"), b = html.indexOf("// Replaces the line's text with editing boxes");
-  if (a < 0 || b < a) throw new Error("the board's editing helpers weren't found in index.html");
+  // the board's own editing helpers, taken from the page as they are (web/shared.js)
+  const html = require(BOARD).assemble("index.html").text, a = html.indexOf("const entityCache = {};"), b = html.indexOf("/* ---------- WorkFlowy lines ---------- */");
+  if (a < 0 || b < a) throw new Error("the board's editing helpers weren't found in the page");
   const ENT = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&nbsp;": "\u00a0", "&quot;": '"' };
   box.DOMParser = class { parseFromString(e) { return { body: { textContent: ENT[e] || e } }; } };
   vm.runInContext(html.slice(a, b), box);
