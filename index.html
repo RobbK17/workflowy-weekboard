@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.41">
+<meta name="version" content="1.6.42">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -440,6 +440,8 @@
   #dayPop .dp-nav .dp-x { font-size: 16px; line-height: 1; padding: 2px 6px; }
   #dayPop > div:nth-child(2) { flex: none; }
   #dayPop .dp-list { flex: 1; min-height: 40px; overflow-y: auto; padding: 14px 0 4px; }
+  #dayPop .grp.found { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #dayPop .dp-list:has(.found) { padding-left: 3px; padding-right: 3px; }      /* room for the outline */
   #dayPop .dp-foot { flex: none; margin-top: 8px; }
   #dayPop .dp-foot button { width: 100%; padding: 6px; font-size: 13px; }
   .srcs .sub { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 10px 0 6px; }
@@ -759,7 +761,8 @@
   .grpm-row .grpm-stat { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .grpm-row .grpm-stat.alldone { color: #2d8a4e; }
   .grpm-row .grpm-go { flex: none; border: none; background: none; color: var(--accent-text); font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 4px; opacity: 0; }
-  .grpm-row:hover .grpm-go { opacity: 1; }
+  .grpm-row:hover .grpm-go, .grpm-go:focus-visible { opacity: 1; } .grpm-go:hover { text-decoration: underline; }
+  @media (hover: none) { .grpm-row .grpm-go { opacity: 1; } }
   .grpm-foot { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 6px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
   .outbar { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted); }
 
@@ -2177,7 +2180,8 @@ let dayPopKey = null, dayPopAnchor = null;
 const dayPopEl = document.createElement("div");
 dayPopEl.id = "dayPop"; dayPopEl.hidden = true;
 document.body.appendChild(dayPopEl);
-function closeDayPop() { dayPopKey = null; dayPopAnchor = null; dayPopEl.hidden = true; dayPopEl.textContent = ""; }
+let dayPopMark = null;                                     // the group "Show on its day" is about
+function closeDayPop() { dayPopMark = null; dayPopKey = null; dayPopAnchor = null; dayPopEl.hidden = true; dayPopEl.textContent = ""; }
 async function openDayPop(anchor, k) {
   if (dayPopKey === k) { closeDayPop(); return; }          // clicking the same day again closes it
   if (!(k in cache)) {                                       // a day the board hasn't read (a calendar dot from the outline copy): read it first
@@ -2222,8 +2226,9 @@ function renderDayPop(place) {
   go.onclick = () => { const d = keyToDate(k); if (!rvLeave()) return; closeDayPop(); if (planMode) setPlanMode(false); window.dispatchEvent(new CustomEvent("weekboard:show-board")); weekStart = span === 3 ? d : startOfWeek(d); calMonth = firstOfMonth(d); loadWeek(); };
   foot.append(go);
   dayPopEl.append(head, makeAddBox(k), list, foot);
-  list.scrollTop = scroll;
-  dayPopEl.hidden = false;
+  dayPopEl.hidden = false; list.scrollTop = scroll;
+  const marked = dayPopMark && [...list.querySelectorAll(".grp")].find((g) => g.dataset.id === dayPopMark);
+  if (marked) { marked.classList.add("found"); if (place) marked.scrollIntoView({ block: "nearest" }); }
   if (place && dayPopAnchor) {                             // open beside the calendar, to its left
     const r = dayPopAnchor.getBoundingClientRect(), w = dayPopEl.offsetWidth, ph = dayPopEl.offsetHeight;
     const sideL = (document.getElementById("side") || dayPopAnchor).getBoundingClientRect().left;   // beside the whole sidebar, so the calendar stays clickable
@@ -3129,11 +3134,16 @@ function groupCard(e, showDate) {
     title.appendChild(badge);
   }
   if (kbReadEdit) title.title = "Double-click to rename";
-  title.addEventListener("dblclick", () => {         // rename
-    if (selMode || !kbReadEdit) return;   // rename the bullet in place (formatting kept; its note is editable too)
-    if (el.querySelector(".pl-edit")) return;
+  el._rename = () => {                               // rename the bullet in place (formatting kept; its note is editable too)
+    if (selMode || el.querySelector(".pl-edit")) return;
     el.draggable = false;
     startEdit(b, title, () => act(() => loadDay(k)), () => { el.draggable = true; });
+  };
+  title.addEventListener("dblclick", () => { if (kbReadEdit) el._rename(); });
+  el.addEventListener("contextmenu", (ev) => {
+    if (selMode || ev.defaultPrevented || ev.target.closest("a, input, textarea, .pl-edit")) return;      // a task you can type in has its own menu
+    const row = ev.target.closest(".si"), t = row && e.todos.find((x) => x.id === row.dataset.id);
+    if (t) groupTaskMenu(ev, t, b, k, row); else groupMenu(ev, b, k, { el, away: showDate });
   });
   const pill = document.createElement("span");
   pill.className = "gc"; pill.textContent = `${open} of ${e.todos.length} open`;
@@ -3141,16 +3151,11 @@ function groupCard(e, showDate) {
   const mv = document.createElement("button");
   mv.className = "mv"; mv.innerHTML = CAL_ICON; mv.title = "Move this group (the bullet and its tasks) to a date…"; mv.setAttribute("aria-label", mv.title);
   mv.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    openMovePop(mv, k, (to, mode) => {
-      if (!ISO_DAY.test(to) || to === k) return;
-      const it = { id: b.id, from: k, name: (shownVisible(b.name) || "group").slice(0, 40), node: b };
-      act(() => (mode === "mirror" ? mirrorMany([it], to) : moveMany([it], to)));
-    }, { mirror: true });
+    ev.stopPropagation(); groupPlace(b, k, mv);
   });
   const opn = document.createElement("button");
-  opn.className = "mv gopen"; opn.textContent = "Open ▸"; opn.title = "Open this bullet to see and edit everything under it"; opn.setAttribute("aria-label", opn.title);
-  opn.addEventListener("click", (ev) => { ev.stopPropagation(); openItem(b.id, true); });
+  opn.className = "mv gopen"; opn.textContent = "Open ▸"; opn.title = "Open this group to see and edit everything under it"; opn.setAttribute("aria-label", opn.title);
+  opn.addEventListener("click", (ev) => { ev.stopPropagation(); openGroup(b.id, ev.shiftKey); });
   head.append(selMark(), arrow, title, pill, mv, opn);
   if (!el.dataset.lock) {
     const gGrip = document.createElement("button"); gGrip.className = "grip"; gGrip.textContent = "⠿"; gGrip.title = "Drag to reorder";
@@ -3169,6 +3174,7 @@ function groupCard(e, showDate) {
       if (e.hideDone && t.completedAt) continue;
       const row = document.createElement("div");
       const tpr = prioOf(t);
+      row.dataset.id = t.id;
       row.className = "si" + (t.completedAt ? " done" : "") + (tpr ? " prio" + tpr : "") + (bfOut(t, b) ? " fout" : "");
       const cb = document.createElement("input");
       cb.type = "checkbox"; cb.checked = !!t.completedAt; cb.setAttribute("aria-label", "Done");
@@ -3204,6 +3210,71 @@ function groupCard(e, showDate) {
     el.appendChild(makeGroupAdd(b, k, el));
   }
   return el;
+}
+
+// ---------- What you can do with a group, the same from its card and from the Groups window ----------
+// Opens the group itself, with everything under it. The Document view add-on puts its own opener here when "Open groups in Document view" is on;
+// `other` (Shift) then opens it the other way.
+function openGroup(id, other) { closeDayPop(); openItem(id, true); }
+// The day a group is on, in the pop-up, with the group marked. The week on the board stays as it is. Gives back its card, or null.
+async function showGroupOnDay(id, k) {
+  await new Promise((r) => setTimeout(r, 0));              // after the click that asked for it, or the page's click-away would close it at once
+  closeDayPop(); dayPopMark = id;
+  if (!(await showDayPop(k))) { dayPopMark = null; return null; }
+  dayPopEl.style.left = Math.max(8, Math.round((innerWidth - dayPopEl.offsetWidth) / 2)) + "px"; dayPopEl.style.top = "90px";
+  const el = dayPopEl.querySelector(".grp.found"); if (el) return el;
+  showToast((dayBullets[k] || []).some((b) => b.id === id) ? "That group is hidden on this day: its tasks are all done, or a filter hides them." : `That group isn't on ${dayLabel(k)} any more. "Find all groups" brings the list up to date.`, false);
+  return null;
+}
+function groupPlace(b, k, anchor, mode, after) {           // Move | Mirror to a date
+  openMovePop(anchor, k, (to, mode) => {
+    if (!ISO_DAY.test(to) || to === k) return;
+    const it = { id: b.id, from: k, name: (shownVisible(b.name) || "group").slice(0, 40), node: b };
+    act(async () => { await (mode === "mirror" ? mirrorMany([it], to) : moveMany([it], to)); if (after) after(to, mode); });
+  }, { mirror: true, mode });
+}
+function groupAddTask(el, id) {                            // the card's own "+ Add task" box, unfolding the group first
+  const pop = dayPopEl.contains(el);
+  if (groupsClosed.delete(id)) { saveGroupsClosed(); render(); }
+  const box = [...document.querySelectorAll(".gadd")].find((x) => x.dataset.gid === id && dayPopEl.contains(x) === pop); if (box) box.focus();
+}
+const menuAdd = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => { kbMenu.hidden = true; fn(); }; kbMenu.appendChild(b); };
+function menuShow(ev) {
+  kbMenu.hidden = false; kbMenu.style.left = Math.max(8, Math.min(ev.clientX, innerWidth - kbMenu.offsetWidth - 8)) + "px"; kbMenu.style.top = Math.max(8, Math.min(ev.clientY, innerHeight - kbMenu.offsetHeight - 8)) + "px";
+}
+// at: { el } the group's card, { row } its row in the Groups window; away: not already on its day's column.
+function groupMenu(ev, b, k, at) {
+  ev.preventDefault(); ev.stopPropagation(); kbMenu.textContent = ""; kbMenuLine = null;
+  const card = async () => at.el || (at.leave(), showGroupOnDay(b.id, k)), anchor = at.el ? at.el.querySelector(".gh > .mv") : at.row;
+  menuAdd("Open", () => { if (at.leave) at.leave(); openGroup(b.id); });
+  if (at.away || at.row) menuAdd("Show on its day", () => { if (at.leave) at.leave(); showGroupOnDay(b.id, k); });
+  menuAdd("Rename…", async () => { const el = await card(); if (el) el._rename(); });
+  menuAdd("Add a task", async () => { const el = await card(); if (el) groupAddTask(el, b.id); });
+  menuAdd("Move to a date…", () => setTimeout(() => groupPlace(b, k, anchor, "move", at.after), 0));
+  if (canMirror()) menuAdd("Mirror to a date…", () => setTimeout(() => groupPlace(b, k, anchor, "mirror", at.after), 0));
+  const star = window._grpStar; menuAdd(star.has(b.id) ? "Remove the star" : "Star it in Groups", () => star.toggle(b.id));
+  if (canExport()) menuAdd("Export…", () => openExport(b.id));
+  menuShow(ev);
+}
+// A task inside a group. Mirror comes first: it stays in the group and shows on the day too. Moving takes it out of the group.
+function groupTaskPlace(t, b, k, anchor, mode) {
+  openMovePop(anchor, k, (to, mode) => {
+    if (!ISO_DAY.test(to)) return;
+    act(async () => {
+      if (mode === "mirror") { await mirrorMany([{ id: t.id, from: b.id, name: (shownVisible(t.name) || "task").slice(0, 40), node: t }], to); return; }
+      await moveMany([{ id: t.id, from: b.id, name: (shownVisible(t.name) || "task").slice(0, 40) }], to);
+    });
+  }, { mirror: true, mode });
+}
+function groupTaskItems(add, t, b, k, anchor) {
+  if (canMirror()) add("Mirror to a date…", () => setTimeout(() => groupTaskPlace(t, b, k, anchor, "mirror"), 0));
+  add("Move out to a date…", () => setTimeout(() => groupTaskPlace(t, b, k, anchor, "move"), 0));
+}
+function groupTaskMenu(ev, t, b, k, row) {                 // when "Edit cards in place" is off; otherwise the task's own menu has these too
+  ev.preventDefault(); ev.stopPropagation(); kbMenu.textContent = ""; kbMenuLine = null;
+  menuAdd(t.completedAt ? "Mark not done" : "Mark done", () => row.querySelector("input[type=checkbox]").click());
+  groupTaskItems(menuAdd, t, b, k, row); if (canExport()) menuAdd("Export…", () => openExport(t.id));
+  menuShow(ev);
 }
 
 // "+ Add task" at the bottom of a group card: adds a task under the group's bullet. Enter adds and stays ready for the next one.
@@ -3687,7 +3758,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
     if (mvBtn && mvBtn._open) {
       add("Move to a date…", () => setTimeout(() => mvBtn._open(), 0));
       if (canMirror()) add("Mirror to a date…", () => setTimeout(() => mvBtn._open("mirror"), 0));
-    }
+    } else if (bullet && !n.pending) groupTaskItems((label, fn) => add(label, () => ta._flush().then(fn)), n, bullet, k, ta.closest(".si") || el);
     if (canExport()) add("Export…", () => ta._flush().then(() => openExport(n.id)));
     const remNow = () => parseTag(n.name || "") || parseTime(plain(n.name || ""));
     add(remNow() ? "Change the reminder…" : "Set a reminder…", () => setTimeout(() => ta._flush().then(() => openRemPop(el, n, k, bullet, remNow())), 0), "", "mark");
@@ -7470,38 +7541,23 @@ ntDialog.addEventListener("keydown", (e) => {
       stat.textContent = g.total === 0 ? "empty" : g.open === 0 ? "✓ all done" : `${g.open}/${g.total} open`;
 
       const go = document.createElement("button"); go.type = "button"; go.className = "grpm-go";
-      go.textContent = "Go ▸"; go.title = "Navigate to this day";
-      go.addEventListener("click", (e) => { e.stopPropagation(); goToGroup(g.k); });
+      go.textContent = "Show on its day"; go.title = `Open ${dayLabel(g.k)} in a pop-up, with this group marked`;
+      go.addEventListener("click", (e) => { e.stopPropagation(); closeGrpModal(); showGroupOnDay(g.id, g.k); });
+      const openIt = (e) => { closeGrpModal(); openGroup(g.id, e.shiftKey); };
+      name.tabIndex = 0; name.setAttribute("role", "button"); name.title = "Open this group";
+      name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); openIt(e); } });
 
       row.append(star, name, stat, go);
-      row.addEventListener("click", () => goToGroup(g.k));
+      row.addEventListener("click", openIt);
+      row.addEventListener("contextmenu", (e) => {
+        const b = (dayBullets[g.k] || []).find((x) => x.id === g.id) || { id: g.id, name: g.name };
+        groupMenu(e, b, g.k, { row, leave: closeGrpModal, after: (to, mode) => { if (mode !== "mirror" && grpReg[g.id]) { grpReg[g.id].k = to; saveReg(); } if (!grpModal.hidden) renderGroups(); } });
+      });
       grpBody.appendChild(row);
     }
     const totalOpen = groups.filter((g) => g.open > 0).length;
     grpInfo.textContent = `${groups.length} group${groups.length !== 1 ? "s" : ""}`;
     grpFoot.textContent = (totalOpen ? `${totalOpen} with open tasks` : "All caught up") + (grpNote ? " · " + grpNote : "");
-  }
-
-  // Navigate to a group's day, then re-open the modal once the week loads so it refreshes with live data.
-  // With Plan day open, the day opens in its own pop-up instead, and Plan day stays as it was.
-  async function goToGroup(k) {
-    closeGrpModal();
-    if (planMode) {
-      try {
-        if (!(k in cache)) await loadDay(k);
-        await Promise.all((dayBullets[k] || []).filter((b) => !nest[b.id]).map((b) => reloadBullet(b.id).catch(() => {})));
-      } catch (e) { showToast("Couldn't open that day: " + e.message); return; }
-      if (dayPopKey === k) closeDayPop();
-      openDayPop(null, k);
-      const w = dayPopEl.offsetWidth;
-      dayPopEl.style.left = Math.max(8, Math.round((innerWidth - w) / 2)) + "px";
-      dayPopEl.style.top = "90px";
-      return;
-    }
-    const d = keyToDate(k);
-    weekStart = span === 3 ? d : startOfWeek(d);
-    calMonth = firstOfMonth(d);
-    loadWeek();
   }
 
   // Find all groups: the server looks through the whole outline (in WorkFlowy, its full export, at most once a minute).
@@ -7552,6 +7608,7 @@ ntDialog.addEventListener("keydown", (e) => {
     else { grpCnt.hidden = true; }
   }
 
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !grpModal.hidden && !kbMenu.hidden) { kbMenu.hidden = true; e.stopPropagation(); } }, true);      // Esc closes a row's menu first
   // Keyboard shortcut: G to toggle, Esc to close
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !grpModal.hidden) { e.stopPropagation(); closeGrpModal(); return; }
@@ -7593,6 +7650,7 @@ ntDialog.addEventListener("keydown", (e) => {
     saveReg();
   }
 
+  window._grpStar = { has: (id) => grpStarred.has(id), toggle: (id) => { if (grpStarred.has(id)) grpStarred.delete(id); else grpStarred.add(id); saveStarred(); if (!grpModal.hidden) renderGroups(); } };
   // Expose for render() and renderPlan() to call
   window._grpUpdateBtn = grpUpdateBtn;
   window._grpReg = () => grpReg;

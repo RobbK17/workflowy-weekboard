@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.42 (2026-12-29)
+
+**Opening a group opens the group.** This works in both looks. Includes Document view 1.7.40.
+
+- **The Groups window (G):** clicking a row opens the group itself, with everything under it. Before, it moved the board to that week, or opened the day in a pop-up when Plan day was open.
+- **Show on its day** takes the place of **Go ▸**. It opens the day in a pop-up with the group marked. The week on the board stays as it is, with Plan day open or not.
+- **Open groups in Document view** (Settings > Document view): groups open in Outline, and Esc goes back to where you were. Until you set it, it follows **Open Inbox in Document view**. Shift+click opens a group the other way.
+- **Right-click a group,** on its card or in the Groups window: Open, Rename, Add a task, Move, Mirror, Star and Export.
+- **Right-click a task in a group:** **Mirror to a date** keeps it in the group and shows it on the day too. **Move out to a date** takes it out of the group. Both have Undo.
+- **A line in the board's window** and in Panes can be mirrored to a day from its right-click menu.
+- **Phone page:** the tabs at the bottom have a color of their own and a clearer line above them, so a long page or document no longer runs into them.
+
+Copy `index.html`, `mobile.html`, `server.js`, `web/` and the `addons/docview` folder, then restart.
+
 ## 1.6.41 (2026-12-29)
 
 **The new look for 2.0 reaches Settings and the windows.** Still hidden: open the board once with `?look=new`, and with `?look=old` to go back. Without it, the board looks as before. Includes Encryption 0.3.4.

@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.39) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.40) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -20,6 +20,7 @@ Document view is **off until you turn it on**: open the board's **⚙ Settings**
 | **Open Inbox in Document view** | Off by default. On: the board's 📥 **Inbox** button and the **I** key open your Inbox as the document, in Document view, instead of the board's window. |
 | **Open the Inbox in** | The view it opens in: **Outline** (the default), Auto columns, Manual columns, Writer, or *the view I used last*. |
 | **Open Pages in Document view** | Off by default. On: the 📝 **Pages** button and the **N** key open your Pages node in the **Writer** view, at the top of the page. |
+| **Open groups in Document view** | Opening a group on the board (**Open ▸**, or a row of the Groups window) shows it in **Outline**, instead of in the board's window. Until you set it, it does what **Open Inbox in Document view** does. **Shift+click** opens it the other way. Needs board 1.6.42. |
 | **Edit notes in the editor popup** | On by default. Shift+Enter, Edit / + Add a note, or a click on a note in Writer opens the [editor popup](#the-editor-popup). Off: the note opens in a plain box in the Details pane instead (as before 1.3.0); **Shift+Enter** or **Esc** finishes it. |
 | **Show on the phone** | Off by default. On: Document view is on the phone page too, see [On the phone](#on-the-phone). |
 | **Keep every version for** | 2 (the default), 3, 5, 7 or 10 days. Versions of tracked lines younger than this are all kept; older ones are thinned out (see [Versions](#versions)). Lowering it removes the extra older versions the next time each tracked line saves a new version. |
@@ -601,6 +602,10 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.40:
+
+- **Open groups in Document view** (Settings > Document view): opening a group on the board shows it in Outline. Until you set it, it follows the Inbox setting. Shift+click opens it the other way, and Esc goes back to where you were. Needs board 1.6.42.
 
 1.7.39:
 

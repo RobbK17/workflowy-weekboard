@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.41">
+<meta name="version" content="1.6.42">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -22,11 +22,14 @@
     /* Priority edges, and badges with white text (--pb1..3 keep 4.5:1 contrast in both themes); the same colours as the desktop board */
     --p1: #c5280c; --p2: #b54708; --p3: #2459d4; --p4: #7a869a;
     --pb1: #c5280c; --pb2: #b54708; --pb3: #2459d4;
+    /* The tabs at the bottom: a colour of their own, unlike a card or the page, so text scrolling behind them has a clear end */
+    --tabbg: #e3e7ee; --tabline: #b3bccb; --tabtext: #505c70; --tabon: #1f57cc;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #14161a; --col: #1e2126; --card: #2a2e35; --text: #e6e8eb; --muted: #8b95a3;
             --accent: #6a9bff; --today: #3a3220; --border: #343942; --late: #3b2226; --ok: #54c283;
-            --p1: #ff6b4a; --p2: #ff9f43; --p3: #6a9bff; --p4: #8b95a3; }
+            --p1: #ff6b4a; --p2: #ff9f43; --p3: #6a9bff; --p4: #8b95a3;
+            --tabbg: #0b0c0f; --tabline: #555d6b; --tabtext: #9aa4b2; --tabon: #6a9bff; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
@@ -103,9 +106,9 @@
   #extras button.on { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
   #extras button.hot b { color: #d43b3b; }
   /* the tabs at the bottom */
-  #tabs { flex: none; display: flex; padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); border-top: 1px solid var(--border); background: var(--card); }
+  #tabs { flex: none; display: flex; padding: 4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left)); border-top: 1px solid var(--tabline); background: var(--tabbg); }
   #tabs[hidden] { display: none; }
-  #tabs button { position: relative; flex: 1; min-width: 0; min-height: 46px; padding: 3px 0 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+  #tabs button { position: relative; flex: 1; min-width: 0; min-height: 46px; padding: 3px 0 2px; border: 0; background: none; color: var(--tabtext); cursor: pointer; }
   .place #prevW, .place #nextW, .place #today { display: none; }      /* a tab other than Week: its name in the top row, no week to move through */
   .place:not(.zoomed) #dayname { display: none; } .place:not(.zoomed) #dayhead { padding-top: 0; padding-bottom: 0; }
   .sseg { display: flex; margin-top: 10px; padding: 3px; border-radius: 10px; background: var(--col); }
@@ -114,8 +117,8 @@
   .tico { width: 22px; height: 22px; vertical-align: -5px; }
   #tabs span { display: block; height: 26px; font-size: 19px; line-height: 26px; } #tabs .tico { width: 24px; height: 24px; display: block; margin: 1px auto; }
   #tabs small { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #tabs .on { color: var(--accent); font-weight: 700; }
-  #tabs b { position: absolute; top: 0; left: calc(50% + 9px); min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--col); color: var(--text); font-size: 10px; line-height: 16px; }
+  #tabs .on { color: var(--tabon); font-weight: 700; }
+  #tabs b { position: absolute; top: 0; left: calc(50% + 9px); min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--card); color: var(--text); font-size: 10px; line-height: 16px; }
   .hastabs #addbar { padding-bottom: 8px; } .hastabs #toast { bottom: calc(130px + env(safe-area-inset-bottom)); }
   .sec { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 10px 0 6px; padding: 4px 4px; border: none; background: none; text-align: left; font-weight: 600; cursor: pointer; }
   .sec span { font-weight: 400; font-size: 12px; color: var(--muted); }
