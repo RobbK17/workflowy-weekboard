@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.44 (2026-12-30)
+
+**Nothing changes on screen.** More of `index.html` moved into `web/`, which makes the board easier to work on: the styles, Search, mirrors, reminders and repeats, Reports, Plan day, the Inbox, Pages, Groups and the sidebar widgets. The server puts them back as it serves the page, so the browser gets the same page as before.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder (it has ten new files), then restart.
+
 ## 1.6.43 (2026-12-30)
 
 **The phone page: Copy text, and web addresses that open.**
