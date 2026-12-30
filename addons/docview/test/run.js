@@ -126,6 +126,8 @@ function check(name, ok, info) { if (ok) { passed++; console.log("  ok   " + nam
     check("Inbox and Pages options are checked", r.status === 400 && r2.status === 400, r.status + " " + r2.status);
     r = await vpost("/docview/settings", { inboxInDoc: true, inboxView: "writer", pagesInDoc: true });
     check("Inbox and Pages options are saved (off by default)", r.status === 200 && r.json.inboxInDoc === true && r.json.inboxView === "writer" && r.json.pagesInDoc === true, JSON.stringify(r.json));
+    check("groups follow the Inbox setting until they have their own", r.json.groupsInDoc === true, JSON.stringify(r.json));
+    r = await vpost("/docview/settings", { groupsInDoc: false }); check("and then keep it", r.json.groupsInDoc === false && r.json.inboxInDoc === true, JSON.stringify(r.json));
     r = await vpost("/docview/settings", { enabled: true, keepAllDays: 5 });
     check("turning it on is saved to the settings file", r.status === 200 && r.json.enabled === true && saved && saved.enabled === true && saved.keepAllDays === 5, JSON.stringify(saved));
 

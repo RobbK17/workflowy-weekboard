@@ -2782,7 +2782,7 @@
   const boardNotes = typeof window.openNotes === "function" ? window.openNotes : null;
   const inboxWhere = () => { try { return typeof inboxNode !== "undefined" && inboxNode && inboxNode.id ? inboxNode : null; } catch (e) { return null; } };
   const pagesWhere = () => { try { return typeof notesWhere === "function" ? notesWhere() : null; } catch (e) { return null; } };
-  let prefs = { inboxInDoc: false, inboxView: "outline", pagesInDoc: false, notePopup: true };
+  let prefs = { inboxInDoc: false, inboxView: "outline", pagesInDoc: false, groupsInDoc: false, notePopup: true };
   function openInboxHere(other) {
     const where = inboxWhere();
     if (where && enabled && prefs.inboxInDoc !== !!other) return visit(where.id, prefs.inboxView || "outline");
@@ -2793,6 +2793,13 @@
     if (where && enabled && prefs.pagesInDoc !== !!other) return visit(where.id, "writer");
     if (boardNotes) boardNotes();
   }
+  // A group on the board (its "Open", or a row of the Groups window; board 1.6.42): the same, in Outline.
+  const boardGroup = typeof window.openGroup === "function" ? window.openGroup : null;
+  if (boardGroup) window.openGroup = function (id, other) {
+    if (!enabled || prefs.groupsInDoc === !!other) return boardGroup(id, other);
+    if (typeof window.closeDayPop === "function") window.closeDayPop();
+    visit(id, "outline");
+  };
   if (boardInbox) {
     window.openInbox = function () { openInboxHere(false); };               // the board's I key calls openInbox()
     const b = $("inboxBtn"); if (b) b.onclick = (e) => openInboxHere(!!(e && e.shiftKey));
@@ -2817,19 +2824,20 @@
      switch and Ctrl+`; the panel opens again after a reload only while it is on. */
   let enabled = false, settingsLoaded = false;
   const switchEl = btn.closest(".olswitch"), optOn = $("olOptEnabled"), optKeep = $("olOptKeep"), setMsg = $("olSetMsg");
-  const optInbox = $("olOptInbox"), optInboxView = $("olOptInboxView"), optPages = $("olOptPages"), optPopup = $("olOptPopup"), optPhone = $("olOptPhone");
+  const optInbox = $("olOptInbox"), optInboxView = $("olOptInboxView"), optPages = $("olOptPages"), optGroups = $("olOptGroups"), optPopup = $("olOptPopup"), optPhone = $("olOptPhone");
   function applySettings(s) {
     enabled = !!s.enabled;
     if (switchEl) switchEl.hidden = !enabled;
     if (optOn) optOn.checked = enabled;
     if (optKeep && s.keepAllDays) optKeep.value = String(s.keepAllDays);
-    prefs = { inboxInDoc: !!s.inboxInDoc, inboxView: s.inboxView || "outline", pagesInDoc: !!s.pagesInDoc, notePopup: s.notePopup !== false };
+    prefs = { inboxInDoc: !!s.inboxInDoc, inboxView: s.inboxView || "outline", pagesInDoc: !!s.pagesInDoc, groupsInDoc: !!s.groupsInDoc, notePopup: s.notePopup !== false };
     if (optPopup) optPopup.checked = prefs.notePopup;
     if (optPhone) optPhone.checked = !!s.onPhone;
     if (optInbox) optInbox.checked = prefs.inboxInDoc;
     if (optInboxView) { optInboxView.value = prefs.inboxView; optInboxView.disabled = !enabled || !prefs.inboxInDoc; }
     if (optPages) optPages.checked = prefs.pagesInDoc;
-    for (const c of [optInbox, optPages, optPhone]) if (c) { c.disabled = !enabled; c.closest("label").setAttribute("aria-disabled", String(!enabled)); }
+    if (optGroups) optGroups.checked = prefs.groupsInDoc;
+    for (const c of [optInbox, optPages, optGroups, optPhone]) if (c) { c.disabled = !enabled; c.closest("label").setAttribute("aria-disabled", String(!enabled)); }
     const vr = $("olOptInboxViewRow"); if (vr) vr.setAttribute("aria-disabled", String(!enabled || !prefs.inboxInDoc));
     if (!enabled && !panel.hidden) close();
     if (enabled && !settingsLoaded && ssGet("open", false)) open(true);       // back after a reload, like Panes
@@ -2854,6 +2862,7 @@
   if (optInbox) optInbox.addEventListener("change", () => saveSetting({ inboxInDoc: optInbox.checked }));
   if (optInboxView) optInboxView.addEventListener("change", () => saveSetting({ inboxView: optInboxView.value }));
   if (optPages) optPages.addEventListener("change", () => saveSetting({ pagesInDoc: optPages.checked }));
+  if (optGroups) optGroups.addEventListener("change", () => saveSetting({ groupsInDoc: optGroups.checked }));
   if (optPopup) optPopup.addEventListener("change", () => saveSetting({ notePopup: optPopup.checked }));
   if (optPhone) optPhone.addEventListener("change", () => saveSetting({ onPhone: optPhone.checked }));
   const setTab = document.querySelector('[data-sec="docview"][role="tab"]');
