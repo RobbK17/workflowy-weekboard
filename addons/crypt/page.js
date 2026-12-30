@@ -147,9 +147,10 @@
   var PLACEHOLDER = "<<secret>>";
   var held = {};              // "nodeId:field" -> the encrypted tokens an open editor is hiding behind <<secret>>
 
+  function signText(el, text) { if (typeof icoText === "function") icoText(el, text); else el.textContent = text; }      // the board's new look draws these signs as line icons (board 1.6.40)
   function setMsg(text, isErr) { var m = $("cryptMsg"); m.textContent = text || ""; m.className = isErr ? "cryptErr" : ""; }
   function showState() {
-    $("cryptState").textContent = pass ? "🔓 Unlocked (locks after idle)" : "🔒 Locked";
+    signText($("cryptState"), pass ? "🔓 Unlocked (locks after idle)" : "🔒 Locked");
     $("cryptConfirmWrap").hidden = !!pass;
     var hb = $("cryptBtn");                              // the header button says whether encrypted text can be read right now
     if (hb) {
@@ -187,11 +188,11 @@
   function refreshBtn(ed) {
     var t = ed.ctx.title, b = ed.btn;
     if (!pass && hasTokens(t.value)) {
-      ed.mode = "unlock"; b.textContent = "🔓 Unlock"; b.title = "Enter your passphrase to read and edit the encrypted text";
+      ed.mode = "unlock"; signText(b, "🔓 Unlock"); b.title = "Enter your passphrase to read and edit the encrypted text";
     } else if (regionAt(t.value, t.selectionStart, t.selectionEnd)) {
-      ed.mode = "remove"; b.textContent = "🔓 Remove encryption"; b.title = "Store this part as plain, readable text";
+      ed.mode = "remove"; signText(b, "🔓 Remove encryption"); b.title = "Store this part as plain, readable text";
     } else {
-      ed.mode = "encrypt"; b.textContent = "🔒 Encrypt"; b.title = "Encrypt the selected text, or the whole name when nothing is selected (Alt+Shift+E (or Ctrl+Shift+E))";
+      ed.mode = "encrypt"; signText(b, "🔒 Encrypt"); b.title = "Encrypt the selected text, or the whole name when nothing is selected (Alt+Shift+E (or Ctrl+Shift+E))";
     }
   }
 
@@ -413,7 +414,7 @@
     var needConfirm = !proof;
     var back = document.createElement("div"); back.className = "crypt-modal";
     var dlg = document.createElement("div"); dlg.className = "crypt-dialog"; dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-modal", "true"); dlg.setAttribute("aria-label", "Unlock encrypted text");
-    var h = document.createElement("h2"); h.textContent = "🔓 Unlock encrypted text";
+    var h = document.createElement("h2"); signText(h, "🔓 Unlock encrypted text");
     var info = document.createElement("p"); info.textContent = needConfirm
       ? "First time here: choose your passphrase. Type it twice so a typo can't lock you out of your own data. After this you only type it once. It stays in this page's memory and is never saved or sent anywhere."
       : "Enter your passphrase. It stays in this page's memory until you lock, and is never saved or sent anywhere.";

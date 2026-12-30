@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.40">
+<meta name="version" content="1.6.41">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -1334,7 +1334,7 @@
       <label class="sel"><span>Hours in a day<small>Shows how full today and later days are, from the estimates on your tasks (~30m), and suggests a move when a day is over. 0 turns it off. Also used by Plan day.</small></span>
         <input type="number" id="optHours2" min="0" max="24" step="0.5"></label>
       <label><input type="checkbox" id="optBf"><span>Board filters<small>Adds a row of buttons above the board that show only some tasks, such as #work.</small></span></label>
-      <label><input type="checkbox" id="optHideEst"><span>Hide estimates on cards<small>Hides the ⏱ badge. Totals and time blocking still use estimates.</small></span></label>
+      <label><input type="checkbox" id="optHideEst"><span>Hide estimates on cards<small>Hides the <span class="ic" data-i="clock" aria-hidden="true">⏱</span> badge. Totals and time blocking still use estimates.</small></span></label>
       <label class="sel"><span>Tasks under bullets<small>Group: one card per bullet. Flatten: each task is its own card. Off: hide them.</small></span>
         <select id="optNested"><option value="off">Off</option><option value="group">Group</option><option value="flatten">Flatten</option></select></label>
       <label><input type="checkbox" id="optSubs"><span>Show sub-items<small>Show a count, and a checklist you can open.</small></span></label>
@@ -1343,7 +1343,7 @@
       <label class="sel"><span>Past due range<small>How far back to look. Also used by Plan day's Bring in.</small></span>
         <select id="optRange"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4">4 weeks</option><option value="all">All</option></select></label>
       <label><input type="checkbox" id="optPast"><span>Past day alerts<small>Mark a past day that still has open tasks.</small></span></label>
-      <label class="subopt"><input type="checkbox" id="optPastCount"><span>Alert with count<small>Show “⚠ 3 open” at the top of the day.</small></span></label>
+      <label class="subopt"><input type="checkbox" id="optPastCount"><span>Alert with count<small>Show “<span class="ic" data-i="warn" aria-hidden="true">⚠</span> 3 open” at the top of the day.</small></span></label>
       <label class="subopt"><input type="checkbox" id="optPastEdge"><span>Highlight left edge<small>Draw a red edge on the day's column.</small></span></label>
       <label><input type="checkbox" id="optSoon"><span>Show upcoming<small>Tasks in the 14 days after today, whichever week you look at.</small></span></label>
         <div class="srcs"><div class="sh">Editing<small>How you change a line.</small></div></div>
@@ -1627,8 +1627,8 @@
       <button id="digClose" title="Close (Esc)" aria-label="Close (Esc)">&#10005;</button>
     </div>
     <div class="sm-results dig-body" id="digBody"></div>
-    <div class="dig-auto" id="digAuto" hidden><label><input type="checkbox" id="digAutoOn"> &#9200; Show this automatically at</label> <input type="time" id="digAutoTime" value="08:30" aria-label="Time to show the Today digest"> <label><input type="checkbox" id="digAutoWk" checked> Weekdays only</label><span id="digAutoMsg" class="dig-automsg"></span></div>
-    <div class="dig-auto" id="digWkAuto" hidden><label><input type="checkbox" id="digWkAutoOn"> &#9200; Show last week's report automatically on Monday at</label> <input type="time" id="digWkAutoTime" value="08:30" aria-label="Time to show Your week on Mondays"><span id="digWkAutoMsg" class="dig-automsg"></span></div>
+    <div class="dig-auto" id="digAuto" hidden><label><input type="checkbox" id="digAutoOn"> <span><span class="ic" data-i="clock" aria-hidden="true">&#9200;</span> Show this automatically at</span></label> <input type="time" id="digAutoTime" value="08:30" aria-label="Time to show the Today digest"> <label><input type="checkbox" id="digAutoWk" checked> Weekdays only</label><span id="digAutoMsg" class="dig-automsg"></span></div>
+    <div class="dig-auto" id="digWkAuto" hidden><label><input type="checkbox" id="digWkAutoOn"> <span><span class="ic" data-i="clock" aria-hidden="true">&#9200;</span> Show last week's report automatically on Monday at</span></label> <input type="time" id="digWkAutoTime" value="08:30" aria-label="Time to show Your week on Mondays"><span id="digWkAutoMsg" class="dig-automsg"></span></div>
     <div class="sm-foot"><span id="digInfo"></span><span><button id="digPlan" class="mini">Open Plan day</button> <button id="digCopy" class="mini">Copy as text</button> <button id="digSave" class="mini" title="Save this report as a web page you can open, print or send">Save as HTML</button></span></div>
   </div>
 </div>
@@ -4571,7 +4571,7 @@ function resultEl(hit, terms, i) {
   row.className = "sr"; row.dataset.i = i;
   const title = document.createElement("div");
   title.className = "st" + (hit.todo && hit.done ? " done" : "");
-  if (hit.todo) title.append(hit.done ? "☑ " : "☐ ");
+  if (hit.todo) icoText(title, hit.done ? "☑ " : "☐ ");
   title.append(...highlight(maskTokens(hit.name) || "(empty)", terms));
   if (hit.mirror || hit.mirrors) { const mt = mirrorTagEl({ data: { mirror: hit.mirror ? { origin_id: "x" } : { mirror_ids: Array(hit.mirrors).fill("x") } } }); if (mt) title.appendChild(mt); }
   { const fc = fileClip(hit); if (fc) title.prepend(fc); }
@@ -6213,7 +6213,7 @@ async function digRead(keys) {
 }
 function digRowEl(text, when, opts = {}) {
   const r = digEl("div", "dg-row" + (opts.done ? " dg-done" : ""));
-  r.appendChild(digEl("span", "dg-when", when || ""));
+  icoText(r.appendChild(digEl("span", "dg-when")), when || "");
   const t = digEl("span", "dg-t"); t.textContent = text;
   if (opts.sub) { t.append(" "); t.appendChild(digEl("span", "dg-sub", opts.sub)); }
   r.appendChild(t);

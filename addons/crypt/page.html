@@ -45,7 +45,7 @@
 <!--@button--><button id="cryptBtn" type="button" title="Encryption: protect sensitive text before it goes into WorkFlowy" aria-haspopup="dialog" aria-controls="cryptPanel">🔒</button><!--/@button-->
 <!--@panel-->
 <div id="cryptPanel" role="dialog" aria-label="Encryption" hidden>
-  <h2>🔒 Encryption</h2>
+  <h2><span class="ic" data-i="lock" aria-hidden="true">🔒</span> Encryption</h2>
   <p class="cryptNote">Runs in this browser only. Your passphrase is held in memory, never saved, and never sent to the board's server or to WorkFlowy. A forgotten passphrase cannot be recovered.</p>
 
   <label for="cryptPass">Passphrase</label>
@@ -87,7 +87,7 @@
 <!--@pane-->
 <div class="set-pane setpane" data-sec="crypt" hidden>
   <label><input type="checkbox" id="cryptOptEnabled"><span>Enable encryption<small>Shows the padlock and editor tools. Existing encrypted text is unchanged.</small></span></label>
-  <label><input type="checkbox" id="cryptOptEditor"><span>Encrypt inside the item editor<small>Adds Encrypt / Unlock in editors. Off: use the 🔒 panel instead.</small></span></label>
+  <label><input type="checkbox" id="cryptOptEditor"><span>Encrypt inside the item editor<small>Adds Encrypt / Unlock in editors. Off: use the <span class="ic" data-i="lock" aria-hidden="true">🔒</span> panel instead.</small></span></label>
   <label><input type="checkbox" id="cryptOptPlaceholder"><span>Show &lt;&lt;secret&gt;&gt; instead of encrypted text<small>Used when the editor option is off. Leave each &lt;&lt;secret&gt;&gt; as it is.</small></span></label>
 </div>
 <!--/@pane-->
