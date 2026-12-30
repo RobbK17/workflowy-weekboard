@@ -414,6 +414,14 @@ Phones open the phone page (`/m`); tablets 820px wide or narrower do too, while 
 - **Locking.** The note's **⋯ > Lock encryption**, the main page's **⋯ > Lock encryption**, a reload or five minutes away forgets the passphrase. An open note is saved encrypted first and then shown locked. Closing a note doesn't lock anything. If a ⟦ or ⟧ is left without its partner, the note isn't saved and the status line says why, so readable text never reaches WorkFlowy by mistake.
 - **Not covered:** a note's title, and tasks or other lines on the phone, still can't be encrypted. Use the desktop board for those.
 
+**On the phone page: copying text and opening links (1.6.43)**
+
+- **Copy a line:** tap its **⋯**, then **📋 Copy text**. An all-day note has the button in its editor.
+- **Copy a whole list:** **📋 Copy with items** in the **⋯** of a checklist, group or section copies the title and the lines right under it, with ☐ or ☑ before a task.
+- **Copy a page:** open it, then **⋯ > Copy page text**.
+- **Open a web address:** tap it. Tapping the rest of the line opens its menu as before. In a page, put the cursor in the address and tap **Open link ↗**, or use **⋯ > Links on this page…**.
+- **Encrypted text** is only copied while it is unlocked, and is copied readable.
+
 **On the phone page: Pages**
 
 - **Set it up:** open **⋯ > Settings > Pages location** and paste a WorkFlowy node link (or its id). Pages live as children of that node. **Remove** clears it. With **Share settings across my devices** on, your other devices get the same location.
