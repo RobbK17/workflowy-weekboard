@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.42">
+<meta name="version" content="1.6.43">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -70,6 +70,7 @@
   .notes .nl:last-of-type { border-bottom: none; }
   .nbwrap .na { background: none; border: none; color: var(--muted); font-size: 14px; padding: 6px 2px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; line-height: 1.2; } .nbwrap .nabar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; } .nbwrap .na span { text-decoration: underline; }
   .wtag { color: var(--muted); text-decoration: underline; cursor: pointer; }
+  .wlink { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
   .card { display: flex; align-items: flex-start; gap: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
   #list.reordering { touch-action: none; }
   #list > .card, #list > .grp { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -191,6 +192,7 @@
   .hit { display: grid; grid-template-columns: minmax(28px, auto) minmax(0, 1fr); column-gap: 4px; padding-left: 4px; } .hit::before { content: attr(data-n); grid-row: 1 / span 2; font-size: 13px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; } .hit > * { grid-column: 2; }      /* a search result, with its number */
   .sbtn.more { color: var(--accent); font-weight: 600; text-align: center; border-bottom: none; border-radius: 0; }
   .sbtn:active { background: var(--col); }
+  a.sbtn { color: inherit; text-decoration: none; overflow-wrap: anywhere; } .sbtn:disabled { opacity: .5; }
   .sbtn.danger { color: #d43b3b; }
   .sbtn.cancel { border-bottom: none; color: var(--muted); text-align: center; }
   #sheet textarea { width: 100%; min-height: 84px; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); resize: vertical; }
@@ -234,6 +236,8 @@
   /* Empty places an add-on can fill (the Markdown add-on's format bar and preview); hidden unless an add-on shows them. */
   #noteEditor .nbar { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); background: var(--card); overflow-x: auto; -webkit-overflow-scrolling: touch; }
   #noteEditor .nbar[hidden] { display: none; }
+  #noteEditor .nlink { flex: none; padding: 11px 14px; border-bottom: 1px solid var(--border); background: var(--card); color: var(--accent); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #noteEditor .nlink[hidden], #noteEditor.wbmd-preview .nlink { display: none; }      /* the preview has links of its own */
   #noteEditor .nview { flex: 1; min-height: 0; overflow: auto; padding: 14px; font-size: 16px; line-height: 1.5; background: var(--bg); color: var(--text); -webkit-overflow-scrolling: touch; }
   #noteEditor .nview[hidden] { display: none; }
   /*@addons:css*/
@@ -310,6 +314,7 @@
   </header>
   <p class="nhint" id="noteHint" hidden></p>
   <div class="nbar" id="noteBar" hidden></div>
+  <a class="nlink" id="noteLink" target="_blank" rel="noopener noreferrer" hidden></a>
   <textarea class="nedit" id="noteText" placeholder="Start writing…" aria-label="Page content"></textarea>
   <div class="nview" id="noteView" hidden></div>
   <div class="nlocked" id="noteLockedPanel" hidden><p>This page is encrypted.</p><button class="nbtn go" id="noteUnlockBig" type="button">Unlock</button></div>
@@ -1159,8 +1164,18 @@ function askGone(op) {
   });
 }
 async function copyText(text, ta) {
-  try { await navigator.clipboard.writeText(text); toast("Copied"); }
-  catch (e) { if (ta) { ta.focus(); ta.select(); } toast("Couldn't copy. Select the text and copy it by hand."); }
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (e) { ok = copyOldWay(text); }                       // no clipboard on an http:// address, or the browser said no
+  if (!ok && ta) { ta.focus(); ta.select(); }
+  toast(ok ? "Copied" : "Couldn't copy. Select the text and copy it by hand.");
+}
+function copyOldWay(text) {
+  const was = document.activeElement, t = document.createElement("textarea");
+  t.value = text; t.readOnly = true; t.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px;"; document.body.appendChild(t);
+  let ok = false; try { t.focus({ preventScroll: true }); t.setSelectionRange(0, text.length); ok = document.execCommand("copy"); } catch (e) { /* said by copyText */ }
+  t.remove(); if (was && was !== document.body && was.isConnected) was.focus({ preventScroll: true });
+  return ok;
 }
 async function callNet(method, path, body) {
   const res = await fetch(API + path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -1622,17 +1637,80 @@ function updateUnlockBar() {
 
 // #tags and @people: grey and underlined like in WorkFlowy; a tap searches your outline for the word. (@2:30pm and @9 are reminder times.)
 const WTAG_RE = /(^|[\s(])([#@][A-Za-z_][\w-]*)/g;
-function linkTags(el, text) {
-  el.textContent = ""; let last = 0, any = false;
-  for (const m of String(text).matchAll(WTAG_RE)) {
+function linkTags(el, text, raw) {                         // raw: the text as WorkFlowy has it, for its own links (words with an address behind them)
+  el.textContent = ""; text = String(text); let last = 0;
+  for (const l of linksIn(text, raw)) { tagsInto(el, text.slice(last, l.s)); el.appendChild(linkEl(l.url, l.own ? text.slice(l.s, l.e) : shortUrl(l.url))); last = l.e; }
+  tagsInto(el, text.slice(last));
+}
+function tagsInto(el, text) {
+  let last = 0;
+  for (const m of text.matchAll(WTAG_RE)) {
     const st = m.index + m[1].length;
     if (st > last) el.appendChild(document.createTextNode(text.slice(last, st)));
     const a = document.createElement("span"); a.className = "wtag"; a.textContent = m[2];
     a.onclick = (e) => { e.stopPropagation(); openSearch(m[2]); };
-    el.appendChild(a); last = st + m[2].length; any = true;
+    el.appendChild(a); last = st + m[2].length;
   }
-  if (!any) { el.textContent = text; return; }
   if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+}
+/* ---------- web addresses: only http:// and https:// ones open, and never a part of locked text ---------- */
+const URL_RE = /https?:\/\/[^\s<>"`⟦⟧🔒]+/giu;
+function webUrl(v) { try { const u = new URL(v); return /^https?:$/.test(u.protocol) && u.hostname ? u.href : null; } catch (e) { return null; } }
+function urlsIn(text) {                                    // [{ s, e, url }], without the punctuation that follows an address in a sentence
+  const out = [];
+  for (const m of String(text).matchAll(URL_RE)) {
+    let v = m[0];
+    for (;;) {
+      const c = v[v.length - 1], open = { ")": "(", "]": "[", "}": "{" }[c];
+      if (/[.,;:!?'*’”]/.test(c) || (open && v.split(c).length > v.split(open).length)) v = v.slice(0, -1); else break;
+    }
+    const url = webUrl(v); if (url) out.push({ s: m.index, e: m.index + v.length, url });
+  }
+  return out;
+}
+function anchorsIn(raw) {                                  // WorkFlowy's own links: [{ label, url }]
+  if (!/<a\s/i.test(raw || "")) return [];
+  return [...new DOMParser().parseFromString(raw, "text/html").querySelectorAll("a[href]")].map((a) => ({ label: a.textContent.trim(), url: HAS_TOK.test(a.outerHTML) ? null : webUrl(a.getAttribute("href")) })).filter((a) => a.url && a.label);
+}
+function linksIn(text, raw) {
+  const own = []; let at = 0;
+  for (const a of anchorsIn(raw)) { const i = text.indexOf(a.label, at); if (i >= 0) { at = i + a.label.length; own.push({ s: i, e: at, url: a.url, own: !webUrl(a.label) }); } }
+  return [...own, ...urlsIn(text).filter((u) => !own.some((o) => u.s < o.e && o.s < u.e))].sort((x, y) => x.s - y.s);
+}
+function shortUrl(url) {                                   // example.com/report… : the site is always readable, the rest only as far as it fits
+  const u = new URL(url), rest = (u.pathname + u.search + u.hash).replace(/^\/$/, ""), full = u.host + rest, max = Math.max(36, u.host.length + 8);
+  return full.length > max ? full.slice(0, max - 1) + "…" : full;
+}
+function linkEl(url, label, cls) {
+  const a = document.createElement("a"); a.className = cls || "wlink"; a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.draggable = false; a.textContent = label;
+  a.onclick = (e) => e.stopPropagation();                  // not the menu of its line
+  return a;
+}
+function linkItems(s, n) {                                 // in the menu of a group, a section or a list, whose title is a button itself
+  const seen = new Set(); for (const l of linksIn(shown(n.name), n.name)) if (!seen.has(l.url)) { seen.add(l.url); s.appendChild(linkEl(l.url, "↗ Open " + shortUrl(l.url), "sbtn")); }
+}
+/* ---------- Copy text: what the line shows, without the hidden marks ---------- */
+const isLocked = (raw) => (String(raw || "").match(TOKEN) || []).some((t) => !decCache.has(t));
+function copyName(n) {
+  const t = plain(n.name), timed = typeOf(n) === "todo" && (timeOf(t) || REPEAT_RE.test(t) || parseLeads(t).length);
+  return dropMeta(showNote(timed ? stripTime(t) : t)).replace(/[⟦⟧]/g, "");
+}
+function copyItem(s, n) {
+  if (isLocked(n.name) || !copyName(n)) return;
+  sbtn(s, "📋 Copy text", () => { const t = copyName(n); closeSheet(); copyText(t); });
+}
+// The title and the lines right under it, one per line. They are read when the menu opens: an iPhone only lets a page copy during the tap itself.
+function copyAllItem(s, n) {
+  const b = sbtn(s, "📋 Copy with items", () => {}); b.disabled = true;
+  call("GET", `/nodes?parent_id=${n.id}`).then((d) => {
+    const kids = ((d && d.nodes) || []).slice().sort((x, y) => x.priority - y.priority); if (!kids.length) { b.remove(); return; }
+    b.disabled = false;
+    b.onclick = () => {
+      let num = 0;
+      const lines = kids.map((k) => { const ty = typeOf(k); num = ty === "numbered" ? num + 1 : 0; return (ty === "todo" ? (k.completedAt ? "☑ " : "☐ ") : ty === "numbered" ? num + ". " : /^h[1-3]$/.test(ty) ? "" : "- ") + copyName(k); });
+      const t = [copyName(n), ...lines].join("\n"); closeSheet(); copyText(t);
+    };
+  }).catch(() => { b.textContent = "📋 Copy with items (couldn't be read)"; });
 }
 // Search the whole outline (the same server search the desktop uses). Tap a result to open it.
 let searchSeq = 0;
@@ -1811,6 +1889,7 @@ function openNote(k, n) {
     };
     row.append(c, g); s.appendChild(row);
     const bad = document.createElement("div"); bad.className = "sub"; bad.setAttribute("role", "alert"); bad.style.color = "#c62828"; bad.hidden = true; s.appendChild(bad);
+    if (n) sbtn(s, "📋 Copy text", () => { const t = ta.value; if (t.trim()) copyText(t); });      // also what isn't saved yet; the sheet stays
     if (n) sbtn(s, "Delete note", async () => {
       closeSheet();
       const old = n.name, b = noteBul[k];
@@ -1828,7 +1907,7 @@ function notesBand(k) {
   const wrap = document.createElement("div"); wrap.className = "nbwrap";
   const box = document.createElement("div"); box.className = "notes"; box.setAttribute("aria-label", "All-day notes");      // only the day's notes are in the amber box
   for (const n of dayNotes[k] || []) {
-    const d = document.createElement("div"); d.className = "nl"; linkTags(d, dropMeta(shown(n.name)) || "(empty)");
+    const d = document.createElement("div"); d.className = "nl"; linkTags(d, dropMeta(shown(n.name)) || "(empty)", n.name);
     d.onclick = () => { if (plainEditable(n)) openNote(k, n); else toast("Encrypted notes are edited on the desktop page."); };
     box.appendChild(d);
   }
@@ -1928,6 +2007,7 @@ function openListMenu(n) {
     sbtn(s, "Show on a day…", () => openListDay(n));
     if (plainEditable(n)) sbtn(s, "✎ Rename", () => openRenameList(n));
     else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); }
+    copyItem(s, n); copyAllItem(s, n); linkItems(s, n);
     addonItems(s, n);
     sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
     sbtn(s, "Close", closeSheet, "cancel");
@@ -2461,6 +2541,18 @@ function noteLockUi() {                                   // the header button, 
   hint.hidden = whole || !(locked || (noteEnc && N_BRACKET.test(ta.value)));
   hint.textContent = locked ? "Has encrypted text. Tap Unlock to read and edit it." : "Words between ⟦ ⟧ are encrypted when the note saves.";
   wbNotes.state({ shown: true, id: cur ? (cur.id || "new") : null, rev: noteRev, readOnly: !!ta.readOnly, locked, whole, unlocked: !!noteEnc });
+  noteLinkUi();
+}
+// The address the cursor is in gets a button to open it: a typing box can't have links in it.
+function noteLinkUi() {
+  const a = $("noteLink"), ta = $("noteText"), at = ta.selectionStart, hit = currentNote && !ta.hidden && at === ta.selectionEnd ? urlsIn(ta.value).find((u) => at >= u.s && at <= u.e) : null;
+  if (hit) { if (a.getAttribute("href") !== hit.url) { a.href = hit.url; a.textContent = "Open link ↗ " + shortUrl(hit.url); } } else { a.removeAttribute("href"); a.textContent = ""; }
+  if (a.hidden === !hit) return;
+  const h = a.offsetHeight; a.hidden = !hit; ta.scrollTop += a.offsetHeight - h;      // the text stays where it was under the finger
+}
+function pageLinks() {                                     // every address on the open page, once
+  const cur = currentNote, urls = [...urlsIn($("noteText").value), ...(cur ? anchorsIn(cur.note) : [])].map((l) => l.url);
+  return [...new Set(urls)];
 }
 document.addEventListener("selectionchange", () => { if (currentNote && document.activeElement === $("noteText")) noteLockUi(); });
 ["select", "keyup", "pointerup"].forEach((ev) => $("noteText").addEventListener(ev, () => { if (currentNote) noteLockUi(); }));
@@ -2574,7 +2666,7 @@ function closeNoteEditor() {
   if (noteSaveTimer) { clearTimeout(noteSaveTimer); noteSaveTimer = null; }
   const was = currentNote;
   $("noteEditor").classList.remove("open"); $("noteText").value = "";
-  currentNote = null; noteEnc = null;
+  currentNote = null; noteEnc = null; noteLinkUi();
   wbNotes.state({ shown: false, id: null, rev: noteRev, readOnly: true, locked: false, whole: false, unlocked: false });   // a preview drops its readable text
   draw(); if (was && was.done) was.done(was);
 }
@@ -2661,7 +2753,7 @@ $("noteTitle").addEventListener("input", () => {
 });
 $("noteTitle").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("noteText").focus(); } });
 $("noteText").addEventListener("input", () => {
-  noteUntouched = false; noteDirty = true; if (noteEnc) noteLockUi();
+  noteUntouched = false; noteDirty = true; if (noteEnc) noteLockUi(); else noteLinkUi();
   if (noteSaveTimer) clearTimeout(noteSaveTimer);
   noteSaveTimer = setTimeout(saveNote, 1000);
 });
@@ -2690,6 +2782,13 @@ $("noteMenu").onclick = () => {
   if (!currentNote) return;
   openSheet((s) => {
     head(s, secretText(plain(currentNote.name)) || "(untitled)", "Page options");
+    const ta = $("noteText"), links = pageLinks();
+    if (!ta.readOnly && ta.value.trim()) sbtn(s, "📋 Copy page text", () => { const t = ta.value.replace(/[⟦⟧]/g, ""); closeSheet(); copyText(t); });
+    if (links.length) sbtn(s, "↗ Links on this page…", () => openSheet((s2) => {
+      head(s2, "Links on this page", links.length === 1 ? "1 link" : links.length + " links");
+      for (const u of links) s2.appendChild(linkEl(u, shortUrl(u), "sbtn"));
+      sbtn(s2, "Close", closeSheet, "cancel");
+    }));
     if (pass !== null || noteEnc) sbtn(s, "Lock encryption", () => { closeSheet(); lockCrypto("Locked"); });
     if (!currentNote.line) sbtn(s, "🗑 Delete page", () => {
       openSheet((s2) => {
@@ -2841,6 +2940,7 @@ function openSectionMenu(b) {
     head(s, shown(b.name) || "(untitled)", `A section. Its ${cnt} item${cnt === 1 ? "" : "s"} move with it.`);
     sbtn(s, "› Open", () => zoomInto(b));
     if (plainEditable(b)) sbtn(s, "✎ Rename…", () => openEdit(b));
+    copyItem(s, b); copyAllItem(s, b); linkItems(s, b);
     sbtn(s, "⇡ Move section to top", () => groupToTop(b));
     if (w && w.day !== tk) sbtn(s, "↦ Move section to today", () => moveGroup(b, tk));
     sbtn(s, "→ Move section to another day…", () => openMoveGroup(b));
@@ -2902,7 +3002,7 @@ function cardEl(n, bullet, inZoom) {
   const body = document.createElement("div"); body.className = "body";
   const tm = timeOf(plain(n.name));
   if (bullet) { const gt = document.createElement("span"); gt.className = "gtag"; gt.textContent = "▸ " + (shown(bullet.name) || "(untitled)"); body.appendChild(gt); }
-  const t = document.createElement("div"); t.className = "t" + (/^h[1-3]$/.test(ty) ? " hd" : ""); linkTags(t, dropMeta(shown((tm || REPEAT_RE.test(plain(n.name)) || parseLeads(plain(n.name)).length) && isTask ? stripTime(plain(n.name)) : n.name)) || "(empty)");
+  const t = document.createElement("div"); t.className = "t" + (/^h[1-3]$/.test(ty) ? " hd" : ""); linkTags(t, dropMeta(shown((tm || REPEAT_RE.test(plain(n.name)) || parseLeads(plain(n.name)).length) && isTask ? stripTime(plain(n.name)) : n.name)) || "(empty)", n.name);
   if (isOpened(n)) { el.classList.add("dec"); const dm = document.createElement("span"); dm.className = "decmark"; dm.setAttribute("aria-label", "Decrypted"); dm.textContent = "🔓"; t.prepend(dm); }
   const tbk = isTask ? parseTimeBlock(plain(n.name)) : null;
   if (tbk) t.prepend(tbBadge(n, tbk, est));                       // first in the title, so it floats to the right of its first line
@@ -2910,7 +3010,7 @@ function cardEl(n, bullet, inZoom) {
   body.appendChild(t);
   { const fr = fileRow(n); if (fr) body.appendChild(fr); }
   const note = plain(n.note || "").trim();
-  if (note) { const nn = document.createElement("div"); nn.className = "n"; nn.textContent = showNote(note); body.appendChild(nn); }
+  if (note) { const nn = document.createElement("div"); nn.className = "n"; linkTags(nn, showNote(note), n.note); body.appendChild(nn); }
   if (pr) { const c = document.createElement("span"); c.className = "chip pb pb" + pr; c.textContent = "P" + pr; c.setAttribute("aria-label", PRIO_NAMES[pr] + " priority"); body.appendChild(c); }
   if (est && !tbk && !n.completedAt && !hideEst) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "⏱ " + fmtMins(est); c.setAttribute("aria-label", "Estimate " + fmtMins(est)); body.appendChild(c); }
   if (tm && isTask) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "🔔 " + fmtTime(tm.h, tm.mi); body.appendChild(c); }
@@ -3036,11 +3136,11 @@ function openZoomMenu(n) {
   openSheet((s) => {
     head(s, shown(n.name) || "(empty)");
     if (plainEditable(n)) {
-      sbtn(s, "✎ Edit", () => openEdit(n));
+      sbtn(s, "✎ Edit", () => openEdit(n)); copyItem(s, n);
       if (isTask) sbtn(s, timeOf(plain(n.name)) ? "⏰ Change reminder…" : "⏰ Set reminder…", () => openReminder(n));
       if (isTask) sbtn(s, parseRepeat(plain(n.name)) ? "🔁 Change repeat…" : "🔁 Repeat…", () => openRepeat(n));
       if (isTask && wf.tb) sbtn(s, parseTimeBlock(plain(n.name)) ? "🕐 Change time block…" : "🕐 Time block…", () => openTimeBlock(n));
-    } else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); }
+    } else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); copyItem(s, n); }
     sbtn(s, "› Open", () => zoomInto(n));
     if (up) sbtn(s, "⇤ Out one level", () => zoomMove(n, up, "out one level"));
     const targets = (zkids[top.id] || []).filter((b) => b.id !== n.id && /^(bullets|h[1-3])$/.test(typeOf(b)));
@@ -3138,11 +3238,11 @@ function openMenu(n) {
     const w = whereIs(n.id), tk = key(today());
     const isTask = typeOf(n) === "todo";
     if (editable) {
-      sbtn(s, "✎ Edit", () => openEdit(n));
+      sbtn(s, "✎ Edit", () => openEdit(n)); copyItem(s, n);
       if (isTask) sbtn(s, timeOf(plain(n.name)) ? "⏰ Change reminder…" : "⏰ Set reminder…", () => openReminder(n));
       if (isTask) sbtn(s, parseRepeat(plain(n.name)) ? "🔁 Change repeat…" : "🔁 Repeat…", () => openRepeat(n));
       if (isTask && wf.tb) sbtn(s, parseTimeBlock(plain(n.name)) ? "🕐 Change time block…" : "🕐 Time block…", () => openTimeBlock(n));
-    } else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); }
+    } else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); copyItem(s, n); }
     if (w && w.day && w.day !== tk) sbtn(s, "↦ Move to today", () => moveTo(n, tk));
     sbtn(s, "→ Move to another day…", () => openMove(n));
     if (canMirror() && isTask) sbtn(s, "⧉ Mirror to another day…", () => openMove(n, true));
@@ -3167,6 +3267,7 @@ function openGroupMenu(b) {
     head(s, shown(b.name) || "(untitled)", `A group. Its ${cnt} task${cnt === 1 ? "" : "s"} move with it.`);
     sbtn(s, "› Open", () => zoomInto(b));
     if (plainEditable(b)) sbtn(s, "✎ Rename…", () => openEdit(b));
+    copyItem(s, b); copyAllItem(s, b); linkItems(s, b);
     sbtn(s, "⇡ Move group to top", () => groupToTop(b));
     if (w && w.day !== tk) sbtn(s, "↦ Move group to today", () => moveGroup(b, tk));
     sbtn(s, "→ Move group to another day…", () => openMoveGroup(b));

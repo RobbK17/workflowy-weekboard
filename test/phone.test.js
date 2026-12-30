@@ -162,6 +162,49 @@ places("a change made online is in the saved copy, and signing out leaves none",
   await tab("inbox"); await list("Letter"); await m.evaluate(async () => { const n = allOf[inbox.id].find((x) => x.name === "Letter"); await call("POST", `/nodes/${n.id}`, { name: "Letter, signed" }); await keptSave(); }); await offline(); await tab("inbox"); await list("Letter, signed");
   await m.evaluate(async () => { clearTimeout(keptTimer); keptDirty.clear(); await idbDeleteDb(); }); await m.reload(); await m.locator("#tabs [data-tab=inbox]").waitFor(); await tab("inbox"); await list("No saved copy on this phone yet");      // as Sign out does
 });
+
+/* ---------- Copy text, and web addresses that open (1.6.43) ---------- */
+const LONG = "https://example.com/reports/2027/february/summary-of-everything.html?id=42";
+const COPY = [...PLACES, { in: WED, name: "Read " + LONG + ". Then #tidy @5pm !p2" }, { in: WED, name: 'See <a href="https://workflowy.com/help">the manual</a> (https://a.test/x_(y)) or javascript:alert(1)' }, { in: WED, name: "PIN " + HIDDEN }, { in: WED, name: "Mind the gap https://b.test/ !alld", type: "bullets" }, { in: "Packing !list", name: "Tickets https://c.test/t", type: "bullets" }, { in: "Papers", name: "Links page", type: "bullets", note: "Start\n[docs](https://d.test/docs) and https://e.test/one, end" }];
+function copying(name, fn) {
+  phone(name, async (h) => {
+    const { m, w } = h, id = async (n) => (await w.line(n)).id;
+    await m.evaluate(([a, b, c]) => { for (const [k, x, n] of [["m.inbox", a, "Tray"], ["m.notesLoc", b, "Papers"], ["m.listsLoc", c, "Lists"]]) localStorage.setItem(k, JSON.stringify({ id: x, name: n })); }, [await id("Tray"), await id("Papers"), await id("Lists of mine")]);
+    await m.context().route(/\.test\/|example\.com|workflowy\.com/, (r) => r.fulfill({ body: "site" })); await m.reload(); await h.card("Budget").waitFor(); await until("all read", () => m.evaluate(() => listsLoaded && extrasReady));
+    await m.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.copied = t; } } }));
+    const copied = async (want) => { await until("Copied", () => m.evaluate(() => window.copied != null)); assert.equal(await m.evaluate(() => { const t = window.copied; window.copied = null; return t; }), want); };
+    const opens = async (loc) => { const [p] = await Promise.all([m.context().waitForEvent("page"), loc.tap()]); await p.waitForURL(/^http/); const u = p.url(); await p.close(); return u; };
+    await fn({ ...h, copied, opens, id, tab: (n) => m.locator(`#tabs [data-tab=${n}]`).tap(), sheet: () => m.locator("#sheet").innerText() });
+    assert.deepEqual(await w.writes(), [], "nothing is written");
+  }, COPY);
+}
+copying("Copy text gives the line as it reads, and is not there for locked text", async ({ m, menu, pick, copied, sheet }) => {
+  await menu("Budget"); await pick("Copy text"); await copied("Budget"); assert.equal(await m.locator("#sheet").isVisible(), false);
+  await menu("Read "); await pick("Copy text"); await copied("Read " + LONG + ". Then #tidy");
+  await menu("PIN"); assert.doesNotMatch(await sheet(), /Copy text/); await m.evaluate(() => closeSheet());
+  await m.locator("#list .nl", { hasText: "Mind the gap" }).tap({ position: { x: 5, y: 8 } }); await pick("Copy text"); await copied("Mind the gap https://b.test/");
+});
+copying("Copy with items: a checklist and a group; unlocked text copies without its brackets", async ({ m, tab, copied, pick, card, menu }) => {
+  await m.evaluate((t) => { pass = "x"; passOk = true; decCache.set(t, "4711"); draw(); }, HIDDEN); await menu("PIN"); await pick("Copy text"); await copied("PIN 4711");
+  await m.locator("#list .grp", { hasText: "Alpha" }).locator("[aria-label='Group options']").tap(); await m.locator("#sheet button:enabled", { hasText: "Copy with items" }).tap(); await copied("Alpha\n☐ Release notes");
+  await tab("lists"); await m.locator("[aria-label='Checklist options']").first().tap(); await m.locator("#sheet button:enabled", { hasText: "Copy with items" }).tap(); await copied("Packing\n☐ Socks\n☑ Hat\n- Tickets https://c.test/t");
+});
+copying("without a clipboard (an http address) the older way of copying is used", async ({ m, menu, pick }) => {
+  await m.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); document.addEventListener("copy", () => { window.old = document.activeElement.value; }); });
+  await menu("Budget"); await m.locator("#sheet button", { hasText: "Copy text" }).tap(); await until("copied", () => m.evaluate(() => window.old === "Budget")); await m.locator("#toast", { hasText: /^Copied/ }).waitFor();
+});
+copying("a web address on a line opens the site, and the rest of the line its menu", async ({ m, card, opens }) => {
+  const a = card("Read ").locator("a.wlink"); assert.equal(await a.count(), 1); assert.match(await a.textContent(), /^example\.com\/.*…$/); assert.equal(await opens(a), LONG); assert.equal(await m.locator("#sheet").isVisible(), false);
+  assert.deepEqual(await card("See the manual").locator("a.wlink").evaluateAll((l) => l.map((x) => [x.textContent, x.getAttribute("href"), x.rel])), [["the manual", "https://workflowy.com/help", "noopener noreferrer"], ["a.test/x_(y)", "https://a.test/x_(y)", "noopener noreferrer"]]);
+  assert.equal(await opens(m.locator("#list .nl a.wlink")), "https://b.test/"); await card("Read ").locator(".t").tap({ position: { x: 5, y: 8 } }); await m.locator("#sheet", { hasText: "Edit" }).waitFor();
+});
+copying("a page: Open link at the cursor, the list of links, and Copy page text", async ({ m, tab, pick, copied, opens }) => {
+  await tab("notes"); await m.locator("#list .ncard", { hasText: "Links page" }).locator(".nbody").tap(); const text = m.locator("#noteText"), link = m.locator("#noteLink"), at = (word) => text.evaluate((t, x) => { t.focus(); const i = t.value.indexOf(x) + 2; t.setSelectionRange(i, i); }, word);
+  await at("Start"); await until("no link", async () => !(await link.isVisible())); await at("https://e"); await link.waitFor(); assert.equal(await link.textContent(), "Open link ↗ e.test/one"); assert.equal(await opens(link), "https://e.test/one");
+  await at("https://d"); await until("the other", async () => (await link.getAttribute("href")) === "https://d.test/docs"); await at("Start"); await until("away", async () => !(await link.isVisible()));
+  await m.locator("#noteMenu").tap(); await pick("Links on this page"); assert.deepEqual(await m.locator("#sheet a").evaluateAll((l) => l.map((x) => x.href)), ["https://d.test/docs", "https://e.test/one"]); await m.evaluate(() => closeSheet());
+  await m.locator("#noteMenu").tap(); await pick("Copy page text"); await copied("Start\n[docs](https://d.test/docs) and https://e.test/one, end");
+});
 phone("the tabs at the bottom stand apart from the cards and the page, in light and dark, and can be read", async ({ m }) => {
   await m.evaluate(() => { inbox = { id: "x", name: "Inbox" }; drawTabs(); });
   for (const colorScheme of ["light", "dark"]) {

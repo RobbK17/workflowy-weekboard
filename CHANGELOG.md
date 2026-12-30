@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.43 (2026-12-30)
+
+**The phone page: Copy text, and web addresses that open.**
+
+- **📋 Copy text** is in the **⋯** menu of tasks, Inbox items, groups, sections, checklists and the lines of anything you opened. It copies the text as you see it, without the marks for reminders, repeats and the like. An all-day note has it in its editor.
+- **📋 Copy with items** (groups, sections, checklists) copies the title and the lines right under it, one per line, with ☐ or ☑ before a task.
+- **📋 Copy page text** is in a page's **⋯** menu.
+- **Links:** an `http://` or `https://` address in a task, an Inbox item, a checklist item, an all-day note or a line's note opens the site when you tap it. WorkFlowy's own links (words with an address behind them) do too. Long addresses are shortened on screen only. For the title of a group, section or checklist, **↗ Open** is in its **⋯** menu.
+- **In a page:** put the cursor in an address and **Open link ↗** appears above the text. **⋯ > Links on this page…** lists them all.
+- Locked text is never copied or made a link. Copying also works on an `http://` address, where browsers have no clipboard for pages.
+
+Copy `index.html`, `mobile.html` and `server.js`, then restart.
+
 ## 1.6.42 (2026-12-29)
 
 **Opening a group opens the group.** This works in both looks. Includes Document view 1.7.40.
