@@ -55,14 +55,6 @@ async function loadSource(src, force) {
   } catch (e) { st.todos = []; st.error = e.message; }
   st.loaded = true;
 }
-// A WorkFlowy link ends in the node's short id (12 characters); a full id may also be pasted.
-function parseNodeLink(text) {
-  const t = String(text || "").trim();
-  const full = t.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-  if (full) return full[0].toLowerCase();
-  const all = [...t.matchAll(/(?:^|[^0-9a-f])([0-9a-f]{12})(?![0-9a-f])/gi)];
-  return all.length ? all[all.length - 1][1].toLowerCase() : "";
-}
 async function loadPlan(force) {
   const token = ++planToken;
   const keys = planExtraKeys().filter((k) => force || k === planDay || !(k in cache));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.44">
+<meta name="version" content="1.6.45">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -563,7 +563,8 @@
 </div>
 
 <script>
-const WF_LINK = "https://workflowy.com/#/";
+/*@include web/repeats.js*/
+/*@include web/shared.js*/
 function wfPrefill(el) { el.value = WF_LINK; for (const ev of ["focus", "click"]) el.addEventListener(ev, () => setTimeout(() => { if (el.value === WF_LINK) try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} }, 0)); }
 // ---- Shared settings: with "Share these settings between browsers" on, this browser's preference keys are kept on the server (/d/settings) and read back by the others.
 // dsync is "1" or "0" in this browser. A missing value means the browser's saved data was cleared. The server's `follow` flag then loads the shared choices and turns the switch back on.
@@ -649,7 +650,6 @@ const dsync = (() => {
   setTimeout(() => resume(), 1500);
   return { on, enable, disable, pull, remember };
 })();
-const API = "/api/v1";
 const DAY_NAMES = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MAX_MONTHS_BACK = 60;  // Past due "All" looks back at most this many months (5 years)
 const LOOKAHEAD = 14;    // Upcoming scans this many days past today
@@ -667,13 +667,6 @@ function sameName(a, b) { return a.trim().toLowerCase() === b.trim().toLowerCase
 const LEGACY_NOTES = "WB-Notes";
 const isNotesName = (text) => sameName(text, notesName) || sameName(text, LEGACY_NOTES);
 const findNotesBullet = (nodes) => nodes.find((n) => sameName(plain(n.name), notesName)) || nodes.find((n) => sameName(plain(n.name), LEGACY_NOTES)) || null;
-// An all-day note is a plain bullet on the day marked "!alld" (hidden like the other markers); "!alld1" to "!alld9" also sets its order, lowest first.
-const ALLD_RE = /(^|\s)!alld([1-9])?(?=$|[\s.,;!?)<])/i;
-const alldMark = (n) => { const m = ALLD_RE.exec(plain(n.name)); return m ? { n: m[2] ? Number(m[2]) : 0, text: "!alld" + (m[2] || "") } : null; };
-const stripAlld = (t) => String(t || "").replace(new RegExp(ALLD_RE.source, "gi"), (m, lead) => (lead ? " " : "")).replace(/\s{2,}/g, " ").trim();
-// A checklist is a plain bullet marked "!list" (hidden like the other markers): a note with tick boxes. It is never a group card on the board.
-const LIST_RE = /(^|\s)!list(?=$|[\s.,;!?)<])/i;
-const isChecklist = (n) => LIST_RE.test(plain(n.name));
 
 const cache = {};        // dateKey -> sorted node array
 const dayBullets = {};   // dateKey -> plain bullets / headings under that day (they may hold tasks; see Nested)
@@ -715,55 +708,17 @@ async function wfSave(k, v) {
 
 /* ---------- Priorities and time estimates ----------
    "!p1" to "!p4" in a task's text is its priority (1 urgent, 2 high, 3 medium, 4 low; none is normal), and "~45m", "~1h",
-   "~1h30m" or "~1.5h" its time estimate. Like reminder times they live in the task text, so they travel with it in WorkFlowy. */
-const PRIO_RE = /(^|\s)!p([1-4])(?=$|[\s.,;!?)<])/i;
-const EST_RE = /(^|\s)~(?:(\d{1,2}(?:\.\d{1,2})?)h(?:(\d{1,2})m)?|(\d{1,3})m)(?=$|[\s.,;!?)<])/i;
-// Time blocking: "^9am", "^9:30am", "^14:00" in task text schedules it for that time
-const TIME_BLOCK_RE = /(^|\s)\^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?=$|[\s.,;!?)<])/i;
-const PRIO_NAMES = ["Normal", "Urgent", "High", "Medium", "Low"];
-const PRIO_RANK = [3.5, 1, 2, 3, 4];                       // no priority sorts between medium and low
+   "~1h30m" or "~1.5h" its time estimate. Like reminder times they live in the task text, so they travel with it in WorkFlowy.
+   Reading and writing these marks is in shared.js. */
 const EST_PICKS = [15, 30, 45, 60, 120, 180];
-function parsePrio(text) { const m = PRIO_RE.exec(String(text || "")); return m ? Number(m[2]) : 0; }
-function parseEst(text) {
-  const m = EST_RE.exec(String(text || ""));
-  if (!m) return 0;
-  return m[4] ? Number(m[4]) : Math.round(Number(m[2]) * 60) + Number(m[3] || 0);
-}
-function parseTimeBlock(text) {
-  const m = TIME_BLOCK_RE.exec(String(text || ""));
-  if (!m) return null;
-  let h = Number(m[2]), mi = Number(m[3] || 0);
-  const ampm = (m[4] || "").toLowerCase();
-  if (ampm === "pm" && h < 12) h += 12;
-  else if (ampm === "am" && h === 12) h = 0;
-  if (h > 23 || mi > 59) return null;
-  return { h, mi, mins: h * 60 + mi };
-}
 function fmtTimeBlock(h, mi) {
   const h12 = h % 12 || 12;
   const suffix = h < 12 ? " AM" : " PM";
   return mi ? `${h12}:${String(mi).padStart(2, "0")}${suffix}` : `${h12}${suffix}`;
 }
-function timeBlockToken(h, mi) {
-  if (h >= 12) return `^${h}:${String(mi).padStart(2, "0")}`;
-  return mi ? `^${h}:${String(mi).padStart(2, "0")}am` : `^${h}am`;
-}
 const prioOf = (n) => parsePrio(plain(n.name));
 const estOf = (n) => parseEst(plain(n.name));
 const timeBlockOf = (n) => parseTimeBlock(plain(n.name));
-function fmtMins(m) { const h = Math.floor(m / 60), r = m % 60; return h ? h + "h" + (r ? " " + r + "m" : "") : r + "m"; }
-function estToken(m) { const h = Math.floor(m / 60), r = m % 60; return "~" + (h ? h + "h" + (r ? r + "m" : "") : r + "m"); }
-function withMarker(raw, re, token) {                     // the stored name with one kind of marker replaced (or removed when token is "")
-  // The marker may sit inside formatting (<b>!p1</b>) or follow a non-breaking space, so those count as a boundary too.
-  // Every alternative's lead group is widened (TIME_RE has two), and the lead is read from the match itself, since it may be in any group.
-  const src = re.source.replaceAll("(^|\\s)", "(^|\\s|>|&nbsp;)");
-  const cleared = String(raw || "").replace(new RegExp(src, "gi"), (m) => { const l = /^(?:>|&nbsp;|\s)/.exec(m); return !l ? "" : l[0] === ">" ? ">" : " "; })
-    .replace(/<(b|i|u|strong|em|span)[^>]*><\/\1>/gi, "").replace(/\s{2,}/g, " ").trim();
-  return token ? `${cleared} ${token}` : cleared;
-}
-const BLK_RE = /(^|\s)!blk(?=$|[\s.,;!?)<])/i;        // marks a block that came from the day template; it is marked done by itself once its time has passed
-const LEAD_RE = /(^|\s)!(1[hdw])(?=$|[\s.,;!?)<])/gi;  // early alerts: !1h, !1d, !1w ("<" so a marker inside formatting, <b>!1d</b>, still counts)
-const TIME_RE = /(^|\s)@(\d{1,2})(?::(\d{2}))?\s?([ap])\.?m\.?(?=$|[\s.,;!?)<])|(^|\s)@(\d{1,2}):(\d{2})(?=$|[\s.,;!?)<])/i;  // @9am, @9:00am, @09:00, @14:30
 const dropMeta = (s) => withMarker(withMarker(withMarker(withMarker(withMarker(withMarker(withMarker(withMarker(s, PRIO_RE, ""), EST_RE, ""), TIME_BLOCK_RE, ""), BLK_RE, ""), LIST_RE, ""), ALLD_RE, ""), LEAD_RE, ""), TIME_RE, "");
 // Tags (priority, estimate, time, reminder, repeat) are changed in the text WorkFlowy has now, not in the copy this page
 // read earlier, so words edited elsewhere meanwhile stay. liveNode: { name, note, completedAt }, or null for
@@ -777,11 +732,6 @@ async function liveNode(n) {
   }
   const srv = one && (one.node || one);
   return srv && typeof srv === "object" && typeof srv.name === "string" ? { name: srv.name, note: srv.note == null ? "" : String(srv.note), completedAt: srv.completedAt || null } : null;
-}
-const liveName = async (n) => { const l = await liveNode(n); return l ? l.name : n.name || ""; };
-// `text` with its tags of these kinds replaced by the ones in `from` (none there: removed)
-function takeMarks(text, from, kinds) {
-  return kinds.reduce((t, re) => withMarker(t, re, [...plain(from).matchAll(new RegExp(re.source, "gi"))].map((m) => m[0].trim()).join(" ")), text);
 }
 async function setMeta(n, k, bullet, which, value) {      // which: "prio" (0 to 4, 0 = none) or "est" (minutes, 0 = none)
   if (!wfGate("mark")) return;
@@ -850,12 +800,7 @@ function key(d) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
-function keyToDate(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); }
-function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function todayDate() { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
-function plain(html) {
-  return new DOMParser().parseFromString(html || "", "text/html").body.textContent;
-}
 
 /* ---------- Add-on hooks and encrypted-text display ----------
    Encrypted text from the Encryption add-on looks like "wbenc1." followed by letters, digits, "-" and "_". The board
@@ -879,27 +824,6 @@ const boardHooks = (() => {
     async pipe(name, value, ctx) { for (const fn of list[name] || []) value = await fn(value, ctx); return value; },
   };
 })();
-/* The Notes window has its own places for add-ons (the Markdown add-on uses them; the phone page has the same ones):
-     wbNotes.mount((ctx) => { ... })     runs once the window exists. ctx: { text (the note's <textarea>), bar (a hidden strip above it),
-                                         view (a hidden area in its place), box (the editor column),
-                                         refreshList() (redraws the list, e.g. after a snippet setting changes) }
-     wbNotes.onState((s) => { ... })     runs whenever the open note or its state changes (not on every keystroke).
-                                         s: { shown (window open), id, rev (changes each time a note is loaded or unlocked), readOnly,
-                                         locked (has encrypted text that is still locked), whole (all of it is encrypted), unlocked (readable ⟦ ⟧ text is open) }
-     wbNotes.snippet((text, note) => text)   rewrites the preview line shown for a note in the list (shown text only, never saved)
-   With nothing registered these do nothing. A failing hook is logged and skipped. */
-const wbNotes = (() => {
-  const mounts = [], states = [], snips = []; let ctx = null, last = "";
-  const safe = (fn, ...a) => { try { return fn(...a); } catch (e) { console.error("Add-on notes hook failed:", e); } };
-  return {
-    mount(fn) { if (typeof fn !== "function") return; if (ctx) safe(fn, ctx); else mounts.push(fn); },
-    onState(fn) { if (typeof fn === "function") states.push(fn); },
-    snippet(fn) { if (typeof fn === "function") snips.push(fn); },
-    start(c) { ctx = c; for (const fn of mounts.splice(0)) safe(fn, ctx); },
-    state(s) { if (!states.length) return; const sig = JSON.stringify(s); if (sig === last) return; last = sig; for (const fn of states) safe(fn, s); },
-    shorten(text, note) { for (const fn of snips) { const r = safe(fn, text, note); if (typeof r === "string") text = r; } return text; },
-  };
-})();
 function showError(msg) {
   const el = document.getElementById("error");
   el.textContent = ""; el.style.display = msg ? "flex" : "none";
@@ -916,6 +840,7 @@ function busyMessage(text) {
   return "WorkFlowy is busy: too many requests at once. " + (wait > 0 ? `Wait about ${wait} second${wait === 1 ? "" : "s"} and try again.` : "Wait a few seconds and try again.");
 }
 let writeSeq = 0;      // goes up when a change starts and when it ends, so a quiet refresh knows that what it read may be old
+const callLive = (...a) => call(...a);                      // for shared.js: the board keeps no saved copy
 async function call(method, path, body) {
   if (method === "GET") return callNow(method, path, body);
   writeSeq++;
@@ -1251,60 +1176,10 @@ function entryUntimedPin(e) {
   if (e.kind === "group") return e.r > 0 && e.r < PRIO_RANK[0];
   return prioOf(e.n) > 0;
 }
-function entryId(e) { return e.kind === "group" ? e.b.id : e.n.id; }
 function entryFree(e) {
   if (e.tb < 9999 || e.kind === "nested") return false;
   if (e.kind === "group") return !(prefs.prioSort && e.r > 0 && e.r < PRIO_RANK[0]);
   return !(prefs.prioSort && prioOf(e.n) > 0);
-}
-function placeManual(sorted, order) {
-  const free = [], rest = [];
-  let at = -1;
-  for (const e of sorted) {
-    if (entryFree(e)) { if (at < 0) at = rest.length; free.push(e); }
-    else rest.push(e);
-  }
-  if (at < 0) return sorted;
-  if (!order || !order.length) { rest.splice(at, 0, ...free); return rest; }
-  // Locked rows keep clock and priority order. Free rows sit where the save put them,
-  // including in a gap between two time blocks.
-  const lockedIds = new Set(rest.map(entryId));
-  const freeById = new Map(free.map((e) => [entryId(e), e]));
-  const result = [];
-  let li = 0;
-  const used = new Set();
-  for (const id of order) {
-    if (lockedIds.has(id)) {
-      const idx = rest.findIndex((e) => entryId(e) === id);
-      if (idx >= li) while (li <= idx) result.push(rest[li++]);
-    } else if (freeById.has(id) && !used.has(id)) {
-      result.push(freeById.get(id));
-      used.add(id);
-    }
-  }
-  if (li < rest.length) {
-    const extra = rest.slice(li);
-    let insertAt = result.length;
-    if (li > 0) {
-      const anchor = entryId(rest[li - 1]);
-      const ai = result.findIndex((e) => entryId(e) === anchor);
-      insertAt = ai < 0 ? result.length : ai + 1;
-    }
-    result.splice(insertAt, 0, ...extra);
-  }
-  const leftovers = free.filter((e) => !used.has(entryId(e)));
-  if (leftovers.length) {
-    leftovers.sort((a, b) => a.p - b.p || a.s - b.s);
-    let insertAt = result.length;
-    if (at === 0) insertAt = 0;
-    else {
-      const anchor = entryId(rest[at - 1]);
-      const ai = result.findIndex((e) => entryId(e) === anchor);
-      insertAt = ai < 0 ? result.length : ai + 1;
-    }
-    result.splice(insertAt, 0, ...leftovers);
-  }
-  return result;
 }
 // 0-based WorkFlowy position: where `id` lands among every sibling of the day
 // (notes, bullets and completed lines included), counted in priority order
@@ -3052,80 +2927,6 @@ async function reloadAfter() {
 
 
 /* ---------- Editing a line in place (keeps bold, links and other formatting) ---------- */
-
-// WorkFlowy stores formatting as markup inside the text. These helpers let you edit just the visible words.
-const entityCache = {};
-function decodeEntity(e) {
-  return entityCache[e] || (entityCache[e] = new DOMParser().parseFromString(e, "text/html").body.textContent);
-}
-// Splits stored text into tags (no visible text), <br> (a line break), entities like &amp; and ordinary characters.
-function tokenize(raw) {
-  const out = [];
-  for (const m of String(raw || "").matchAll(/<br\s*\/?>|<[^>]*>|&(?:#\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);|[\s\S]/gi)) {
-    const r = m[0];
-    if (/^<br/i.test(r)) out.push({ raw: r, text: "\n" });
-    else if (r.length > 1 && r[0] === "<") out.push({ raw: r, text: "" });
-    else if (r.length > 1 && r[0] === "&") out.push({ raw: r, text: decodeEntity(r) });
-    else out.push({ raw: r, text: r });
-  }
-  return out;
-}
-const visibleText = (raw) => (/[<&]/.test(raw || "") ? tokenize(raw).map((t) => t.text).join("") : String(raw || ""));
-const escapeMarkup = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-// Plain typed text, ready to store. WorkFlowy keeps names and notes as HTML, and one stray "<" (even "a < b") makes it show the whole line
-// as empty: text with a "<" or something like "&lt;" in it is escaped, everything else ("AT&T") is sent as typed.
-const typedText = (s) => (/<|&(?:#|(?:lt|gt|amp|quot|nbsp|copy|reg)\b)/i.test(s) || visibleText(s) !== s ? escapeMarkup(s) : s);
-
-// A page's text (a note) as you read and type it, and back. A "<" that isn't one of WorkFlowy's own tags is text (pages saved before 1.6.19 have it bare).
-const LONE_LT = /<(?!\/?(?:a|b|i|u|s|em|strong|del|mark|code|span|time|mention|br|sub|sup)(?:\s(?:"[^"<]*"|'[^'<]*'|[^"'<>])*)?\/?>)/gi;
-const pageText = (raw) => visibleText(String(raw || "").replace(LONE_LT, "&lt;"));
-const pageStored = (raw, text) => (text === "" ? "" : applyEdit(String(raw || "").replace(LONE_LT, "&lt;"), text));      // formatting it already had is kept
-
-// The stored text to save after the visible words were changed from what visibleText(raw) gave to `next`.
-// Plain text is sent as typed. Formatted text keeps its tags: only the words that changed are replaced.
-function applyEditCore(raw, next) {
-  const toks = tokenize(raw);
-  const old = toks.map((t) => t.text).join("");
-  if (old === next) return raw;
-  if (!toks.some((t) => t.raw !== t.text)) return typedText(next);
-  let p = 0;
-  while (p < old.length && p < next.length && old[p] === next[p]) p++;
-  let s = 0;
-  while (s < old.length - p && s < next.length - p && old[old.length - 1 - s] === next[next.length - 1 - s]) s++;
-  const delStart = p, delEnd = old.length - s, insert = escapeMarkup(next.slice(p, next.length - s));
-  const pureInsert = delStart === delEnd;
-  let pos = 0, out = "", inserted = false;
-  if (pureInsert && delStart === 0) { out = insert; inserted = true; }   // typing at the very start
-  for (const t of toks) {
-    if (!t.text.length) { out += t.raw; continue; }          // tags stay where they are
-    const a = pos, b = pos + t.text.length;
-    pos = b;
-    if (!pureInsert && !inserted && a >= delStart) { out += insert; inserted = true; }   // replacing: new words go where the old ones were
-    if (a >= delStart && b <= delEnd && !pureInsert) continue;   // a removed character
-    out += t.raw;
-    if (pureInsert && !inserted && b === delStart) { out += insert; inserted = true; }   // typing continues the formatting of the character before
-  }
-  if (!inserted) out += insert;
-  return visibleText(out) === next ? out : escapeMarkup(next);   // safety net: never save something that reads differently
-}
-// Dates (a <time> tag) are kept whole: the words around them are edited separately, so an edit before and after a date never pulls words into it.
-function applyEdit(raw, next) {
-  const spans = [...String(raw || "").matchAll(/<time\b[^>]*>[^<]*<\/time>/gi)];
-  if (!spans.length) return applyEditCore(raw, next);
-  const parts = []; let at = 0;
-  for (const m of spans) { parts.push({ raw: raw.slice(at, m.index) }, { raw: m[0], atom: true }); at = m.index + m[0].length; }
-  parts.push({ raw: raw.slice(at) });
-  let pos = 0; const pieces = [];
-  for (let i = 0; i < parts.length; i++) {
-    const p = parts[i];
-    if (p.atom) { const w = visibleText(p.raw), j = next.indexOf(w, pos); if (!w || j < 0) return applyEditCore(raw, next); pieces.push(next.slice(pos, j)); pos = j + w.length; }
-  }
-  pieces.push(next.slice(pos));
-  let out = "", k = 0;
-  for (const p of parts) { if (p.atom) out += p.raw; else out += applyEditCore(p.raw, pieces[k++]); }
-  return visibleText(out) === next ? out : applyEditCore(raw, next);
-}
-
 // Replaces the line's text with editing boxes (title, and its note). Enter saves, Esc cancels, clicking away saves.
 function startEdit(n, textEl, onSaved, onClose, opts) {
   const origName = n.name || "", origNote = n.note || "";
@@ -3493,14 +3294,11 @@ document.addEventListener("keydown", (e) => {
    Undo, bulk select, rollover, date words, Done window and Plan day
    ==================================================================================================== */
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const shortName = (n) => { const t = (dropMeta(shownName(n.name)) || "").trim() || "(empty)"; return t.length > 40 ? t.slice(0, 39) + "…" : t; };
 const dayLabel = (k) => (ISO_DAY.test(k) ? keyToDate(k).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : sourceName(k));   // a plan source (Inbox...) shows its own name
 
 /* ---------- Reminders ----------
    A time in a task's text ("Call dentist @2:30pm" or "@14:30") is a reminder for the day the task sits on. */
-// #tags and @people in a task's text: grey and underlined like in WorkFlowy; a click searches for the word. (@2:30pm and @9 are reminder times, not people.)
-const WTAG_RE = /(^|[\s(])([#@][A-Za-z_][\w-]*)/g;
 // A task that points at a line of the outline (Document view's "Send to a day" puts the line's WorkFlowy address in the
 // note) gets a ↗ on its card. On the WorkFlowy board it opens WorkFlowy; on a standalone board the Standalone add-on
 // opens the line in Document view instead.
@@ -3701,13 +3499,6 @@ async function reloadParents(parents) {
   if (ids.includes(pageKey())) loadPage();                 // the Daily page shows that day too, so it follows the move
 }
 
-// WorkFlowy asked to wait (429): wait as long as it says, a few times, instead of stopping halfway.
-async function patient(fn) {
-  for (let k = 0; ; k++) {
-    try { return await fn(); }
-    catch (e) { if (!e.retryAfter || k >= 3) throw e; await new Promise((r) => setTimeout(r, Math.min(15, e.retryAfter) * 1000 + 200)); }
-  }
-}
 // One change per item, in order, stopping at the first that fails. If some were done, says which, so they can still be undone.
 async function eachItem(items, fn, wait = patient) {
   const done = [];
@@ -3720,33 +3511,6 @@ async function eachItem(items, fn, wait = patient) {
 const SKIPPED = {};
 const deleteItem = (id) => call("DELETE", `/nodes/${id}`).then((r) => { unsavedText.delete(id + "|name"); unsavedText.delete(id + "|note"); return r; }).catch((e) => { if (/\(404\)/.test(e.message || "")) return SKIPPED; throw e; });      // already gone: nothing to delete, or to bring back
 const partly = (verb, r, total) => new Error(`${verb} ${r.done.length} of ${total}, then stopped: ${r.failed.message}`);
-
-// Where lines were among their siblings before a move or delete, so Undo puts them back there and not at the end. items: [{ id, parent }].
-async function keepPlaces(items) {
-  const read = async (p) => { const d = await patient(() => call("GET", `/nodes?parent_id=${encodeURIComponent(p)}`)); return ((d && d.nodes) || []).slice().sort((a, b) => a.priority - b.priority).map((n) => n.id); };
-  const was = new Map(), came = new Map(); let now = new Map();
-  for (const p of new Set(items.map((i) => i.parent).filter(Boolean))) { try { was.set(p, await read(p)); } catch (e) { /* not known: Undo puts it at the end */ } }
-  return {
-    begin() { now = new Map(); },                            // each Undo looks at the list as it is then
-    async at(p, id) {                                        // the position to give it; null when it is there already
-      const old = was.get(p), i = old ? old.indexOf(id) : -1; if (i < 0) return "bottom";
-      try { if (!now.has(p)) now.set(p, await read(p)); } catch (e) { return "bottom"; }
-      const list = now.get(p), find = (x) => list.indexOf(came.get(x) || x);
-      if (find(id) >= 0) return null;
-      for (let j = i - 1; j >= 0; j--) { const k = find(old[j]); if (k >= 0) return k + 1; }
-      for (let j = i + 1; j < old.length; j++) { const k = find(old[j]); if (k >= 0) return k; }
-      return "bottom";
-    },
-    put(p, id, pos, newId) {                                 // it is back (a deleted line under a new id)
-      if (newId) came.set(id, newId);
-      const list = now.get(p); if (list) list.splice(pos === "bottom" ? list.length : pos, 0, newId || id);
-    },
-    async back(p, id) {                                      // moves one line back
-      const pos = await this.at(p, id); if (pos === null) return;
-      await patient(() => call("POST", `/nodes/${id}/move`, { parent_id: p, position: pos })); this.put(p, id, pos);
-    },
-  };
-}
 
 // Move tasks (or a group's bullet) to the bottom of a day. items: [{ id, from, name }]. Remembered for Undo.
 async function moveMany(items, dest) {
@@ -3762,37 +3526,6 @@ async function moveMany(items, dest) {
   if (r.failed) throw partly("Moved", r, all.length);
 }
 
-// A copy of a node and everything under it, so a delete can be undone (the restored copy gets new ids).
-async function snapshotTree(n) {
-  const budget = { left: 300, cut: false };
-  const walk = async (node, depth) => {
-    const snap = { name: node.name, note: node.note || "", layoutMode: (node.data && node.data.layoutMode) || "bullets", completedAt: node.completedAt || null, files: (node.data && node.data.files) || null, children: [] };
-    if (depth >= 12) { snap.cut = true; return snap; }
-    const data = await call("GET", `/nodes?parent_id=${node.id}`);
-    const kidsList = ((data && data.nodes) || []).slice().sort((a, b) => a.priority - b.priority);
-    for (const c of kidsList) {
-      if (budget.left <= 0) { budget.cut = true; break; }
-      budget.left--;
-      snap.children.push(await walk(c, depth + 1));
-    }
-    return snap;
-  };
-  const top = await walk(n, 0);
-  top.truncated = budget.cut;
-  return top;
-}
-// What it has made is noted on the copy itself: after a failure, calling it again goes on where it stopped instead of adding lines twice.
-async function restoreTree(parent, s, run, position) {
-  run = run || patient;
-  const body = { parent_id: parent, name: s.name, layoutMode: s.layoutMode, position: position === undefined || position === null ? "bottom" : position };
-  if (s.note) body.note = s.note;
-  if (s.files) body.files = s.files;                       // standalone: its files come back with it
-  if (!s.madeId) { const res = await run(() => call("POST", "/nodes", body)); s.madeId = res && res.item_id; }
-  const id = s.madeId;
-  if (id && s.completedAt && !s.madeDone) { await run(() => call("POST", `/nodes/${id}/complete`)); s.madeDone = true; }
-  if (id) for (const c of s.children) await restoreTree(id, c, run);
-  return id;
-}
 // items: [{ id, parent, node }]
 async function deleteMany(items) {
   const copies = new Map();

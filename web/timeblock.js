@@ -743,27 +743,6 @@ const calFreeOn = () => { try { return localStorage.getItem("calFree") !== "0"; 
 const calTime = (m) => fmtTimeBlock(Math.floor(m / 60) % 24, m % 60);
 const calVisibleKeys = () => [...new Set([...weekDays().map(key), ...fullWeekKeys()])];
 const calRedraw = () => { render(); if (tbPanelDay) renderTimelinePanel(); };
-function calSplit(ev) {                                   // a timed event as one piece per local day, in minutes since that day's midnight
-  const out = [], end = Math.max(ev.end, ev.start + 15 * 60000);
-  let d = new Date(ev.start); d.setHours(0, 0, 0, 0);
-  for (let guard = 0; guard < 14 && d.getTime() < end; guard++) {
-    const next = new Date(d); next.setDate(next.getDate() + 1);
-    const s = Math.max(ev.start, d.getTime()), e = Math.min(end, next.getTime());
-    if (e > s) { const sd = new Date(s), ed = new Date(e); out.push({ k: key(d), s: sd.getHours() * 60 + sd.getMinutes(), e: e >= next.getTime() ? 1440 : ed.getHours() * 60 + ed.getMinutes() }); }
-    d = next;
-  }
-  return out;
-}
-function calBuild(events, from, to) {
-  const by = {}; for (const c of CAL.cals) by[c.id] = c;
-  for (let k = from, g = 0; k <= to && g < 70; k = calAddDay(k, 1), g++) { CAL.days[k] = { all: [], timed: [] }; CAL.loaded[k] = Date.now(); }
-  for (const ev of events) {
-    const c = by[ev.cal] || {}, base = { id: ev.id, title: ev.title, loc: ev.loc || "", busy: ev.busy !== false, color: c.color || "#4285f4", cal: c.name || "" };
-    if (ev.allDay) { for (let k = ev.startKey, g = 0; k <= ev.endKey && g < 70; k = calAddDay(k, 1), g++) if (CAL.days[k] && k >= from && k <= to) CAL.days[k].all.push(base); }
-    else for (const seg of calSplit(ev)) if (CAL.days[seg.k] && seg.k >= from && seg.k <= to) CAL.days[seg.k].timed.push({ ...base, s: seg.s, e: seg.e });
-  }
-  for (let k = from, g = 0; k <= to && g < 70; k = calAddDay(k, 1), g++) CAL.days[k].timed.sort((a, b) => a.s - b.s || a.e - b.e);
-}
 async function calEnsure(keys, done, force) {             // fetch the days that are missing or older than ten minutes, then call done
   if (!force && Date.now() < CAL.offUntil) return;
   const need = keys.filter((k) => force || !CAL.loaded[k] || Date.now() - CAL.loaded[k] > CAL_STALE_MS);

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.45 (2026-12-30)
+
+**Undo keeps its word.**
+
+- **Board:** Undo of a delete brings back up to 12 levels under a line. When there were more, the message with the Undo button now says that part of it can't be restored, as the phone page already did.
+- **Board:** when WorkFlowy doesn't confirm a line that Undo puts back, the board says so and lets you try again. Before, it said "Undone".
+- **Phone page:** when WorkFlowy is busy, Undo waits and goes on by itself. Before, it stopped and you had to tap Undo again.
+- **One copy of the shared code:** the board and the phone page each had their own copy of the code for formatted text, the marks in a task, mirrors, files and Undo. It is now in `web/shared.js`, so a fix reaches both.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## 1.6.44 (2026-12-30)
 
 **Nothing changes on screen.** More of `index.html` moved into `web/`, which makes the board easier to work on: the styles, Search, mirrors, reminders and repeats, Reports, Plan day, the Inbox, Pages, Groups and the sidebar widgets. The server puts them back as it serves the page, so the browser gets the same page as before.

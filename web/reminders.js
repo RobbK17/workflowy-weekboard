@@ -1,6 +1,6 @@
 const REPEAT_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V6a2 2 0 0 1 2-2h8"/><path d="M11 2l2 2-2 2"/><path d="M13 9v1a2 2 0 0 1-2 2H3"/><path d="M5 14l-2-2 2-2"/></svg>';
 const BELL_ICON = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M4 11V7a4 4 0 018 0v4l1 1.5H3zM6.5 14a1.5 1.5 0 003 0"/></svg>';
-// Reminder times: "@9am", "@9:00am", "@09:00", "@14:30" — TIME_RE defined above with the other marker regexes.
+// Reminder times: "@9am", "@9:00am", "@09:00", "@14:30" — TIME_RE is in shared.js with the other marker regexes.
 function parseTime(text) {
   const m = TIME_RE.exec(text || "");
   if (!m) return null;
@@ -17,39 +17,8 @@ function parseTag(raw) {                                  // WorkFlowy's own dat
   if (!a.startYear || !a.startMonth || !a.startDay || a.startHour === undefined || a.startMinute === undefined) return null;
   return { key: `${a.startYear}-${pad2(a.startMonth)}-${pad2(a.startDay)}`, h: a.startHour, mi: a.startMinute, fromTag: true };
 }
-// Early alerts: "!1h", "!1d", "!1w" — LEAD_RE defined above with the other marker regexes.
-const LEADS = [["1h", "1 hour"], ["1d", "1 day"], ["1w", "1 week"]];
-function parseLeads(text) { const o = new Set(); for (const m of String(text || "").matchAll(LEAD_RE)) o.add(m[2].toLowerCase()); return LEADS.map((x) => x[0]).filter((c) => o.has(c)); }
-// Repeating tasks: "!every week" (see the server) makes the next copy ahead of time. Shown as a badge, not as text.
-const DOW_PAT = "mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?";
-const REPEAT_RE = new RegExp(`(^|\\s)!every\\s+(weekdays|month-end|(?:\\d+\\s*)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:\\s*,\\s*(?:${DOW_PAT}))*)(?:\\s+until\\s+(\\d{4}-\\d{2}-\\d{2}))?(?:\\s+x(\\d+))?(?=$|[\\s.,;!?)<])`, "i");
-const DOW3 = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-function parseRepeat(text) {
-  const m = REPEAT_RE.exec(String(text || ""));
-  if (!m) return null;
-  const spec = m[2].toLowerCase().replace(/\s+/g, " ");
-  let kind, nn = 1, days = null;
-  if (spec === "weekdays") kind = "weekdays";
-  else if (spec === "month-end") kind = "month-end";
-  else if (/^(\d+)?\s*(day|week|month|year)s?$/.test(spec)) { const q = /^(\d+)?\s*(day|week|month|year)s?$/.exec(spec); nn = Math.max(1, Number(q[1] || 1)); kind = q[2]; }
-  else { kind = "dows"; days = [...new Set(spec.split(/\s*,\s*/).map((d) => DOW3.indexOf(d.slice(0, 3))))].sort((x, y) => x - y); }
-  return { kind, n: nn, days, spec: m[2], until: m[3] || null, count: m[4] ? Number(m[4]) : null, token: m[0] };
-}
-function repeatLabel(r) {
-  let t;
-  if (r.kind === "weekdays") t = "weekdays";
-  else if (r.kind === "month-end") t = "last day of the month";
-  else if (r.kind === "dows") t = "every " + r.days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(", ");
-  else if (r.n === 1) t = { day: "daily", week: "weekly", month: "monthly", year: "yearly" }[r.kind];
-  else t = `every ${r.n} ${r.kind}s`;
-  if (r.until) t += ", until " + r.until;
-  if (r.count) t += `, ${r.count} left`;
-  return t;
-}
-function dropRepeat(s) { return String(s || "").replace(REPEAT_RE, (m, lead) => (lead ? " " : "")).replace(/\s{2,}/g, " ").trim(); }
 function dropLeads(s) { return dropRepeat(String(s || "").replace(LEAD_RE, (m) => (/^\s/.test(m) ? " " : "")).replace(/\s{2,}/g, " ").trim()); }
 function dropTime(s) { return dropLeads(s.replace(TIME_RE, (m) => (/^\s/.test(m) ? " " : "")).replace(/\s{2,}/g, " ").trim()); }
-function fmtTime(h, mi) { return new Date(2000, 0, 1, h, mi).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 const pad2 = (n) => String(n).padStart(2, "0");
 
 async function setReminder(n, k, bullet, hhmm, after, leads) {       // leads: the early alerts to keep, like ["1d"]; left out = keep the ones already there

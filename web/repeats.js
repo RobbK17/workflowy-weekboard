@@ -1,4 +1,5 @@
-/* Reads a repeat ("!every 2 weeks until 2027-06-01") and says it in words. Used by /capture; the board and the phone page still have their own copy. */
+/* Reads a repeat ("!every 2 weeks until 2027-06-01") and says it in words. The server makes the next copy ahead of time.
+   Used by the board, the phone page and /capture. */
 const DOW_PAT = "mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?";
 const REPEAT_RE = new RegExp(`(^|\\s)!every\\s+(weekdays|month-end|(?:\\d+\\s*)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:\\s*,\\s*(?:${DOW_PAT}))*)(?:\\s+until\\s+(\\d{4}-\\d{2}-\\d{2}))?(?:\\s+x(\\d+))?(?=$|[\\s.,;!?)<])`, "i");
 const DOW3 = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
