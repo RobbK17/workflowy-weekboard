@@ -398,7 +398,7 @@ Phones open the phone page (`/m`); tablets 820px wide or narrower do too, while 
 - **What does not lift.** A time-blocked task, a priority pin while **Sort by priority** is on, and a task inside a group stay put. Press the group title to move the group as one row. The checkbox and ⋯ do not start a drag. Moving your finger before the half-second is up scrolls the list instead.
 - **Between time blocks.** A task that does lift can be dropped between two time-blocked tasks. The timed tasks stay in clock order.
 - **Priority pins above time blocks.** In **⋯ > Settings**, under **Sort by priority**. Off by default. On, untimed priority tasks sit above the clock. A task with a time stays at that time.
-- **Other gestures.** A sideways swipe still changes the day. Tap a task, or ⋯, and **Move to another day…** still moves it to another day, time block included. Zoom, Inbox, Past due, Upcoming and Pages do not reorder this way.
+- **Other gestures.** A sideways swipe still changes the day. Tap a task, or ⋯, and **Move or copy to…** still moves it to another day, time block included. Zoom, Inbox, Past due, Upcoming and Pages do not reorder this way.
 
 **On the phone page (1.5.3): Time blocks and hiding estimates**
 
@@ -421,6 +421,8 @@ Phones open the phone page (`/m`); tablets 820px wide or narrower do too, while 
 
 - **Copy a line:** tap its **⋯**, then **📋 Copy text**. An all-day note has the button in its editor.
 - **Copy a whole list:** **📋 Copy with items** in the **⋯** of a checklist, group or section copies the title and the lines right under it, with ☐ or ☑ before a task.
+- **Move or copy to…:** **→ Move or copy to…** in the **⋯** of a task, group, section, checklist or opened line lists the next days (or any date), the Inbox, Checklists, a group, the documents you opened last in Document view, and a search for any other line. **Move** takes everything inside along, with notes, links and mirrors. **Copy** leaves the original where it is; a repeat isn't copied, nor are tables, attached files, or more than 300 lines or 12 levels. **Undo** takes either back.
+- **To Checklists:** a checklist on a day moves there, and **Keep showing it on…** leaves it on its day too. A group can become a new checklist; its plain bullets can become tasks, so every line has a tick box. A single task or line goes into the checklist you choose.
 - **Copy a page:** open it, then **⋯ > Copy page text**.
 - **Open a web address:** tap it. Tapping the rest of the line opens its menu as before. In a page, put the cursor in the address and tap **Open link ↗**, or use **⋯ > Links on this page…**.
 - **Encrypted text** is only copied while it is unlocked, and is copied readable.

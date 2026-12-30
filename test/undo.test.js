@@ -19,6 +19,6 @@ board("Undo of a delete that WorkFlowy doesn't confirm isn't called done, and go
 board("Phone: Undo waits when WorkFlowy is busy: a delete, a move and a tick", SEED, async ({ w, phone, stored }) => {
   const { m, card, menu, undo } = await onPhone(phone, "Trip"); const done = () => until("Undone", async () => /Undone/.test(await m.locator("#toast").textContent()));
   await menu("Delete"); await m.locator("#sheet button", { hasText: /^Delete/ }).first().tap(); await stored(WED, ["First", "Last"]); await w.fail("POST", 429, 1); await undo(); await done(); await stored(WED, ["First", "Trip", "Last"]); await stored("Trip", ["Passport"]);
-  await menu("Move to another day"); await m.locator("#sheet button", { hasText: "Tomorrow" }).first().tap(); await stored(THU, ["Trip"]); await w.fail("GET", 429, 1); await undo(); await done(); await stored(WED, ["First", "Trip", "Last"]);
+  await menu("Move or copy to"); await m.locator("#sheet button", { hasText: "Tomorrow" }).first().tap(); await stored(THU, ["Trip"]); await w.fail("GET", 429, 1); await undo(); await done(); await stored(WED, ["First", "Trip", "Last"]);
   await card().locator("input[type=checkbox]").tap(); await until("done", async () => (await w.line("Trip")).completed); await w.fail("POST", 429, 1); await undo(); await done(); await until("open again", async () => !(await w.line("Trip")).completed);
 });

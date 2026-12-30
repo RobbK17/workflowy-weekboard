@@ -496,6 +496,7 @@
     // partly: said after the undo, for a part that was too big to build again
     undoStack.push({ what, partly: stuck ? stuck.partly || stuck.cant : "", undo: !can && stuck ? null : () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: stuck ? stuck.partly || stuck.cant : undefined });
   };
+  store.did = (what, undo) => undoStack.push({ what, undo });      // a change made outside this store that ↶ can take back (the phone page's Move or copy to…)
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;
 

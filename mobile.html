@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.45">
+<meta name="version" content="1.6.46">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -200,6 +200,16 @@
   #sheet .row { display: flex; gap: 8px; margin-top: 10px; }
   #sheet .row button { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--col); font-weight: 600; cursor: pointer; }
   #sheet .row button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  /* Move or copy to… (web/moveto.js) */
+  .mvseg { display: flex; gap: 3px; padding: 3px; border-radius: 11px; background: var(--col); margin-top: 12px; } .mvseg button { flex: 1; min-height: 40px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; }
+  .mvseg button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.14); } .mvseg button:disabled { opacity: .45; }
+  .mvh { margin: 16px 2px 7px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .mvdays { display: flex; gap: 7px; } .mvdays button { flex: 1 1 0; min-width: 0; min-height: 52px; padding: 7px 2px; border: 1px solid var(--border); border-radius: 11px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; cursor: pointer; }
+  .mvdays small, .mvt small, .mvs { display: block; font-size: 12px; font-weight: 400; color: var(--muted); } .mvt small, .mvs { font-size: 13px; }
+  .mvrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 4px; border: 0; border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .mvrow[hidden] { display: none; }
+  .mvrow i { flex: none; width: 24px; font-style: normal; text-align: center; } .mvrow b { flex: none; font-size: 22px; font-weight: 400; color: var(--muted); } .mvt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .mvkeep, .mvopt { display: flex; align-items: center; gap: 12px; padding: 12px 4px; cursor: pointer; } .mvkeep { margin-top: 8px; border-top: 1px solid var(--border); } .mvopt { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 11px; } .mvopt:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .mvkeep input, .mvopt input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
   #sheet label.tbl { display: block; margin: 12px 0 0; }
   #sheet select.tbsel { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); margin-top: 8px; }
   #sheet input[type=date], #sheet input[type=time] { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); margin-top: 8px; }
@@ -1738,11 +1748,15 @@ function checklistRow(c) {
   d.onclick = () => zoomInto(c);
   return d;
 }
+function withMore(row, c) {
+  const more = document.createElement("button"); more.type = "button"; more.className = "more"; more.textContent = "⋯"; more.setAttribute("aria-label", "Checklist options");
+  more.onclick = (ev) => { ev.stopPropagation(); openListMenu(c); }; row.appendChild(more); return row;
+}
 function checklistBand(k) {
   const items = dayChecklists(k);
   if (!items.length) return null;
   const clbox = document.createElement("div"); clbox.className = "clbox"; clbox.setAttribute("aria-label", "Checklists");
-  for (const c of items) clbox.appendChild(checklistRow(c));
+  for (const c of items) clbox.appendChild(withMore(checklistRow(c), c));
   return clbox;
 }
 // A checklist is a !list bullet under the Checklists location. Show on a day puts that same list on one day.
@@ -1810,10 +1824,12 @@ function openRenameList(n) {
     setTimeout(() => ta.focus(), 50);
   });
 }
-function openListMenu(n) {
+function openListMenu(n) {                                  // of a list in Checklists, or one that is a line on a day itself
+  const lib = libraryList(n.id), day = lib ? listDay(n) : (whereIs(n.id) || {}).day;
   openSheet((s) => {
-    head(s, dropMeta(shown(n.name)) || "Checklist", listDay(n) ? "On " + dayText(listDay(n)) : "Not on a day");
-    sbtn(s, "Show on a day…", () => openListDay(n));
+    head(s, dropMeta(shown(n.name)) || "Checklist", ISO_DAY.test(day || "") ? "On " + dayText(day) : "Not on a day");
+    if (lib) sbtn(s, "Show on a day…", () => openListDay(n));
+    sbtn(s, "→ Move or copy to…", () => openMoveTo(n));
     if (plainEditable(n)) sbtn(s, "✎ Rename", () => openRenameList(n));
     else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); }
     copyItem(s, n); copyAllItem(s, n); linkItems(s, n);
@@ -1844,10 +1860,7 @@ function drawListsList(list) {
     const row = checklistRow(c);
     const day = listDay(c);
     if (day) { const tag = document.createElement("span"); tag.className = "cl-n"; tag.textContent = dayText(day); row.insertBefore(tag, row.lastChild); }
-    const more = document.createElement("button"); more.type = "button"; more.className = "more"; more.textContent = "⋯"; more.setAttribute("aria-label", "Checklist options");
-    more.onclick = (ev) => { ev.stopPropagation(); openListMenu(c); };
-    row.appendChild(more);
-    box.appendChild(row);
+    box.appendChild(withMore(row, c));
   }
   list.appendChild(box);
 }
@@ -2716,7 +2729,7 @@ function openSectionMenu(b) {
     copyItem(s, b); copyAllItem(s, b); linkItems(s, b);
     sbtn(s, "⇡ Move section to top", () => groupToTop(b));
     if (w && w.day !== tk) sbtn(s, "↦ Move section to today", () => moveGroup(b, tk));
-    sbtn(s, "→ Move section to another day…", () => openMoveGroup(b));
+    sbtn(s, "→ Move or copy to…", () => openMoveTo(b));
     sbtn(s, "⇄ Change type…", () => openType(b));
     if (!cnt) sbtn(s, "🗑 Delete section", () => openDelete(b), "danger");
     sbtn(s, "Close", closeSheet, "cancel");
@@ -2867,19 +2880,8 @@ function zoomRedraw() {
   if (isAdd && cur.value) return;
   draw(); if (isAdd) focusZoomAdd();
 }
-async function zoomMove(n, dest, what) {
-  closeSheet();
-  const top = zoomTop();
-  const keys = [inbox && dest === inbox.id ? dest : null, ISO_DAY.test(dest) ? dest : null];
-  try {
-    const places = await keepPlaces([{ id: n.id, parent: top.id }]);
-    await call("POST", `/nodes/${n.id}/move`, { parent_id: dest, position: "bottom" });
-    err(""); await reloadDays(keys);
-    pushUndo(`Moved “${shortText(n)}” ${what}`, async () => { places.begin(); await places.back(top.id, n.id); await reloadDays(keys); });
-  } catch (e) { err(e.message); }
-}
 function openZoomMenu(n) {
-  const isTask = typeOf(n) === "todo", top = zoomTop(), up = zoomParent();
+  const isTask = typeOf(n) === "todo";
   openSheet((s) => {
     head(s, shown(n.name) || "(empty)");
     if (plainEditable(n)) {
@@ -2889,14 +2891,7 @@ function openZoomMenu(n) {
       if (isTask && wf.tb) sbtn(s, parseTimeBlock(plain(n.name)) ? "🕐 Change time block…" : "🕐 Time block…", () => openTimeBlock(n));
     } else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); copyItem(s, n); }
     sbtn(s, "› Open", () => zoomInto(n));
-    if (up) sbtn(s, "⇤ Out one level", () => zoomMove(n, up, "out one level"));
-    const targets = (zkids[top.id] || []).filter((b) => b.id !== n.id && /^(bullets|h[1-3])$/.test(typeOf(b)));
-    if (targets.length) sbtn(s, "⇥ Move under…", () => openSheet((s2) => {
-      head(s2, "Move under…", shown(n.name));
-      for (const b of targets) sbtn(s2, "▸ " + (shown(b.name) || "(untitled)"), () => zoomMove(n, b.id, `to “${shortText(b)}”`));
-      sbtn(s2, "Cancel", closeSheet, "cancel");
-    }));
-    if (inbox && top.id !== inbox.id) sbtn(s, "📥 Move to " + inbox.name, () => zoomMove(n, inbox.id, "to " + inbox.name));
+    sbtn(s, "→ Move or copy to…", () => openMoveTo(n));
     sbtn(s, "⇄ Change type…", () => openType(n));
     addonItems(s, n);
     sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
@@ -2992,14 +2987,8 @@ function openMenu(n) {
       if (isTask && wf.tb) sbtn(s, parseTimeBlock(plain(n.name)) ? "🕐 Change time block…" : "🕐 Time block…", () => openTimeBlock(n));
     } else { const p = document.createElement("div"); p.className = "sub"; p.textContent = "Encrypted text can only be edited on the desktop page."; s.appendChild(p); copyItem(s, n); }
     if (w && w.day && w.day !== tk) sbtn(s, "↦ Move to today", () => moveTo(n, tk));
-    sbtn(s, "→ Move to another day…", () => openMove(n));
-    if (canMirror() && isTask) sbtn(s, "⧉ Mirror to another day…", () => openMove(n, true));
-    if (inbox && w && w.day !== inbox.id) sbtn(s, "📥 Move to " + inbox.name, () => moveInto(n, inbox.id, "to " + inbox.name));
-    const inInbox = !!(inbox && w && w.day === inbox.id);
-    if (w && w.day && (isTask || inInbox)) {                      // tasks anywhere; in the Inbox every kind of item can go under a heading
-      if (w.pid !== w.day) { const par = (bullets[w.day] || []).find((b) => b.id === w.pid); const sec = inInbox && par && isHead(par); sbtn(s, sec ? "⇤ Out of section" : "⇤ Out of group", () => moveInto(n, w.day, sec ? "out of its section" : "out of its group")); }
-      if (moveTargets(n, w).length) sbtn(s, inInbox ? "⇥ Move under…" : "⇥ Move to group…", () => openMoveToGroup(n));
-    }
+    sbtn(s, "→ Move or copy to…", () => openMoveTo(n));
+    if (canMirror() && isTask) sbtn(s, "⧉ Mirror to another day…", () => openMirror(n));
     if (inbox && w && w.day === inbox.id) sbtn(s, "⇄ Change type…", () => openType(n));          // only in the Inbox: days list tasks and groups only
     addonItems(s, n);
     sbtn(s, "🗑 Delete", () => openDelete(n), "danger");
@@ -3018,7 +3007,7 @@ function openGroupMenu(b) {
     copyItem(s, b); copyAllItem(s, b); linkItems(s, b);
     sbtn(s, "⇡ Move group to top", () => groupToTop(b));
     if (w && w.day !== tk) sbtn(s, "↦ Move group to today", () => moveGroup(b, tk));
-    sbtn(s, "→ Move group to another day…", () => openMoveGroup(b));
+    sbtn(s, "→ Move or copy to…", () => openMoveTo(b));
     if (inbox && w && w.day === inbox.id) sbtn(s, "⇄ Change type…", () => openType(b));
     addonItems(s, b);
     if (!cnt) sbtn(s, "🗑 Delete group", () => openDelete(b), "danger");
@@ -3044,32 +3033,6 @@ async function setType(n, v) {
     const gone = !zoom.length && old === "todo" && v !== "todo" && !(inbox && w && w.day === inbox.id);       // a day lists tasks and groups only
     pushUndo(`“${shortText(n)}” is now a ${label}${gone ? ". It stays in WorkFlowy but isn't listed here" : ""}`, async () => { await call("POST", `/nodes/${n.id}`, { layoutMode: old }); n.data = { ...(n.data || {}), layoutMode: old }; await reloadDays([w && w.day]); });
   } catch (e) { err(e.message); }
-}
-// move a task to the end of another list: a group on the same list, or back to the top level of it
-async function moveInto(n, dest, what) {
-  closeSheet();
-  const from = whereIs(n.id); if (!from) return;
-  const days = [from.day, inbox && dest === inbox.id ? dest : null];                         // the Inbox is its own list
-  try {
-    const places = await keepPlaces([{ id: n.id, parent: from.pid }]);
-    await call("POST", `/nodes/${n.id}/move`, { parent_id: dest, position: "bottom" });
-    err(""); await reloadDays(days);
-    pushUndo(`Moved “${shortText(n)}” ${what}`, async () => { places.begin(); await places.back(from.pid, n.id); await reloadDays(days); });
-  } catch (e) { err(e.message); }
-}
-// where an item may go on its own list: tasks into any bullet or heading; in the Inbox other items go under headings
-function moveTargets(n, w) {
-  const task = typeOf(n) === "todo", inInbox = !!(inbox && w.day === inbox.id);
-  if (!task && !inInbox) return [];
-  return (bullets[w.day] || []).filter((b) => b.id !== n.id && b.id !== w.pid && (task || isHead(b)));
-}
-function openMoveToGroup(n) {
-  const w = whereIs(n.id); if (!w || !w.day) return;
-  openSheet((s) => {
-    head(s, inbox && w.day === inbox.id ? "Move under…" : "Move to group…", shown(n.name));
-    for (const b of moveTargets(n, w)) sbtn(s, "▸ " + (shown(b.name) || "(untitled)"), () => moveInto(n, b.id, `to “${shortText(b)}”`));
-    sbtn(s, "Cancel", closeSheet, "cancel");
-  });
 }
 function openAddGroup() {
   const parent = view === "inbox" ? inbox.id : sel;
@@ -3114,18 +3077,6 @@ async function groupToTop(b) {
     pushUndo(`Moved group “${shortText(b)}” to the top`, async () => { for (const id of ids) await call("POST", `/nodes/${id}/move`, { parent_id: w.pid, position: "bottom" }); await reloadDays([w.day]); });
   } catch (e) { err(e.message); }
 }
-function openMoveGroup(b) {
-  openSheet((s) => {
-    head(s, "Move group to…", shown(b.name));
-    const t0 = today();
-    for (const [label, d] of [["Today", t0], ["Tomorrow", addDays(t0, 1)], ["Next Monday", addDays(mondayOf(t0), 7)]]) sbtn(s, `${label} · ${dayText(key(d))}`, () => moveGroup(b, key(d)));
-    const di = document.createElement("input"); di.type = "date"; di.value = sel; s.appendChild(di);
-    const row = document.createElement("div"); row.className = "row";
-    const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.onclick = closeSheet;
-    const g = document.createElement("button"); g.type = "button"; g.className = "go"; g.textContent = "Move to this date"; g.onclick = () => { if (di.value) moveGroup(b, di.value); };
-    row.append(c, g); s.appendChild(row);
-  });
-}
 async function moveGroup(b, dest) {
   closeSheet();
   const w = groupWhere(b.id), from = w ? w.pid : sel;
@@ -3161,22 +3112,7 @@ function openEdit(n) {
     setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 50);
   });
 }
-function openMove(n, mirror) {
-  if (mirror) return openMirror(n);
-  openSheet((s) => {
-    head(s, "Move to…", shown(n.name));
-    const t0 = today();
-    const opts = [["Today", t0], ["Tomorrow", addDays(t0, 1)]];
-    const nm = addDays(mondayOf(t0), 7); opts.push(["Next Monday", nm]);
-    for (const [label, d] of opts) sbtn(s, `${label} · ${d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`, () => moveTo(n, key(d)));
-    const di = document.createElement("input"); di.type = "date"; di.value = sel; s.appendChild(di);
-    const row = document.createElement("div"); row.className = "row";
-    const c = document.createElement("button"); c.type = "button"; c.textContent = "Cancel"; c.onclick = closeSheet;
-    const g = document.createElement("button"); g.type = "button"; g.className = "go"; g.textContent = "Move to this date";
-    g.onclick = () => { if (di.value) moveTo(n, di.value); };
-    row.append(c, g); s.appendChild(row);
-  });
-}
+/*@include web/moveto.js*/
 /* ---------- Mirrors (WorkFlowy's live copies): the same task on a second day. Ticking or editing either changes both;
    removing the mirror leaves the original. Idea and first version: romuloalves (pull request #2). Not with a storage that has none (docs/STORAGE.md). */
 function mirrorTagEl(n) {

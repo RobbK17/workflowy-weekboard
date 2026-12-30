@@ -304,11 +304,37 @@ function off(name, fn) {
       online: async () => { await m.context().setOffline(false); await m.evaluate(() => window.dispatchEvent(new Event("online"))); await m.clock.fastForward(5000); } });
   }, KEPT);
 }
+/* ---------- Copy, in a line's menu (Document view 1.7.41) ---------- */
+const catchCopies = async (m) => {
+  await m.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.copied = t; } } }));
+  return async (want) => { await until("Copied", () => m.evaluate(() => window.copied != null)); assert.equal(await m.evaluate(() => { const t = window.copied; window.copied = null; return t; }), want); };
+};
+const COPYING = [...SEED, { in: "Inside", name: "Deep &amp; deeper", type: "numbered" }, { in: "Inside", name: "Second", type: "numbered" }, { in: "Inside", name: "Done one" }, { in: "First <b>big</b> step", name: "Call !p1 @9am" }, { in: "First <b>big</b> step", name: "Part", type: "h2" }];
+doc("Copy text gives the line as it is shown, and Copy with items every line inside it, open or not", async ({ w, m, open, line, sheet, key, tap, saved }) => {
+  await w.api("POST", `/api/v1/nodes/${(await w.line("Done one")).id}/complete`); const before = (await w.writes()).length; await open(); const copied = await catchCopies(m), menu = (s) => line(s).locator(".dvmore").tap(), items = m.locator("#sheet button:enabled", { hasText: "Copy with items" });
+  await menu("First"); await sheet("Copy text"); await copied("First big step"); assert.equal(await m.locator("#sheet").isVisible(), false); await m.locator("#toast", { hasText: /^Copied/ }).waitFor();
+  await menu("First"); await items.tap(); await copied("First big step\n- Inside\n  1. Deep & deeper\n  2. Second\n  ☑ Done one\n☐ Call !p1 @9am\nPart");
+  await menu("Buy wood"); await m.locator("#sheet button", { hasText: "Copy text" }).waitFor(); await until("nothing inside", async () => !(await m.locator("#sheet button", { hasText: "with items" }).count())); await m.evaluate(() => closeSheet());
+  assert.equal((await w.writes()).length, before, "copying writes nothing"); await tap("Paint"); await m.keyboard.press("End"); await m.keyboard.type(" it"); await key("More"); await sheet("Copy text"); await copied("Paint it"); await saved();
+}, COPYING);
+doc("Copy leaves hidden completed lines out, says when there are too many, and a list that can't be read isn't copied", async ({ w, m, open, line }) => {
+  await w.api("POST", `/api/v1/nodes/${(await w.line("Done one")).id}/complete`); await open(); const copied = await catchCopies(m), menu = (s) => line(s).locator(".dvmore").tap(), items = m.locator("#sheet button", { hasText: "Copy with items" });
+  await m.locator("#dvPhone header").getByLabel("Document menu").tap(); await m.locator("#sheet button", { hasText: "Hide completed" }).tap();
+  await menu("Buy wood"); await until("read", async () => /first 1,000 lines/.test(await items.innerText()) && items.isEnabled()); await items.tap();
+  await until("Copied", () => m.evaluate(() => window.copied != null)); const got = await m.evaluate(() => { const t = window.copied; window.copied = null; return t.split("\n"); }); assert.equal(got.length, 1001); assert.equal(got[1000], "- Plank 1000");
+  await menu("First"); await m.locator("#sheet button:enabled", { hasText: "Copy with items" }).tap(); await copied("First big step\n- Inside\n  1. Deep & deeper\n  2. Second\n☐ Call !p1 @9am\nPart");
+  await m.route("**/docview/children?*", (r) => r.fulfill({ status: 502, json: { error: "no" } })); await menu("Paint"); await until("said", async () => /couldn't be read/.test(await items.innerText())); assert.ok(await items.isDisabled());
+}, [...COPYING, { in: "Paint", name: "Two coats", type: "bullets" }, ...Array.from({ length: 1005 }, (_, k) => ({ in: "Buy wood", name: "Plank " + (k + 1), type: "bullets" }))]);
+doc("Copy isn't there for locked text, and gives unlocked text without its brackets", async (h) => {
+  const { m, line } = h; await unlocking(h); const copied = await catchCopies(m); await line("Code").locator(".dvmore").tap(); await m.locator("#sheet button", { hasText: "Open as document" }).waitFor(); assert.equal(await m.locator("#sheet button", { hasText: "Copy text" }).count(), 0); await m.evaluate(() => closeSheet());
+  await h.unlock("old pass"); await until("readable", async () => (await h.readable()).length === 2); await line("Code").locator(".dvmore").tap(); await h.sheet("Copy text"); await copied("Code 4711");
+}, SECRET);
 off("offline after a restart, a document that was opened shows whole, to read only, and is itself again once back", async ({ w, m, open, saved, restart, online, strip, shows, fold, line, list, menu, stored, key }) => {
   await open(); await saved("Plan"); await restart(); await m.locator("#tabs [data-tab=doc]").tap(); await shows(["First big step", "Buy wood", "Paint"]); await until("when", async () => /^Saved today, 10:2\d AM\. Reading only\./.test(await strip().innerText()));
   await fold("First"); await fold("Inside"); await shows(["First big step", "-Inside", "--Deeperabout oak".replace("about oak", ""), "Buy wood", "Paint"]);      // lists that were never opened
   assert.equal(await list.locator(".dvadd").count(), 0); await line("Buy wood").locator(".dvt").tap(); await line("Buy wood").locator(".dvt").tap(); assert.equal(await m.locator("#dvPhone textarea").count(), 0); assert.match(await m.locator("#toast").innerText(), /Editing needs a connection/); await line("Buy wood").locator(".dvck").tap();
-  await line("Buy wood").locator(".dvmore").tap(); assert.equal(await m.locator("#sheet button", { hasText: /Edit|Delete|Add|done|type/ }).count(), 0); await m.evaluate(() => closeSheet()); await menu(); assert.equal(await m.locator("#sheet button", { hasText: "Refresh from" }).count(), 0); await m.evaluate(() => closeSheet());
+  await line("Buy wood").locator(".dvmore").tap(); assert.equal(await m.locator("#sheet button", { hasText: /Edit|Delete|Add|done|type/ }).count(), 0); await m.evaluate(() => closeSheet());
+  const copied = await catchCopies(m); await line("First").locator(".dvmore").tap(); await m.locator("#sheet button:enabled", { hasText: "Copy with items" }).tap(); await copied("First big step\n- Inside\n  ☐ Deeper"); await menu(); assert.equal(await m.locator("#sheet button", { hasText: "Refresh from" }).count(), 0); await m.evaluate(() => closeSheet());
   await m.locator("#dvPhone .dvseg button", { hasText: "Writer" }).tap(); await m.locator("#dvPhone .dvb", { hasText: "Deeper" }).waitFor(); assert.equal(await m.locator("#dvPhone .dvstub").count(), 0); await m.locator("#dvPhone .dvseg button", { hasText: "Info" }).tap(); await m.locator("#dvPhone", { hasText: "Info needs a connection" }).waitFor(); await m.locator("#dvPhone .dvseg button", { hasText: "Outline" }).tap();
   assert.deepEqual(await w.writes(), []); await w.api("POST", "/api/v1/nodes/" + (await w.line("Buy wood")).id, { name: "Buy oak" }); await online();      // changed on the desktop board meanwhile
   await m.locator("#dvPhone .dvr", { hasText: "Paint" }).waitFor(); await until("connected", async () => !(await strip().isVisible())); await line("Buy oak").waitFor();

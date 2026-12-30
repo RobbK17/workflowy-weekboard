@@ -526,6 +526,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
     // partly: said after the undo, for a part that was too big to build again
     undoStack.push({ what, partly: stuck ? stuck.partly || stuck.cant : "", undo: !can && stuck ? null : () => { for (const u of parts.reverse()) if (u.undo && !u.dead) u.undo(); }, get dead() { return parts.every((x) => x.dead); }, cant: stuck ? stuck.partly || stuck.cant : undefined });
   };
+  store.did = (what, undo) => undoStack.push({ what, undo });      // a change made outside this store that ↶ can take back (the phone page's Move or copy to…)
   store.undoMark = () => undoStack.length;       // the Writer view groups its edits (a join = a rename + a delete) into one undo
   store.realId = real;
 
@@ -1505,11 +1506,63 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
           sbtn(s2, "Cancel", closeSheet, "cancel");
         }));
       }
+      copyItems(s, n);
+      if (!ro && typeof openMoveTo === "function" && !String(st.realId(id)).startsWith("tmp-")) act("→ Move or copy to…", () => moveOut(id));
       act("› Open as document", () => openDoc(st.realId(id), true));
       if (!local() && !String(st.realId(id)).startsWith("tmp-")) act("↗ Open in WorkFlowy", () => window.open(render.link(st.realId(id)), "_blank", "noopener"));
       if (!ro) act("🗑 Delete", () => remove(id), "danger");
       sbtn(s, "Close", closeSheet, "cancel");
     });
+  }
+  // To another place, by the phone page's own menu (board 1.6.46). It asks WorkFlowy itself, so what is typed here is saved first; ↶ undoes it.
+  async function moveOut(id) {
+    try { await st.saved(); } catch (e) { return; }
+    const n = st.node(id), pid = st.parentOf(id); if (!n || !pid) return;
+    const undoTo = (label, run) => {
+      const put = () => st.did(label.startsWith("Copied") ? "the copy" : "the move", () => run().catch((e) => { put(); draw(); toast("Couldn't undo: " + e.message + " ↶ tries again."); }));
+      put(); toast(label + ". ↶ undoes it"); draw();
+    };
+    openMoveTo({ id: st.realId(id), name: n.name, note: n.note, completedAt: n.completedAt, data: { layoutMode: n.layoutMode || "bullets" } }, { from: { pid: st.realId(pid), day: null }, reload: async () => { st.invalidate(); }, undoTo });
+  }
+  // the documents opened last, as places to move to
+  (window.wbPlaces = window.wbPlaces || []).push(() => (on ? recent().filter((x) => x.id !== TOP && (panel.hidden || x.id !== doc)) : []));
+  // Copy, by the phone page's own copyText() (board 1.6.43): the words as the outline shows them. What is inside is read when the menu
+  // opens, because an iPhone only lets a page copy during the tap itself. It comes from what is loaded, the server's copy or this phone's.
+  const COPY_MAX = 1000, copied = (n) => shownName(n).replace(/[⟦⟧]/g, "");
+  function copyItems(s, n) {
+    if (typeof copyItem !== "function") return;
+    if (!isLocked(n.name) && render.plain(n.name || "").trim()) sbtn(s, "📋 Copy text", () => { closeSheet(); copyText(copied(n)); });
+    if (n.childCount === 0 || isTable(n)) return;
+    const b = sbtn(s, "📋 Copy with items", () => {}); b.disabled = true;
+    inside(n.id, () => b.isConnected).then(({ lines, more }) => {
+      if (!lines.length) { b.remove(); return; }
+      if (more) b.textContent = `📋 Copy with items (the first ${COPY_MAX.toLocaleString()} lines)`;
+      b.disabled = false; b.onclick = () => { closeSheet(); copyText([copied(n), ...lines].join("\n")); };
+    }).catch(() => { b.textContent = "📋 Copy with items (couldn't be read)"; });
+  }
+  // The lines inside, as text: two spaces for each level. A table inside gives its title only, and hidden completed lines are left out.
+  async function inside(id, wanted) {
+    const lists = new Map(), seen = new Set([id]); let count = 0, more = false;
+    for (let level = [id]; level.length && count < COPY_MAX && wanted();) {
+      const next = []; let k = 0; const got = new Array(level.length);
+      await Promise.all(Array.from({ length: Math.min(AT_ONCE, level.length) }, async () => { while (k < level.length) { const at = k++; got[at] = await st.load(level[at]); } }));
+      got.forEach((e, i) => {
+        const kids = e.children.filter((c) => !(hideDone && c.completedAt)); lists.set(level[i], kids); count += kids.length; if (e.truncated) more = true;
+        for (const c of kids) if (c.childCount !== 0 && !isTable(c) && !seen.has(c.id)) { seen.add(c.id); next.push(c.id); }
+      });
+      level = next; if (level.length && count >= COPY_MAX) more = true;
+    }
+    const lines = [];
+    (function walk(p, pad) {
+      let num = 0; const kids = lists.get(p); lists.delete(p);      // each list once: a mirror may sit inside its original
+      for (const c of kids) {
+        const ty = c.layoutMode; num = ty === "numbered" ? num + 1 : 0;
+        lines.push(pad + (ty === "todo" ? (c.completedAt ? "☑ " : "☐ ") : ty === "numbered" ? num + ". " : /^h[1-3]$/.test(ty) ? "" : "- ") + copied(c));
+        if (lists.has(c.id)) walk(c.id, pad + "  ");
+      }
+    })(id, "");
+    if (lines.length > COPY_MAX) { lines.length = COPY_MAX; more = true; }
+    return { lines, more };
   }
   async function remove(id) {
     const n = st.node(id); if (!n) return;

@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.40) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.41) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -333,6 +333,8 @@ In **Outline**:
 | Add a line | **Enter** adds one below the line you are editing (after everything inside it); Enter on an empty one stops. Or **+ Add line** at the bottom. `[ ] `, `1. `, `# ` and `- ` at the start set its type |
 | Indent, move, complete | The bar, on a selected line or while you type: **⇤ ⇥** out / under the line above, **↑ ↓** move, **☐** make it a task or complete it, **≡** note, **⋯** more, **✓** done |
 | Move by hand | Hold a line, then drag: up and down for the place, left and right for the level |
+| Copy | The line's **⋯**: **📋 Copy text** copies the line as it is shown. **📋 Copy with items** adds every line inside it, opened or not, two spaces further in for each level, with ☐ or ☑ before a task. Hidden completed lines are left out, a table inside gives its title only, and it stops at 1,000 lines (the button says so). Works without a connection for documents saved on the phone |
+| Move or copy it elsewhere | The line's **⋯**: **→ Move or copy to…** a day, the Inbox, Checklists, a recent document or any line you search for. **↶** takes it back |
 | Everything else | The line's **⋯**: note, type, a line inside it, open it as the document, delete |
 | Undo | **↶** at the top |
 
@@ -602,6 +604,11 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.41:
+
+- **On the phone page, copy a line:** its **⋯** menu has **Copy text**, and **Copy with items** for the line and everything inside it. Needs board 1.6.43.
+- **On the phone page, move or copy a line to another place:** **→ Move or copy to…** in its **⋯** menu, to a day, the Inbox, Checklists, another document or any line. **↶** takes it back. The documents you opened last are in the same menu elsewhere on the phone page. Needs board 1.6.46.
 
 1.7.40:
 

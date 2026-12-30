@@ -27,7 +27,7 @@ phone("a tag is added to the words WorkFlowy has now, also when it is busy; when
   await w.editElsewhere("Call Dana and Bo !p1", { name: "Call Bo and Dana" }); await w.fail("GET", 500, 1, one); assert.match(await mark("!p2"), /couldn't check/); assert.deepEqual(await w.names(WED), ["Budget !p1 ~2h", "Call Bo and Dana", "Alpha"]);
 });
 phone("moving a task to tomorrow, and Undo to its old place", async ({ m, menu, pick, stored }) => {
-  await menu("Budget"); await pick("Move to another day"); await pick("Tomorrow"); await stored(THU, ["Pack", "Budget !p1 ~2h"]); await m.locator("#toast button", { hasText: "Undo" }).click(); await stored(WED, ["Budget !p1 ~2h", "Call <b>Dana</b>", "Alpha"]);
+  await menu("Budget"); await pick("Move or copy to"); await pick("Tomorrow"); await stored(THU, ["Pack", "Budget !p1 ~2h"]); await m.locator("#toast button", { hasText: "Undo" }).click(); await stored(WED, ["Budget !p1 ~2h", "Call <b>Dana</b>", "Alpha"]);
 });
 phone("deleting a task, and Undo", async ({ m, menu, pick, stored }) => {
   m.on("dialog", (d) => d.accept()); await menu("Dana"); await pick("Delete"); await sleep(300); const yes = m.locator("#sheet button", { hasText: /^(Yes, )?Delete/ }); if (await yes.count()) await yes.first().click().catch(() => {});
@@ -154,7 +154,7 @@ places("an offline change to a page that was changed elsewhere asks first", asyn
   assert.equal((await w.line("Page one")).note, "theirs"); await m.locator("#sheet button", { hasText: "Send anyway" }).tap(); await until("sent", async () => (await w.line("Page one")).note === "mine");
 });
 places("a list made offline can be filled offline, and a line moved to the Inbox is in it", async ({ m, w, offline, online, tab, list, stored, menu, pick }) => {
-  await offline(); await menu("Dana"); await pick("Move to Tray"); await tab("inbox"); await list("Dana");
+  await offline(); await menu("Dana"); await pick("Move or copy to"); await pick("Tray"); await tab("inbox"); await list("Dana");
   await m.evaluate(async () => { const r = await call("POST", "/nodes", { parent_id: listsLoc.id, name: "Shop !list", layoutMode: "bullets", position: "bottom" }); await call("POST", "/nodes", { parent_id: r.item_id, name: "Milk", layoutMode: "todo", position: "bottom" }); zoomInto({ id: r.item_id, name: "Shop !list" }); }); await list("Milk");
   await online(); await stored("Shop !list", ["Milk"]); await stored("Tray", ["Letter", "Errands", "Call <b>Dana</b>"]); await list("Milk"); assert.equal(await m.evaluate(() => zoom[0].id.startsWith("off")), false);
 });
