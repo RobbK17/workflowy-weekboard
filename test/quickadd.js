@@ -17,6 +17,18 @@ const CASES = [
   ["Dentist 1/5 14:30", WED, "2027-01-05", "Dentist @14:30"],
   ["Dentist fri 3 pm !1h", WED, "2026-12-25", "Dentist @3pm !1h"],
   ["Lunch fri ^12pm", WED, "2026-12-25", "Lunch ^12pm"],
+  ["Massage saturday at noon", WED, "2026-12-26", "Massage @12pm"],
+  ["Massage sat noon !p2", WED, "2026-12-26", "Massage @12pm !p2"],
+  ["Massage at noon saturday", WED, "2026-12-26", "Massage @12pm"],
+  ["Massage 12pm on saturday", WED, "2026-12-26", "Massage @12pm"],
+  ["Dentist 9:30am tomorrow ~1h", WED, "2026-12-24", "Dentist @9:30am ~1h"],
+  ["Yoga every monday at noon", WED, "2026-12-28", "Yoga @12pm !every monday"],
+  ["Pay rent 9am 1/1 every month", WED, "2027-01-01", "Pay rent @9am !every month"],
+  ["Call 3pm fri @2pm", WED, "2026-12-25", "Call 3pm @2pm"],
+  ["3pm fri", WED, "2026-12-25", "3pm"],
+  ["Lunch at noon", WED, null],
+  ["Walk forenoon", WED, null],
+  ["Massage saturday at 3", WED, null],
   ["Gym every monday", MON, "2026-12-28", "Gym !every monday"],
   ["Gym every wed", WED, "2026-12-23", "Gym !every wed"],
   ["Gym every mon, wed and fri 7am ~1h", WED, "2026-12-23", "Gym @7am !every mon,wed,fri ~1h"],
@@ -53,7 +65,7 @@ for (const file of ["index.html", "mobile.html", "capture.html"]) {
     if (r && r.rep) check(`${file}: the board knows ${r.rep}`, box.REPEAT_RE.test(r.name), r.name);
   }
   box.wf.rep = false; check(`${file}: repeats off keeps the words`, run("Gym every monday", WED) === null); box.wf.rep = true;
-  box.wf.mark = false; check(`${file}: reminders off keeps the time`, run("Gym fri 3pm", WED) === null);
+  box.wf.mark = false; check(`${file}: reminders off keeps the time`, run("Gym fri 3pm", WED) === null); check(`${file}: reminders off keeps a time before the day`, run("Gym noon fri", WED).name === "Gym noon");
 }
 check("all three pages have the same code", code["index.html"] === code["mobile.html"] && code["index.html"].trim() === code["capture.html"].trim(), "different");
 console.log(`${n - bad} passed, ${bad} failed`);

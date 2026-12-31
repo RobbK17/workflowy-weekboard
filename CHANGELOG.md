@@ -12,6 +12,12 @@
 
 **Board filters are a list under a Filter button** in the new look, no longer a row above the week. The button shows the name of the filter that is on, with ✕ to show everything again. The list says when a filter turns on by itself, and has **Dim the others instead**.
 
+**"Noon", and a time before the day, in every add box.** This one is in the usual look, on the phone and in quick capture too.
+
+- "Massage saturday at noon" goes to Saturday with a 12 PM reminder. It went to today, with the words left in.
+- "Massage 12pm saturday" sets the reminder too. The time stayed in the task's text before.
+- "At 3" without am or pm, and "midnight", are still left as typed, as they can mean two things.
+
 Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
 
 ## 1.6.52 (2026-12-31)

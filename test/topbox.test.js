@@ -13,7 +13,7 @@ const writes = async (w) => (await w.writes()).length;
 board("the Add box: says where a task goes, adds it there, and Undo takes it back", SEED, async ({ p, sees, cards, undo, stored }) => {
   const box = p.locator("#topText"), goes = p.locator("#topSays"), says = async (text, want) => { await box.fill(text); assert.equal(await goes.textContent(), want); };
   assert.equal(await shows(p, "#searchBtn"), false); assert.equal(await shows(p, "#topGo"), false);
-  await says("Buy milk", "Goes to today"); await says("Dentist fri 3pm", "Goes to Fri 12, 3:00 PM"); await says("Taxes in 3 weeks", "Goes to Wed, Mar 3"); await says(" ", "");
+  await says("Buy milk", "Goes to today"); await says("Dentist fri 3pm", "Goes to Fri 12, 3:00 PM"); await says("Massage saturday at noon", "Goes to Sat, Feb 13, 12:00 PM"); await says("Massage 12pm saturday", "Goes to Sat, Feb 13, 12:00 PM"); await says("Taxes in 3 weeks", "Goes to Wed, Mar 3"); await says(" ", "");
   await box.fill("Dentist fri 3pm"); await box.press("Enter"); await sees(FRI, "Dentist"); await stored(FRI, ["Call mom", "Dentist @3pm"]); assert.equal(await box.inputValue(), ""); assert.equal(await p.evaluate(() => document.activeElement.id), "topText", "ready for the next one");
   await undo(); await stored(FRI, ["Call mom"]);
   await box.fill("Buy milk"); await p.locator("#topGo").click(); await sees(WED, "Buy milk"); await box.fill("Watch Fri"); await box.press("Shift+Enter"); await sees(WED, "Watch Fri");
@@ -70,11 +70,12 @@ board("off until it is switched on in Settings, and simple mode keeps its own bo
   await p.keyboard.press("Control+k"); assert.equal(await p.locator("#searchModal").isVisible(), true); await p.keyboard.press("Escape");
   await p.locator("#settingsBtn").click(); await p.locator("#optTopBox").check(); assert.equal(await shows(p, "#topBox"), true); assert.equal(await p.evaluate(() => localStorage.getItem("topBox")), "1");
   await p.locator("#optSimple").check(); assert.equal(await shows(p, "#topBox"), false); assert.equal(await shows(p, "#topBoxRow"), false); assert.equal(await shows(p, "#simpleAdd"), true); await p.locator("#optSimple").uncheck(); assert.equal(await shows(p, "#topBox"), true);
+  assert.match(await p.locator("label:has(#optBf) small").textContent(), /^Adds a Filter button/);
   await p.locator("#optTopBox").uncheck(); assert.equal(await shows(p, "#searchBtn"), true); assert.equal(await p.evaluate(() => localStorage.getItem("topBox")), null);
 }, { storage: { look: "new" } });
 
 board("the usual look has none of it, and keeps its filter row", SEED, async ({ p }) => {
-  for (const s of ["#topBox", "#topOpen", "#topFilter", "#topBoxRow"]) assert.equal(await shows(p, s), false, s); assert.equal(await shows(p, "#searchBtn"), true); assert.equal(await shows(p, "#bfRow"), true); assert.match(await p.locator("#bfRow").innerText(), /All\s*#work\s*P1–P2\s*\+ Filter/);
+  for (const s of ["#topBox", "#topOpen", "#topFilter", "#topBoxRow"]) assert.equal(await shows(p, s), false, s); assert.equal(await shows(p, "#searchBtn"), true); assert.match(await p.locator("label:has(#optBf) small").textContent(), /^Adds a row of buttons/); assert.equal(await shows(p, "#bfRow"), true); assert.match(await p.locator("#bfRow").innerText(), /All\s*#work\s*P1–P2\s*\+ Filter/);
 }, { storage: { topBox: "1", bfRow: "true", boardFilters: FILTERS } });
 
 for (const theme of ["light", "dark"]) board(`the Add / Search box is easy to read, ${theme}`, SEED, async ({ p }) => {

@@ -119,6 +119,7 @@ function bfWhen(f) {                                         // a filter that tu
   return "";
 }
 if (newLook) {
+  tb$("optBf").parentNode.querySelector("small").textContent = "Adds a Filter button at the top of the board. Pick a filter there to show only some tasks, such as #work.";
   for (const id of ["simpleFilter", "topFilterBtn"]) tb$(id).onclick = () => { const on = !document.body.classList.contains("bfopen"); filterOpen(on); if (on) { const f = bfRowEl.querySelector("[aria-pressed=true]") || bfRowEl.querySelector("button"); if (f) f.focus({ focusVisible: false }); } };
   topFilterX.onclick = () => { bfSet(""); render(); tb$("topFilterBtn").focus(); };
   document.addEventListener("click", (e) => { if (!filterBtn().contains(e.target)) filterOpen(false); });
