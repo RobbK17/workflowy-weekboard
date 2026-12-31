@@ -63,6 +63,8 @@
     const n = store.node(id), e = store.peek(id);
     return (n && n.label) || (e && e.label) || render.plain(raw != null ? raw : (n && n.name) || (e && e.name) || "") || "(empty)";
   };
+  const shortName = (id, raw) => render.short(nameOf(id, raw), store.node(id));      // without a task's codes (the new look)
+  const look2 = typeof newLook !== "undefined" && newLook;
   const visible = (entry) => (entry ? (hideDone ? entry.children.filter((c) => !c.completedAt) : entry.children) : []);
   const hasKids = (c) => c && (c.childCount == null || c.childCount > 0);
   // The parent of column i: root for column 0, then whatever is selected in the column before.
@@ -82,7 +84,7 @@
   const colCache = new Map();          // parent id -> { el, list, stamp }
   function rowEl(c, i) {
     const r = document.createElement("div");
-    r.className = "olrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "");
+    r.className = "olrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "") + render.prio(c);
     r.id = "olr-" + i + "-" + c.id;
     r.setAttribute("role", "option");
     r.dataset.id = c.id;
@@ -90,7 +92,7 @@
     const g = document.createElement("span"); g.className = "olg"; g.setAttribute("aria-hidden", "true"); g.textContent = render.glyph(c); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = document.createElement("span"); t.className = "olt";
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; r.classList.add("oltrow"); if (c.label === "Header") r.classList.add("olthead"); }
-    else t.append(render.name(c.name));
+    else t.append(render.line(c));
     if (c.cellLabel) { const l = document.createElement("span"); l.className = "olcl"; l.textContent = c.cellLabel + ":"; r.append(g, l, t); }
     else r.append(g, render.clip(c), t);
     { const f = render.files(c); if (f) r.append(f); }
@@ -245,14 +247,14 @@
     }
     const focusEnd = trail.length;                                // then the path to the selected line, one crumb per level
     const path = isTree() ? oPath() : sel.slice(0, ac + 1);
-    path.forEach((id, i) => trail.push({ id, name: nameOf(id), col: i }));
+    path.forEach((id, i) => trail.push({ id, name: shortName(id), col: i }));
     trail.forEach((t, k) => {
       if (k === trail.length - 1) return;
       if (t.col != null) { t.tip = "Go back to " + t.name; t.go = () => { if (isTree()) { osel = t.id; draw(); } else { ac = t.col; sel.length = t.col + 1; draw(); } }; }
       else if (k === focusEnd - 1) { t.tip = "Back to the first level: " + t.name; t.go = () => { if (isTree()) { osel = path[0] || osel; draw(); } else { ac = 0; sel.length = Math.min(sel.length, 1); draw(); } }; }
       else { t.tip = "Zoom out to " + t.name; t.go = () => zoomOut(t.id); }
     });
-    crumbTrail = trail;
+    crumbTrail = look2 && root === doc ? trail.slice(1) : trail;      // the new look: the document's own button beside it says its name already
     fitCrumbs();
   }
   function crumbEl(t, last) {
@@ -264,7 +266,8 @@
   const sep = () => { const s = document.createElement("span"); s.className = "olsep"; s.setAttribute("aria-hidden", "true"); s.textContent = "›"; return s; };
   function renderCrumbs(fold) {                                   // fold: how many crumbs after the document go into "…"
     closeCrumbMenu();
-    const t = crumbTrail, out = [crumbEl(t[0], t.length === 1)];
+    const t = crumbTrail; if (!t.length) { crumbsEl.replaceChildren(); return; }
+    const out = [crumbEl(t[0], t.length === 1)];
     if (fold > 0) {
       const hidden = t.slice(1, 1 + fold);
       const more = document.createElement("button"); more.type = "button"; more.className = "olcrumb olmore"; more.textContent = "…";
@@ -397,7 +400,7 @@
     const chip = el(canMenu(c) ? "button" : "span", "olchip", typeOf(c) + (canMenu(c) ? " ▾" : ""));
     if (canMenu(c)) { chip.type = "button"; chip.title = canType(c) ? "Change the type (Alt+Shift+T)" : "Open, pin or delete the table (Alt+Shift+T)"; chip.onclick = () => typeMenu(chip); }
     const h = el("h3", "lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
-    if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.name(c.name));
+    if (c.label && !render.plain(c.name).trim()) h.textContent = c.label; else h.append(render.line(c));
     if (c.cellLabel) nameBox.append(el("div", "olcellof", c.cellLabel));
     { const k = render.clip(c); if (k) h.prepend(k, " "); }
     nameBox.append(h, chip);
@@ -415,7 +418,7 @@
     const editBtn = el("button", "olsecbtn", c.note ? "Edit" : "Add");
     editBtn.type = "button"; editBtn.title = (c.note ? "Edit" : "Add") + " the note (Shift+Enter)";
     editBtn.onclick = () => startNoteEdit();
-    if (locked) editBtn.hidden = true;
+    if (locked || (look2 && !c.note)) editBtn.hidden = true;           // the new look has one way to add a note, the box below
     const noteSec = section("Note", editBtn);
     if (c.note) noteSec.append(noteView(c.note));
     else { const add = el("button", "oladdnote", "+ Add a note"); add.type = "button"; add.onclick = () => startNoteEdit(); noteSec.append(add); }
@@ -520,7 +523,10 @@
       }
       if (d.tracked && d.check && d.check.error) body.append(el("p", "olmsg", "⚠ The last check couldn't save a version: " + d.check.error));
       if (!d.versions.length) {
-        body.append(el("p", "olmsg", d.tracked ? "Tracking: the first version is being saved." : "Not tracked. Track saves a copy of this line and everything under it whenever it changes (checked every " + (d.check && d.check.minutes || 15) + " minutes). Copies are files next to the board; nothing is written to WorkFlowy."));
+        const why = "Not tracked. Track saves a copy of this line and everything under it whenever it changes (checked every " + (d.check && d.check.minutes || 15) + " minutes). Copies are files next to the board; nothing is written to WorkFlowy.";
+        const p = el("p", "olmsg", d.tracked ? "Tracking: the first version is being saved." : look2 ? "Not tracked. Track keeps a copy each time this line changes." : why);
+        if (look2 && !d.tracked) p.title = why;
+        body.append(p);
         return;
       }
       const all = d.versions, more = all.length > VER_SHOW && !verCache.get(id).all;
@@ -1223,6 +1229,7 @@
     if (Date.now() < msgUntil) return;
     if (!store.indexTime) { statusEl.textContent = ""; return; }
     const mins = Math.round((Date.now() - store.indexTime) / 60000);
+    if (look2) { statusEl.textContent = (mins < 1 ? "Updated just now" : `Updated ${mins} min ago`) + (store.throttled ? " (refresh again in a minute)" : ""); statusEl.title = "How old the copy of your outline is. ↻ in the top bar gets a fresh one (at most once a minute)."; return; }
     statusEl.textContent = (mins < 1 ? "Outline copy just updated" : `Outline copy from ${mins} min ago`) + (store.throttled ? " (refresh again in a minute)" : "");
   }
 
@@ -1965,7 +1972,7 @@
     if (r.note) { const m = el("div", "olmsg oload", r.note); m.style.paddingLeft = 70 + r.depth * 22 + "px"; return m; }
     if (r.loading) { const m = el("div", "olmsg oload", "Loading…"); m.style.paddingLeft = 70 + r.depth * 22 + "px"; return m; }
     const c = store.node(r.id);
-    const row = el("div", "olrow oorow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
+    const row = el("div", "olrow oorow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "") + render.prio(c));
     row.dataset.id = c.id; row.id = "olo-" + c.id; row.setAttribute("role", "treeitem"); row.setAttribute("aria-level", String(r.depth + 1));
     row.dataset.depth = r.depth;
     // a fixed gutter on the left holds the item counts, so they line up whatever the depth; then the indent and the caret
@@ -1977,7 +1984,7 @@
     const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true"); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
-    else t.append(render.name(c.name));
+    else t.append(render.line(c));
     if (c.cellLabel) row.append(cnt, ind, tw, g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(cnt, ind, tw, g, render.clip(c), t);
     { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
@@ -2107,12 +2114,12 @@
   let mStamp = "";
   function mRowEl(r) {
     const c = store.node(r.id);
-    const row = el("div", "olrow mrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
+    const row = el("div", "olrow mrow lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "") + render.prio(c));
     row.dataset.id = c.id; row.id = "olm-" + c.id; row.dataset.depth = r.depth; row.setAttribute("role", "treeitem");
     const g = el("span", "olg", render.glyph(c)); g.setAttribute("aria-hidden", "true"); if (render.mirrorText(c)) g.title = render.mirrorText(c);
     const t = el("span", "olt");
     if (c.label && !render.plain(c.name).trim()) { t.textContent = c.label; row.classList.add("oltrow"); if (c.label === "Header") row.classList.add("olthead"); }
-    else t.append(render.name(c.name));
+    else t.append(render.line(c));
     if (c.cellLabel) row.append(g, el("span", "olcl", c.cellLabel + ":"), t); else row.append(g, render.clip(c), t);
     { const f = render.files(c); if (f) row.append(f); }
     if (c.note) { const n = el("span", "olnote", "≡"); n.title = "Has a note"; row.append(n); }
@@ -2454,11 +2461,16 @@
     toggleView();
   }, true);
   $("olClose").addEventListener("click", close);
-  $("olRefresh").addEventListener("click", async () => {
+  const refreshOutline = async () => {
     showMsg("Refreshing…"); colCache.clear();
     try { await store.refreshAll(); } catch (e) { showMsg("Couldn't refresh: " + e.message); return; }
     draw();
-  });
+  };
+  $("olRefresh").addEventListener("click", refreshOutline);
+  if (look2) {                                                      // one row: the document, the views, the path; and the top bar's ↻ refreshes both the board and the outline
+    $("olViewSw").after(crumbRow);
+    const b = document.getElementById("refresh"); if (b) b.addEventListener("click", (e) => { if (e.isTrusted && !panel.hidden && pickEl.hidden) refreshOutline(); });      // a real click: the board also presses it by itself
+  }
   if (hideDoneEl) hideDoneEl.addEventListener("change", () => { hideDone = hideDoneEl.checked; lsSet("hideDone", hideDone); draw(); });
   if (detailsEl) detailsEl.addEventListener("change", () => {
     showDetails = detailsEl.checked; lsSet("details", showDetails);
@@ -2750,7 +2762,7 @@
     get mode() { return mode; }, get root() { return root; }, get doc() { return doc; },
     get osel() { return osel; }, set osel(v) { osel = v; },
     get hideDone() { return hideDone; }, get open() { return !panel.hidden && !!doc && pickEl.hidden; },
-    store, render, edit, el, nameOf, visible, hasKids, showMsg, draw, current, fullIndex,
+    store, render, edit, el, nameOf, shortName, visible, hasKids, showMsg, draw, current, fullIndex,
     side: () => { drawCrumbs(); drawDetail(); save(); },
     startNoteEdit, focusHere, indent, outdent, moveLine, toggleDone, deleteLine, showUndo, confirmDelete, goTo: (id) => goTo(id),
     wrote: () => { wrote = true; },

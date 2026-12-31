@@ -1,6 +1,6 @@
 # Document view (add-on, folder `docview`)
 
-Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.41) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
+Open one node of your WorkFlowy outline as a **document** and work in it, Traverse-style, inside the Week Board. This version (1.7.42) has four views of the same document, **Auto columns**, **Manual columns**, **Outline** and **Writer**, and you can edit in all of them: change a line's text, add lines, make to-dos, indent and outdent, move lines, complete tasks, delete lines and undo. Names and notes open in an [editor popup](#the-editor-popup) with a Markdown editor and a live preview. Switch between the week board and Document view with the **Board | Document** switch in the header or **Ctrl+`**.
 
 The add-on lives in the board's `addons/docview/` folder (id `docview`). Until 0.9.0 it was called `outliner`; if you still have an `addons/outliner/` folder, it is the old copy: keep only `docview`, then restart the board server.
 
@@ -604,6 +604,15 @@ What comes next, and parked ideas (templates and snippets, draft status, attribu
 ---
 
 ## Changes
+
+1.7.42:
+
+The board's new look, on the desktop. It is hidden: you only see it after opening the board once with `?look=new` (needs board 1.6.48).
+
+- **One row above the text and one below:** the document's name, the four views, the path, then Hide completed, Details, Day and Export. The board's **Board | Document** switch, Esc and Ctrl+` go back to the board, and the **↻** in the top bar refreshes the board and the outline together.
+- **Badges:** a task's priority, time and estimate (`!p1`, `@4pm`, `~1h`) show as badges, as on the board. The codes come back while you edit the line and are saved unchanged. Lines that aren't tasks show their text as it is.
+- **Checkboxes** are the board's own: in the color of the priority, and green when done. The line you are on is pale indigo with an outline.
+- **Details** has one way to add a note, and a shorter text under Versions. **Writer** keeps its separate sheets, without shadows and closer together.
 
 1.7.41:
 

@@ -520,6 +520,73 @@ button.olchip { font-family: inherit; cursor: pointer; } button.olchip:hover, bu
 .olsetsub2 { padding-left: 28px; }
 .olsetsub[aria-disabled="true"], .olsetsub2[aria-disabled="true"] { opacity: .5; }
 #olSetMsg { min-height: 1.2em; font-size: 13px; color: var(--muted, #667); margin-top: 6px; }
+
+/* ---------- The board's new look (hidden behind ?look=new, see web/look.css): nothing here counts until it is on ---------- */
+:where(:root[data-look="new"]) {
+  /* one row under the top bar, one below the text. The Board | Document switch is the way back */
+  #olClose, #olRefresh, .olbar > .olsp { display: none; }
+  body:has(#olPanel:not([hidden])) > header :is(.wk, #sideBtn) { display: none; } body:has(#olPanel:not([hidden])) > header #refresh { display: inline-flex; }
+  #olPanel { border-top: 0; } .olbar { flex-wrap: nowrap; gap: 4px 12px; min-height: 52px; box-sizing: border-box; padding: 8px 16px; }
+  .olbar > * { flex: none; } .oldoc { font-size: 15px; font-weight: 650; max-width: 240px; padding: 5px 7px; margin-left: -7px; border: 0; background: none; } .oldoc:hover { background: var(--col); } .oldoc::before { content: none; }
+  .olcrumbrow { flex: 1 1 0; min-width: 0; padding: 0; border: 0; } #olCrumbs { font-size: 14px; } .olcrumb, .olpopcrumb .olpopup { color: var(--accent-text); } .olcur { font-weight: 600; }
+  .olview { padding: 3px; gap: 2px; border: 0; border-radius: 10px; background: var(--col); overflow: visible; }
+  .olview button, .olview button + button { border: 0; border-radius: 7px; padding: 4px 12px; font-size: 13.5px; background: none; color: var(--muted); } .olview button:hover { color: var(--text); }
+  .olview button[aria-pressed="true"] { background: var(--raise); color: var(--accent-text); font-weight: 600; box-shadow: 0 1px 2px rgba(16,24,40,.14); }
+  .olchk { font-size: 13.5px; gap: 7px; } #olDayBtn, #olExpBtn { font-size: 13.5px; padding: 5px 8px; border: 0; background: none; color: var(--muted); } #olDayBtn:hover, #olExpBtn:hover { background: var(--col); color: var(--text); } #olDayBtn[aria-expanded="true"] { background: var(--tint); color: var(--accent-text); }
+  #olStatus { font-size: 12.5px; }
+  @media (max-width: 1240px) { .olbar { flex-wrap: wrap; } .olbar .olcrumbrow { order: 9; flex: 1 0 100%; } #olViewSw { margin-right: auto; } }
+  .olkeysbar { position: fixed; z-index: 41; left: 50%; bottom: 0; height: var(--olfoot, 60px); transform: translateX(-50%); align-items: center; padding: 0; border: 0; } .olkeysbar button { font-size: 12.5px; }
+  .olkeysbar kbd, .olkeysdlg kbd { margin-left: 4px; border-color: var(--line); background: none; }
+  body:has(#olPanel:not([hidden])) #foot { padding-top: 10px; }
+  @media (max-width: 960px) { .olkeysbar { position: static; height: auto; transform: none; padding: 2px 10px; } }
+
+  /* lines: the one you are on is pale indigo with an outline, so its badges and links stay readable */
+  .olrow { padding: 6px 9px; border-radius: 8px; } .olrow:hover { background: var(--hair); } .olrow.sel { background: var(--line); } .olrow.sel:not(.act) :is(.olg, .olk, .olnote, .olcl, .olcnt, .oltw, .mtw) { color: var(--text); }
+  .olrow.sel.act { background: var(--tint); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .olrow.sel.act :is(.olg, .olk, .olnote, .olcl, .olcnt, .oltw, .mtw) { color: var(--muted); } .olrow.sel.act a { color: inherit; } .olrow.sel.act .olcnt.open { opacity: 1; }
+  .olrow.sel.act .olclr:not([class*="olclr-bc-"]) { color: revert-layer; }
+  .olcnt.open { opacity: 1; } .olrow.done .olt, #olDetail h3.done { opacity: 1; color: var(--muted); text-decoration-color: var(--ring); }
+  .olch { font-size: 12.5px; font-weight: 650; padding: 12px 14px 8px; } .olist { padding: 0 8px 12px; } .olcol + .olcol { background: var(--bg); }
+  .lm-h1 .olg, .lm-h2 .olg, .lm-h3 .olg { font-size: 11px; } :is(.lm-h1, .lm-h2, .lm-h3) .olt { font-weight: 650; } .oladd { font-size: 13.5px; } .oladd:hover, .oladd:focus-visible { color: var(--accent-text); }
+  #olOutline .olrow.sel.act .olind { background-image: repeating-linear-gradient(to right, transparent 0 9.5px, var(--ring) 9.5px 10.5px, transparent 10.5px 22px); }
+  #olOutline .oorow:hover:not(.sel):not(.editing):not(.olnew) { background: var(--col); border-radius: 8px; box-shadow: none; }
+  .olrow.editing, .olrow.editing.sel.act { box-shadow: inset 0 0 0 2px var(--accent); }
+  .olt .bellb, #olDetail h3 .bellb { cursor: inherit; } .olt .bellb:hover, #olDetail h3 .bellb:hover { box-shadow: none; } #olDetail h3 :is(.pbadge, .ebadge, .bellb) { font-weight: 600; vertical-align: 2px; } .olrow.done :is(.pbadge, .bellb) { text-decoration: none; }
+
+  /* checkboxes: the board's own */
+  .lm-todo > .olg, #olWriter .wck, #olWriter .wtaskck { flex: none; box-sizing: border-box; width: 16px; height: 16px; padding: 0; border: 1.5px solid var(--ring); border-radius: 5px; background: transparent; font-size: 0; line-height: 0; display: inline-grid; place-content: center; }
+  .lm-todo > .olg { align-self: flex-start; margin: 1.5px 1px 0 2px; } :is(#olOutline, #olManual) .lm-todo > .olg { align-self: center; margin-top: 0; }
+  .lm-todo > .olg:hover, #olWriter :is(.wck, .wtaskck):hover { border-color: var(--accent); background: transparent; }
+  .olp1 > :is(.olg, .wck, .wtaskck), #olWriter .olp1 > :is(.wck, .wtaskck) { border-color: var(--p1); background: var(--s1); } .olp2 > .olg, #olWriter .olp2 > :is(.wck, .wtaskck) { border-color: var(--p2); background: var(--s2); } .olp3 > .olg, #olWriter .olp3 > :is(.wck, .wtaskck) { border-color: var(--p3); background: var(--s3); }
+  .done.lm-todo > .olg, #olWriter .done > .wck { background: var(--done); border-color: var(--done); }
+  .done.lm-todo > .olg::after, #olWriter .done > .wck::after { content: ""; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 1.75px 1.75px; transform: translateY(-1px) rotate(-45deg); }
+
+  /* Details: headings in one size, one way to add a note, quiet buttons */
+  #olDetail { padding: 0 20px 18px; } .oldh { margin: 0 -20px 2px; padding: 14px 20px 8px; border: 0; font-size: 12.5px; font-weight: 650; } .oldname h3 { font-weight: 650; } .olsech { font-size: 12.5px; font-weight: 650; }
+  .olchip { padding: 3px 9px; border: 0; border-radius: 7px; background: var(--chip); font-size: 12px; } button.olchip:hover, button.olchip:focus-visible { color: var(--accent-text); } .olstatus { font-size: 12.5px; }
+  .oladdnote { padding: 8px 11px; border-color: var(--field); border-radius: 9px; font-size: 13.5px; } .oladdnote:hover, .oladdnote:focus-visible { color: var(--accent-text); }
+  .olsecbtn, #olPanel .olsecbtn.on { border: 0; background: none; color: var(--accent-text); font-weight: 600; padding: 2px 8px; margin-right: -8px; } .olsecbtn:hover { background: var(--tint); }
+  .olsec > .olver > .olmsg, .olsec > .olmsg { padding: 0; margin: 0; line-height: 1.5; } .olacts { font-size: 13.5px; } .olacts a, .olnotebody a { color: var(--accent-text); } .olacts a { text-decoration: none; font-weight: 500; } .olacts a:hover { text-decoration: underline; } .olacts button { border: 0; background: var(--chip); padding: 5px 9px; } .olacts { gap: 8px 7px; } .olacts button:hover { background: var(--line); }
+  .olmir { border-color: var(--line); } .olmir.self { opacity: 1; } #olPanel :is(.olverlink, .olvermore) { color: var(--accent-text); } .olnoteedit { background: var(--card); }
+
+  /* Writer: sheets without a shadow and closer together; codes drawn as badges until you click in the line */
+  #olWriter .wside { background: var(--col); } #olWriter .wtoch { font-size: 12.5px; font-weight: 650; } #olWriter .wtocall { color: var(--accent-text); } #olWriter .wtaskh { font-size: 12.5px; font-weight: 650; } #olWriter .wtaskp { font-size: 12px; } #olWriter .wtaskc { background: var(--line); color: var(--text); }
+  #olWriter .wtoci { font-size: 13.5px; } #olWriter .wtocr.cur, #olWriter .wtaskr.cur { background: var(--tint); } #olWriter .wtoci.cur, #olWriter .wtaskr.cur .wtaskn { color: var(--accent-text); } #olWriter .wtaskck { margin: 6px 7px 0 4px; }
+  #olWriter .wsheet { border-color: var(--line); border-radius: 10px; box-shadow: none; margin-bottom: 14px; padding-top: 24px; } #olWriter .wsecbar { border-color: var(--line); border-radius: 0 0 10px 10px; }
+  #olWriter .wblk { border-radius: 8px; } #olWriter .wh { padding-top: 8px; padding-bottom: 0; margin-top: 14px; margin-bottom: 5px; } #olWriter .wblk.wsel { background: var(--tint); box-shadow: none; } #olWriter .wck { align-self: flex-start; margin-top: 6px; margin-right: 3px; } #olWriter .wh :is(.wck) { margin-top: 4px; }
+  #olWriter .wblk.done .wtx { opacity: 1; color: var(--muted); text-decoration-color: var(--ring); } #olWriter .wstart { color: var(--accent-text); border-color: var(--field); } #olWriter .wnote { border-color: var(--line); }
+  .wtx:not(:focus) .olcode { font-size: 0; }
+  .wtx:not(:focus) .olcode::after { content: attr(data-b); display: inline-block; margin-left: 7px; padding: 0 7px; border-radius: 6px; font-size: 12px; font-weight: 500; line-height: 20px; vertical-align: 2px; background: var(--chip); color: var(--muted); }
+  .wtx:not(:focus) .olcode[data-k="p"]::after { font-weight: 650; } .wtx:not(:focus) .olcode[data-k="t"]::after { background: var(--remind-bg); color: var(--remind); } .done > .wtx:not(:focus) .olcode[data-k="e"]::after { content: none; }
+  .olp1 > .wtx:not(:focus) .olcode[data-k="p"]::after { background: var(--s1); color: var(--p1); } .olp2 > .wtx:not(:focus) .olcode[data-k="p"]::after { background: var(--s2); color: var(--p2); } .olp3 > .wtx:not(:focus) .olcode[data-k="p"]::after { background: var(--s3); color: var(--p3); }
+
+  /* Manual, the picker, menus and windows */
+  .mtw.open { color: var(--muted); } .mkids::before, .mkids > .mnode > .mrow::before, .mkids > .mnode:first-child > .mrow::after { border-color: var(--line); }
+  .olpkbox, #olPanel :is(.oldlgbox, .olvbox, .olpopbox), .olkeysdlg .olkd-box { border-color: transparent; border-radius: 14px; box-shadow: var(--pop); } #olPickQ { border-color: var(--field); } #olPickQ::placeholder { color: var(--muted); opacity: 1; } .oldot { opacity: 1; }
+  .olpk.hi, .olcmenu button:hover, .olcmenu button:focus, #olWriter .wgotoi.hi { background: var(--tint); color: var(--text); } .olpk.hi .olpks, #olWriter .wgotoi.hi .wgotop { color: var(--muted); }
+  .olcmenu, .oltypes, #olPanel .olexpmenu { border-color: transparent; border-radius: 10px; box-shadow: var(--pop); } .oltypes button.on::after { color: var(--accent-text); } #olPanel .oldlgb .oldlgyes { background: #be123c; border-color: #be123c; } #olPanel .oldlgb .oldlgyes.safe { background: var(--accent); border-color: var(--accent); }
+  #olPanel :is(.olundo, .olpopup, .ollnopen, .ollnadd) { color: var(--accent-text); } #olPanel .olvrow.k-added .olvtag { color: var(--done-text); } #olPanel .olvrow.k-deleted .olvtag { color: var(--late-text); } #olPanel .olvrow:is(.k-renamed, .k-note) .olvtag { color: var(--accent-text); }
+}
 <!--/@css-->
 <!--@button--><span class="olswitch" hidden role="group" aria-label="Switch between the week board and Document view"><button id="olBoardBtn" type="button" aria-pressed="true" title="Week board (Ctrl+` switches)"><svg class="olico" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="4.5" height="14" rx="1.2"/><rect x="7.75" y="3" width="4.5" height="10" rx="1.2"/><rect x="13.5" y="3" width="4.5" height="7" rx="1.2"/></svg>Board</button><button id="olBtn" type="button" aria-pressed="false" title="Document view: a node of your outline as a document, in Auto, Manual, Outline or Writer view (Ctrl+` switches)"><svg class="olico" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3.5" width="16" height="13" rx="2"/><path d="M8 3.5v13M13 3.5v13M3.8 7h2.6M3.8 10h2.6M9.5 8.5h2M14.5 10h2"/></svg>Document</button></span><!--/@button-->
 <!--@tab--><button type="button" role="tab" data-sec="docview">Document view</button><!--/@tab-->
@@ -547,7 +614,7 @@ button.olchip { font-family: inherit; cursor: pointer; } button.olchip:hover, bu
     <span class="olsp"></span>
     <label class="olchk"><input type="checkbox" id="olHideDone"> Hide completed</label>
     <label class="olchk"><input type="checkbox" id="olShowDetails"> Details</label>
-    <button id="olDayBtn" type="button" data-daypop title="Peek at a day's tasks and add to them (Shift+T). Shift+S sends the selected line to a day as a task.">&#128197; Day</button>
+    <button id="olDayBtn" type="button" data-daypop title="Peek at a day's tasks and add to them (Shift+T). Shift+S sends the selected line to a day as a task."><span class="ic" data-i="calendar" aria-hidden="true">&#128197;</span> Day</button>
     <span class="olexp"><button id="olExpBtn" type="button" aria-haspopup="true" aria-expanded="false" title="Export: Formatted, Markdown, Plain text, OPML, Traverse or Word">Export &#9662;</button>
       <span id="olExpMenu" class="olexpmenu" role="menu" hidden>
         <button type="button" role="menuitem" data-exp="doc">This document…</button>
@@ -578,7 +645,7 @@ button.olchip { font-family: inherit; cursor: pointer; } button.olchip:hover, bu
 <div class="olkeys olkeys-cols"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>→</kbd> open line · <kbd>←</kbd> back · type to jump · <kbd>F2</kbd> edit · <kbd>Shift</kbd>+<kbd>Enter</kbd> note · <kbd>Enter</kbd> new line · <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> indent/outdent · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> complete · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> line type (or click its bullet) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd><kbd>↓</kbd> move line · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Shift</kbd>+<kbd>Delete</kbd> delete line · <kbd>Shift</kbd>+<kbd>F</kbd>/<kbd>U</kbd> zoom in/out · <kbd>Shift</kbd>+<kbd>O</kbd> open in WorkFlowy · <kbd>Shift</kbd>+<kbd>D</kbd> document · <kbd>Shift</kbd>+<kbd>V</kbd> next view · <kbd>Shift</kbd>+<kbd>T</kbd> peek at a day · <kbd>Shift</kbd>+<kbd>S</kbd> send line to a day · <kbd>Esc</kbd> close · <kbd>Ctrl</kbd>+<kbd>`</kbd> week board</div>
   <div class="olkeys olkeys-out"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>→</kbd>/<kbd>←</kbd> open/close line · type to jump · <kbd>F2</kbd> edit · <kbd>Shift</kbd>+<kbd>Enter</kbd> note · <kbd>Enter</kbd> new line · <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> indent/outdent · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> complete · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> line type (or click its bullet) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd><kbd>↓</kbd> move line · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Shift</kbd>+<kbd>Delete</kbd> delete line · <kbd>Shift</kbd>+<kbd>F</kbd>/<kbd>U</kbd> zoom in/out · <kbd>Shift</kbd>+<kbd>E</kbd>/<kbd>C</kbd> open/close whole branch · <kbd>Shift</kbd>+<kbd>V</kbd> next view · <kbd>Shift</kbd>+<kbd>T</kbd> peek at a day · <kbd>Shift</kbd>+<kbd>S</kbd> send line to a day · <kbd>Esc</kbd> close · <kbd>Ctrl</kbd>+<kbd>`</kbd> week board</div>
   <div class="olkeys olkeys-man"><kbd>↑</kbd><kbd>↓</kbd> same column · <kbd>→</kbd> first child · <kbd>←</kbd> parent · <kbd>Ctrl</kbd>+<kbd>↓</kbd>/<kbd>↑</kbd> open/close line · type to jump · <kbd>F2</kbd> edit · <kbd>Shift</kbd>+<kbd>Enter</kbd> note · <kbd>Enter</kbd> new line · <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> indent/outdent · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> complete · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> line type (or click its bullet) · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd><kbd>↓</kbd> move line · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Shift</kbd>+<kbd>Delete</kbd> delete line · <kbd>Shift</kbd>+<kbd>F</kbd>/<kbd>U</kbd> zoom in/out · <kbd>Shift</kbd>+<kbd>E</kbd>/<kbd>C</kbd> open/close whole branch · <kbd>Shift</kbd>+<kbd>V</kbd> next view · <kbd>Shift</kbd>+<kbd>T</kbd> peek at a day · <kbd>Shift</kbd>+<kbd>S</kbd> send line to a day · <kbd>Esc</kbd> close · <kbd>Ctrl</kbd>+<kbd>`</kbd> week board</div>
-  <div class="olkeysbar"><button type="button" id="olKeysBtn" title="All keyboard shortcuts for this view (? or Ctrl+/)">&#9000; Keyboard shortcuts <kbd>?</kbd></button></div>
+  <div class="olkeysbar"><button type="button" id="olKeysBtn" title="All keyboard shortcuts for this view (? or Ctrl+/)"><span class="ic" data-i="keys" aria-hidden="true">&#9000;</span> Keyboard shortcuts <kbd>?</kbd></button></div>
   <div class="olkeys olkeys-wri">Type to write · <kbd>Enter</kbd> new paragraph (splits at the caret) · <kbd>Backspace</kbd> at the start joins with the paragraph above (or deletes an empty one) · <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> indent/outdent · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd><kbd>↓</kbd> move line or section · <kbd>Shift</kbd>+<kbd>Enter</kbd> note · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> complete · <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> line type (or click its bullet) · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Esc</kbd> stop typing, then <kbd>↑</kbd><kbd>↓</kbd> select · <kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd> previous/next heading · <kbd>Alt</kbd>+<kbd>PgUp</kbd>/<kbd>PgDn</kbd> previous/next section · <kbd>Ctrl</kbd>+<kbd>G</kbd> go to a heading · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Backspace</kbd> delete line · <kbd>Shift</kbd>+<kbd>F</kbd>/<kbd>U</kbd> zoom in/out · <kbd>Shift</kbd>+<kbd>V</kbd> next view · <kbd>Esc</kbd> then <kbd>Shift</kbd>+<kbd>T</kbd> peek at a day · <kbd>Shift</kbd>+<kbd>S</kbd> send line to a day · <kbd>Ctrl</kbd>+<kbd>`</kbd> week board</div>
 </section>
 <!--/@panel-->

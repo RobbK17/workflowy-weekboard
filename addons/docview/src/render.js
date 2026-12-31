@@ -58,7 +58,53 @@
   }
 
   const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
+  /* The board's new look (?look=new, desktop): a task's priority, time and estimate (!p1 @4pm ~1h) are shown as badges, as on
+     the board's cards. The codes themselves stay in the line and come back while it is edited. The usual look, and the phone, show the codes. */
+  const badges = () => typeof newLook !== "undefined" && newLook && typeof EST_RE !== "undefined" && typeof fmtTimeBlock === "function";
+  const isTask = (n) => !!n && n.layoutMode === "todo";
+  const KINDS = () => [["p", PRIO_RE, (m) => "P" + m[2]],
+    ["t", TIME_RE, (m) => { const h = Number(m[2] || m[6]), ap = (m[4] || "").toLowerCase(); return fmtTimeBlock(ap ? (h % 12) + (ap === "p" ? 12 : 0) : h, Number(m[3] || m[7] || 0)); }],
+    ["e", EST_RE, (m) => fmtMins(parseEst(m[0]))]];
+  // Puts each code in box in a <span class="olcode" data-k data-b> (its kind and what its badge says) and returns those spans. The text doesn't change.
+  function codes(box) {
+    const out = [];
+    for (const [k, re, say] of KINDS()) {
+      if (!re.test(box.textContent)) continue;
+      const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); let t, m = null;
+      while ((t = w.nextNode())) if (!(t.parentElement && t.parentElement.closest("a, code, .olcode")) && (m = re.exec(t.data))) break;
+      if (!t || !m) continue;
+      let to = m.index + m[0].length; if (m.index === 0 && !/^\s/.test(m[0]) && t.data[to] === " ") to++;        // at the start, the space after it goes along
+      t.splitText(to); const mid = t.splitText(m.index), s = document.createElement("span");
+      s.className = "olcode"; s.dataset.k = k; s.dataset.b = say(m); mid.replaceWith(s); s.append(mid); out.push(s);
+    }
+    return out;
+  }
+
   const render = {
+    // a line's name for reading: a task's codes as badges after its text
+    line(n) {
+      if (!badges() || !isTask(n)) return render.name(n && n.name);
+      const box = document.createElement("div"); box.append(render.name(n.name));
+      const all = codes(box); if (!all.length) return render.name(n.name);
+      for (const s of all) s.remove();
+      if (!box.textContent.trim()) return render.name(n.name);          // nothing but codes: show them
+      for (const s of all) {
+        const k = s.dataset.k; if (k === "e" && (n.completedAt || (typeof prefs !== "undefined" && prefs.hideEst))) continue;
+        const b = document.createElement("span"); b.className = k === "p" ? "pbadge p" + s.dataset.b[1] : k === "t" ? "bellb" : "ebadge";
+        const say = (k === "t" ? "🔔 " : k === "e" ? "⏱ " : "") + s.dataset.b; if (typeof icoText === "function") icoText(b, say); else b.textContent = say;
+        b.title = k === "p" ? "Priority" : k === "t" ? "Time" : "Time estimate"; box.append(b);
+      }
+      const f = document.createDocumentFragment(); f.append(...box.childNodes); return f;
+    },
+    // for a box you type in (Writer): the codes stay in its text; page.html draws them as badges until you click in
+    mark(box, n) { if (badges() && isTask(n)) codes(box); },
+    // plain text of a name without a task's codes, for the path and lists
+    short(text, n) {
+      if (!badges() || !isTask(n)) return text;
+      const box = document.createElement("div"); box.textContent = text; for (const s of codes(box)) s.remove();
+      return box.textContent.trim() || text;
+    },
+    prio(n) { const p = badges() && isTask(n) ? parsePrio(render.plain(n.name)) : 0; return p ? " olp" + p : ""; },
     name(html, opts = {}) {
       const s = String(html || "");
       const frag = document.createDocumentFragment();
