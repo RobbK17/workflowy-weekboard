@@ -85,8 +85,8 @@ board("simple mode, Extras: the Assistant is offered only when the server has a 
 
 board("simple mode: trying it and going back leaves the settings of the full board alone", SEED, async ({ p }) => {
   const was = await saved(p), sw = async () => { await p.locator("#settingsBtn").click(); await p.locator("#optSimple").click(); await p.keyboard.press("Escape"); };
-  await sw(); assert.equal(await shows(p, "#simpleText"), true); assert.equal(await shows(p, ".cap"), false); assert.equal(await shows(p, "#bfRow"), false); await p.reload(); await until("simple", () => shows(p, "#simpleText"));
-  await sw(); assert.equal(await shows(p, ".cap"), true); assert.equal(await shows(p, "#bfRow"), true); assert.equal(await p.locator("#optBf").isChecked(), true); const now = await saved(p); delete now.settingsSection; delete was.settingsSection; assert.deepEqual(now, was);
+  await sw(); assert.equal(await shows(p, "#simpleText"), true); assert.equal(await shows(p, ".cap"), false); assert.equal(await shows(p, "#topFilter"), false); await p.reload(); await until("simple", () => shows(p, "#simpleText"));
+  await sw(); assert.equal(await shows(p, ".cap"), true); assert.equal(await shows(p, "#topFilter"), true); assert.equal(await p.locator("#optBf").isChecked(), true); const now = await saved(p); delete now.settingsSection; delete was.settingsSection; assert.deepEqual(now, was);
 }, { storage: { look: "new", planHours: "5", bfRow: "true" } });
 
 board("simple mode is only in the new look, and off until it is turned on", SEED, async ({ p }) => {

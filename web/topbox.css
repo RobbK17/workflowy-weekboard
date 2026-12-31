@@ -1,0 +1,32 @@
+  /* ---------- The top bar's Add / Search box and the Filter button (web/topbox.js) ----------
+     Part of the new look: see web/look.css for the wrapper. */
+  :where(:root[data-look="new"]) {
+    #topBox[hidden], #topHits[hidden], #topFilter[hidden] { display: none; }
+    body.topbox > header { position: relative; } body.topbox > header h1 { flex: none; } body.topbox .hsearch { flex: 1 1 0; min-width: 0; gap: 8px; margin: 0 8px; } body.topbox .hsearch.folded { min-width: max-content; } .hsearch { gap: 8px; }
+    #topBox { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; height: 38px; box-sizing: border-box; margin: -2px 0; padding: 4px; border-radius: 10px; background: var(--card); color: var(--text); }
+    #topBox:focus-within { box-shadow: 0 0 0 2px var(--today-edge); }
+    .topseg { flex: none; display: flex; border-radius: 7px; background: var(--chip); } #topBox .topseg button { height: 30px; padding: 0 11px; border-radius: 7px; gap: 6px; color: var(--muted); font-size: 13.5px; font-weight: 600; } #topBox .topseg button:hover { background: none; color: var(--text); }
+    #topBox #topAddBtn[aria-pressed="true"] { background: var(--accent); color: #fff; } #topBox #topFindBtn[aria-pressed="true"] { background: var(--text); color: var(--card); } #topBox .topseg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; } #topBox .topseg .ic::before { width: 14px; height: 14px; }
+    #topText { flex: 1 1 60px; min-width: 0; border: 0; padding: 4px 0; background: none; color: var(--text); font: inherit; font-size: 15px; outline: none; } #topText::placeholder { color: var(--muted); opacity: 1; }
+    #topSays { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; font-size: 13.5px; color: var(--muted); } #topSays:empty { display: none; } #topSays b { color: var(--text); font-weight: 650; } #topSays:has(+ #topGo:not([hidden])) { padding: 0; }
+    #topBox #topGo { flex: none; height: 28px; min-width: 28px; margin-left: -6px; padding: 0 6px; color: var(--muted); font-size: 15px; } #topBox #topGo:hover { background: var(--chip); color: var(--text); } #topBox #topGo:focus-visible { outline: 2px solid var(--accent); }
+
+    #topHits { position: absolute; z-index: 45; top: calc(100% + 6px); left: 0; right: 0; max-height: min(420px, 70vh); overflow-y: auto; padding: 6px; border: 1px solid var(--hair); border-radius: 12px; background: var(--card); box-shadow: var(--pop); font-size: 14.5px; }
+    .tophit, .topall { display: flex; align-items: baseline; gap: 16px; padding: 9px 12px; border-radius: 8px; cursor: pointer; } .tophit .st { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; } .tophit small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+    .tophit mark { background: none; color: inherit; font-weight: 700; } :is(.tophit, .topall):hover { background: var(--chip); } :is(.tophit, .topall)[aria-selected="true"] { background: var(--tint); } .topall { color: var(--accent-text); font-weight: 600; }
+
+    #topOpen { background: rgba(255,255,255,.14); white-space: nowrap; } #topOpen.tiny { font-size: 0; gap: 0; } #topOpen .ic { font-size: 14px; }
+    #topBox.fold:not(.open) { display: none; } #topBox.fold.open { position: absolute; z-index: 46; left: 10px; right: 10px; top: 8px; margin: 0; }
+    @media (max-width: 560px) { #topBox #topSays { max-width: 38%; } }
+
+    /* the filter button, and its list (the same one in simple mode) */
+    #topFilter { flex: none; display: inline-flex; align-items: center; border-radius: 8px; background: rgba(255,255,255,.14); } #topFilter .fname { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #topFilter.on { background: #fff; } #topFilter.on button { color: var(--ink-band); font-weight: 600; } #topFilter.on button:hover { background: rgba(0,0,0,.08); } #topFilter.on button:focus-visible { outline-color: var(--ink-band); } #topFilter #topFilterX { min-width: 28px; padding: 0 8px 0 4px; font-size: 13px; }
+    body:is(.kb, .rv) #topFilter, body:has(#board[hidden]) #topFilter { display: none; }
+    #bfRow { display: none; }
+    body.bfopen #bfRow:not([hidden]) { position: fixed; z-index: 45; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; box-sizing: border-box; width: 264px; max-height: 70vh; overflow-y: auto; padding: 6px; border: 1px solid var(--hair); border-radius: 12px; background: var(--card); box-shadow: var(--pop); }
+    body.bfopen #bfRow button { display: flex; align-items: baseline; gap: 10px; border: 0; border-radius: 8px; padding: 8px 10px; background: none; color: var(--text); font-size: 14px; text-align: left; } body.bfopen #bfRow button:hover { background: var(--chip); } #bfRow button small { margin-left: auto; font-size: 12.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+    body.bfopen #bfRow button[aria-pressed="true"] { background: var(--tint); color: var(--accent-text); font-weight: 600; } #bfRow button[aria-pressed="true"]::after { content: "✓"; margin-left: auto; } #bfRow button[aria-pressed="true"] small + small, #bfRow button[aria-pressed="true"]:has(small)::after { margin-left: 0; }
+    body.bfopen #bfRow button[data-f="+"] { color: var(--accent-text); font-weight: 600; } #bfRow hr { width: calc(100% - 20px); margin: 5px 10px; border: 0; border-top: 1px solid var(--hair); }
+    body.bfopen #bfRow .bfinfo { order: 1; margin: 0; padding: 6px 10px 4px; font-size: 12.5px; }
+  }

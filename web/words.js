@@ -37,13 +37,14 @@ const DATE_RULES = [
   }],
 ];
 // What a new task's text says about when: the last words are read as a day ("fri", "Nov 5"), a day and a time ("fri 3pm" sets a
-// reminder, @3pm), or a repeat ("every monday" becomes !every monday, on the first Monday). Tags after them (!p1, ~30m) are kept.
+// reminder, @3pm; so do "3pm fri" and "fri at noon"), or a repeat ("every monday" becomes !every monday, on the first Monday). Tags after them (!p1, ~30m) are kept.
 // base: today. col: the day the box belongs to (not a day for the Inbox). Returns { name, k, rep, time }, or null: add it as typed.
 // Used by the board, the phone page and /capture (they include this file); test/quickadd.js checks each.
 const QA_TAG = /\s+(!p[1-4]|!1[hdw]|~\d[\d.]*(?:h\d*m?|m)|@\d{1,2}(?::\d{2}(?:[ap]m)?|[ap]m)|\^\d{1,2}(?::\d{2})?(?:[ap]m)?)$/i;
-const QA_TIME = /(?:\s+at)?\s+(?:(\d{1,2})(?::(\d{2}))?\s?([ap]m)|(\d{1,2}):(\d{2}))$/i;
+const QA_TIME = /(?:\s+at)?\s+(?:(\d{1,2})(?::(\d{2}))?\s?([ap]m)|(\d{1,2}):(\d{2})|(noon))$/i;
 const QA_EVERY = new RegExp(`\\s!?every\\s+(other\\s+)?(weekdays?|month-end|(?:\\d{1,3}\\s+)?(?:day|week|month|year)s?|(?:${DOW_PAT})(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+|\\s*&\\s*)(?:${DOW_PAT}))*)((?:\\s+until\\s+\\d{4}-\\d{2}-\\d{2})?(?:\\s+x\\d+)?)$`, "i");
 function qaTime(m) {
+  if (m[6]) return "@12pm";
   const h = Number(m[1] || m[4]), mi = Number(m[2] || m[5] || 0);
   if (mi > 59 || (m[3] ? h < 1 || h > 12 : h > 23)) return "";
   return "@" + h + (mi || !m[3] ? ":" + String(mi).padStart(2, "0") : "") + (m[3] || "").toLowerCase();
@@ -52,8 +53,12 @@ function parseDateWords(text, base, col) {
   let body = " " + text.trim(), m;
   const tags = [];
   while ((m = QA_TAG.exec(body))) { tags.unshift(m[1]); body = body.slice(0, m.index); }
-  const t = wf.mark !== false && !/\s@\d/.test(body + " " + tags.join(" ")) ? QA_TIME.exec(body) : null, time = t ? qaTime(t) : "";
+  const may = wf.mark !== false && !/\s@\d/.test(body + " " + tags.join(" ")), t = may ? QA_TIME.exec(body) : null, time = t ? qaTime(t) : "";
   const r = (time && parseWhen(body.slice(0, t.index), base, col, time)) || parseWhen(body, base, col, "");
+  if (r && may && !r.time) {                              // the time in front of the day: "3pm fri"
+    const b = QA_TIME.exec(" " + r.name), at = b ? qaTime(b) : "", rest = at ? (" " + r.name).slice(0, b.index).trim() : "";
+    if (rest) { r.name = rest; r.time = at; }              // ("3pm fri" on its own keeps its words: a task needs a name)
+  }
   return r && { ...r, name: [r.name, r.time, r.rep, ...tags].filter(Boolean).join(" ") };
 }
 function parseWhen(body, base, col, time) {

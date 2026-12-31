@@ -23,6 +23,7 @@ npx playwright install chromium
 | `lookphone.test.js` | The new look on the phone page, Document view there and the capture page: text contrast in light and dark, the band, the theme kept on the phone, badges, and that nothing changes without it |
 | `schemes.test.js` | The color schemes of the new look: the choice in Settings, kept on each device, colors that never change, and text contrast in every scheme. `SCHEME=pine` before a run puts any browser test in that scheme |
 | `simple.test.js` | Simple mode of the new look: what it hides, the add box, Past due, turning features on, and that going back changes nothing |
+| `topbox.test.js` | The new look's Add / Search box and Filter button: adding by words, quick results, that a search never adds a task, narrow windows |
 | `panes.test.js`, `dailypage.test.js`, `timeblock.test.js` | Panes, the Daily notes panel, and time blocking with real drags |
 | `phone.test.js` | The phone page with touch: the sheet's buttons, groups, Past due, working offline |
 | `docphone.test.js` | Document view on the phone page: the setting, editing with the bar, dragging, notes, changes made elsewhere, failed saves, encrypted text |

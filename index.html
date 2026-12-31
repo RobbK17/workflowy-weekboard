@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.52">
+<meta name="version" content="1.6.53">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -34,6 +34,7 @@
 /*@include web/schemes.css*/
 /*@include web/look.css*/
 /*@include web/simple.css*/
+/*@include web/topbox.css*/
 </style>
 <script>
 /*@include web/look.js*/
@@ -44,6 +45,14 @@
   <h1><span class="h1a">Workflowy </span>Week Board <small class="wk"><button id="prev" class="wnav" title="Previous week" aria-label="Previous week">&larr;</button><button id="today" class="rangelink" title="Back to this week" aria-label="Back to this week"><span id="range"></span></button><button id="next" class="wnav" title="Next week" aria-label="Next week">&rarr;</button></small></h1>
   <div class="hsearch">
     <button id="searchBtn" title="Search your whole outline (Ctrl+K)"><span class="ic" data-i="search" aria-hidden="true">&#128269;</span> Search nodes</button>
+    <button id="topOpen" type="button" aria-expanded="false" aria-controls="topBox" title="Add a task or search (Ctrl+K searches)" hidden><span class="ic" data-i="plus" aria-hidden="true">+</span> Add or search</button>
+    <div id="topBox" hidden>
+      <div class="topseg" role="group" aria-label="What this box does"><button id="topAddBtn" type="button" aria-pressed="true">+ Add</button><button id="topFindBtn" type="button" aria-pressed="false" title="Search your whole outline (Ctrl+K)"><span class="ic" data-i="search" aria-hidden="true">&#128269;</span> Search</button></div>
+      <input id="topText" autocomplete="off" spellcheck="false" aria-describedby="topSays">
+      <span id="topSays" role="status"></span><button id="topGo" type="button" title="Add (Enter)" aria-label="Add" hidden>&#8629;</button>
+      <div id="topHits" role="listbox" aria-label="Search results" hidden></div>
+    </div>
+    <span id="topFilter" hidden><button id="topFilterBtn" type="button" aria-expanded="false" aria-controls="bfRow" title="Show only some tasks"><span class="ic" data-i="filter" aria-hidden="true">&#9661;</span> <span class="fname">Filter</span></button><button id="topFilterX" type="button" title="Show every task" aria-label="Show every task" hidden>&#10005;</button></span>
   </div>
   <div class="settings">
     <button id="settingsBtn" aria-haspopup="dialog" aria-expanded="false" title="Panes and Plan day settings"><span class="ic" data-i="sliders" aria-hidden="true">&#9881;</span><span class="tl"> Settings</span></button>
@@ -55,7 +64,7 @@
 <div id="error"></div>
 <div id="simpleAdd" hidden>
   <div class="sbox"><span class="ic" data-i="plus" aria-hidden="true">+</span><input id="simpleText" enterkeyhint="done" autocomplete="off" aria-label="Add a task" aria-describedby="simpleGoes" placeholder="Add a task, such as Dentist fri 3pm" title="Date words work: tomorrow, fri, next mon, 11/5, in 3 days. So do a time after them (fri 3pm) and repeats (every monday). Without a day it goes to today. Shift+Enter adds it exactly as typed."><span id="simpleGoes" aria-live="polite"></span><button id="simpleGo" class="prim" type="button">Add</button></div>
-  <button id="simpleFilter" type="button" aria-expanded="false" aria-controls="bfRow" hidden><span class="ic" data-i="filter" aria-hidden="true">&#9661;</span> <span>Filter</span></button>
+  <button id="simpleFilter" type="button" aria-expanded="false" aria-controls="bfRow" hidden><span class="ic" data-i="filter" aria-hidden="true">&#9661;</span> <span class="fname">Filter</span></button>
 </div>
 <div id="bfRow" role="toolbar" aria-label="Board filters" hidden></div>
 <div id="main">
@@ -173,6 +182,7 @@
         <div class="setrow"><span>Color<small>Past due, priorities and Done keep their colors.</small></span>
         <div class="swatches" id="schemeRow" role="group" aria-label="Color"></div>
         </div>
+        <label id="topBoxRow"><input type="checkbox" id="optTopBox"><span>Add / Search box in the top bar<small>One box that adds tasks or searches your outline, in place of the Search button.</small></span></label>
         <label><input type="checkbox" id="optSimple"><span>Simple mode<small>Shows the week, a box to add tasks and Plan day. Your tasks and settings stay as they are.</small></span></label>
         <div class="setrow" id="simpleMoreRow" hidden><span>Features in simple mode<small>Search, the sidebar, filters and more, one by one.</small></span><button type="button" id="simpleMoreBtn">Turn on more features</button></div>
         </div>
@@ -3337,7 +3347,7 @@ document.addEventListener("keydown", (e) => {          // Esc inside the live it
   if (a && a.classList && a.classList.contains("pe-live")) { a.blur(); e.stopPropagation(); return; }
 }, true);
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); boxFind(); }
   else if (e.key === "Escape" && !settingsPop.hidden) { setSettingsOpen(false); settingsBtn.focus(); }
   else if (e.key === "Escape" && !searchModal.hidden) { if (viewItem) closeItem(); else closeSearch(); }
 });
@@ -3857,6 +3867,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pageMen
 
 
 /*@include web/widgets.js*/
+/*@include web/topbox.js*/
 /*@include web/simple.js*/
 wfLoad();
 loadWeek();
