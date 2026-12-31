@@ -138,3 +138,35 @@ board("the new look: a panel's own title row isn't the top bar, and the open sec
   await p.locator(".tbbtn").first().click(); await until("the panel", () => p.locator("#tbPanel.open").isVisible()); assert.equal(await css("#tbPanel header", "backgroundColor"), "rgba(0, 0, 0, 0)"); assert.equal(await css("body > header", "backgroundColor"), "rgb(49, 46, 129)"); await p.keyboard.press("Escape");
   await p.locator("#settingsBtn").click(); for (const q of [".set-nav .on", "#seg .on"]) { assert.equal(await css(q, "backgroundColor"), "rgb(255, 255, 255)", q); assert.equal(await css(q, "color"), "rgb(67, 56, 202)", q); }
 }, { storage: { look: "new" } });
+
+// Plan day, Review week and Panes (part 3b)
+const PLACES = [...WEEK, { in: "2027-02-04", name: "Old survey" }, { in: "2027-02-15", name: "Workshop ~3h45m" }, { in: "2027-02-16", name: "Site visit ~5h" }, { name: "Garden", type: "bullets" }, { in: "Garden", name: "Buy soil !p1 ~30m" }, { in: "Garden", name: "Raised beds", type: "bullets", note: "Two of them" }, { in: "Raised beds", name: "Order wood !p2" }, { in: "Garden", name: "Dig", done: true }, { name: "Site", type: "bullets" }, { in: "Site", name: "Doing", type: "bullets" }, { in: "Doing", name: "Photos !p3" }, { name: "Tray", type: "bullets" }, { in: "Tray", name: "Read the lease !p2 ~20m" }];
+async function openPlan(p) { await p.locator("#planBtn").click(); await until("the tasks to bring in", async () => (await p.locator(".brow").count()) > 6); await sleep(300); }
+async function openReview(p) {
+  await p.locator("#rvBtn").click(); await until("what slipped", async () => (await p.locator("#rvSlip .rvli").count()) >= 4); await sleep(200);
+  for (const [t, a] of [["Expense report", "to"], ["Fix login", "done"], ["Old call", "drop"]]) await p.locator("#rvSlip .rvli", { hasText: t }).locator(`[data-a=${a}]`).click();
+}
+for (const scheme of ["light", "dark"]) board(`the new look, ${scheme}: Plan day, Review week and Panes are easy to read, with line icons`, PLACES, async ({ p, w }) => {
+  const id = async (n) => (await w.line(n)).id, [g, s, t] = [await id("Garden"), await id("Site"), await id("Tray")]; p.on("dialog", (d) => d.accept());
+  await p.evaluate(([g, s, t]) => { localStorage.setItem("kbCols", JSON.stringify([{ id: g, name: "Garden" }, { id: s, name: "Site" }, { id: "@cal1", name: "Calendar", kind: "calendar" }, { id: t, name: "Tray" }])); localStorage.setItem("kbViews", JSON.stringify({ [g]: "outline", [s]: "kanban" })); }, [g, s, t]);
+  await p.emulateMedia({ colorScheme: scheme }); await p.reload(); await until("the cards", async () => (await p.locator(".card").count()) >= 8); const wrong = [];
+  const check = async (what) => {
+    await p.mouse.move(700, 893); await sleep(250); const { n, bad } = await p.evaluate(lowContrast); assert.ok(n > 30, `${what}: only ${n} texts seen`);
+    const signs = await p.evaluate(() => [...document.querySelectorAll("#plan .ic, #review .ic, #kanban .ic")].filter((e) => e.getBoundingClientRect().width && !getComputedStyle(e, "::before").maskImage.startsWith("url(")).map((e) => "no drawing for " + e.dataset.i)); wrong.push(...[...bad, ...signs].map((x) => what + ": " + x));
+  };
+  await openPlan(p); await check("Plan day, over the limit"); await p.locator(".phead .nav").last().click(); await until("the next day", async () => /Thursday/.test(await p.locator(".phead h2").innerText())); await sleep(300); await check("Plan day, another day");
+  await openReview(p); await check("Review week");
+  await p.locator("#kbBtn").click(); await until("the panes", async () => (await p.locator("#kbCols .pl").count()) >= 8); await check("Panes, editing");
+  for (const b of await p.locator('#kbCols .kfb[aria-pressed="true"]').all()) await p.locator('#kbCols .kfb[aria-pressed="true"]').first().click(); await until("the cards", async () => (await p.locator("#kbCols .kcard").count()) >= 2); await p.locator("#kbCols .kcard").first().hover(); await check("Panes, reading");
+  assert.deepEqual(wrong, []);
+}, { storage: { look: "new", ...FULL } });
+
+board("the new look: Plan day's header, dates only where they help, and Review week's choices", PLACES, async ({ p }) => {
+  const css = (l, k) => l.evaluate((e, k) => getComputedStyle(e)[k], k), INDIGO = "rgb(79, 70, 229)";
+  await openPlan(p); for (const q of [".phead", ".meter"]) assert.equal(await css(p.locator(".planpane.today > " + q), "backgroundColor"), INDIGO, q);
+  const date = (t) => p.locator(".brow", { hasText: t }).first().locator(".bd").textContent(); assert.equal(await date("Old survey"), "Thu, Feb 4"); assert.equal(await date("Rent"), "", "it sits under its date");
+  const add = await p.locator(".bglate .mini").first().boundingBox(), mir = await p.locator(".bglate .mini").last().boundingBox(); assert.ok(mir.x - add.x - add.width < 12, "Add all and Mirror all sit together");
+  await openReview(p); const row = (t) => p.locator("#rvSlip .rvli", { hasText: t }); assert.equal(await css(row("Fix login").locator("[data-a=done]"), "backgroundColor"), "rgb(220, 252, 231)"); assert.equal(await css(row("Fix login").locator(".tgp1"), "borderTopWidth"), "0px");
+}, { storage: { look: "new", ...FULL } });
+
+board("the usual look of Plan day keeps the date in every row", PLACES, async ({ p }) => { await openPlan(p); assert.equal(await p.locator(".brow", { hasText: "Rent" }).locator(".bd").textContent(), "Thu, Feb 11"); });

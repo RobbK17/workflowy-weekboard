@@ -53,7 +53,7 @@ panes("opening Panes ends selecting", async ({ p }) => {
   await p.locator("#kbBack").click(); await p.evaluate(() => setSelMode(true)); await p.locator("#selAll").click(); assert.ok(await p.locator("#selbar").isVisible()); await p.locator("#kbBtn").click(); assert.ok(await p.locator("#selbar").isHidden()); assert.equal(await p.evaluate(() => sel.size), 0);
 });
 panes("folding a column, and going back to the board", async ({ p, col }) => {
-  await col(1).locator("button[title='Collapse this column']").click(); await until("folded", async () => (await col(1).locator("textarea.pe-live").count()) === 0);
+  await col(1).locator("button[title='Fold this column']").click(); await until("folded", async () => (await col(1).locator("textarea.pe-live").count()) === 0);
   await p.locator("#kbBack").click(); await until("the board", () => p.locator("#board").isVisible()); assert.ok(await p.locator("#kanban").isHidden());
 });
 panes("typing on after Enter while the line above is still being saved", async ({ p, line, stored }) => {
@@ -83,4 +83,11 @@ board("All-day notes: typing on after Enter on a slow connection makes separate 
   await p.route("**/nodes", async (r) => { await sleep(600); await r.continue(); });
   const t = col(WED).locator("textarea.ad-line").last(); await t.focus(); await t.press("End"); await p.keyboard.press("Enter"); await sleep(300); await p.keyboard.type("One\nTwo", { delay: 40 });
   await until("both notes", async () => { const l = (await w.names(WED)).join("|"); return /One/.test(l) && /Two/.test(l) && !/One ?Two/.test(l); });
+});
+
+panes("the words for opening lines are Document view's, and columns fold", async ({ p, col }) => {
+  const c = col(1), arrow = c.locator(".pl button.tg").first(); assert.equal(await arrow.getAttribute("title"), "Open this branch"); await arrow.click(); await until("the other word", async () => (await c.locator(".pl button.tg").first().getAttribute("title")) === "Close this branch");
+  assert.equal(await c.getByRole("button", { name: "Open all branches" }).count(), 1); assert.equal(await c.getByRole("button", { name: "Close all branches" }).count(), 1);
+  await c.getByRole("button", { name: "Fold this column" }).click(); await col(1).getByRole("button", { name: "Unfold this column" }).click(); await col(1).getByRole("button", { name: "Fold this column" }).waitFor();
+  const left = await p.evaluate(() => [...document.querySelectorAll("#kanban button")].map((b) => b.title + " " + (b.getAttribute("aria-label") || "")).filter((t) => /expand|collapse/i.test(t))); assert.deepEqual(left, []);
 });

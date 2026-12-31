@@ -30,7 +30,7 @@ if (newLook) {
 // ---------- Line icons ----------
 // icoText(el, "🔔 2:30 PM") writes the text with each of these signs in its own <span class="ic">. The usual look shows the sign itself;
 // web/look.css draws a line icon there instead. Only for words the board makes: a sign someone typed in a task stays as it is, and so does the 🎉 of "All done".
-const ICO = { "🔔": "bell", "🔁": "repeat", "⏱": "clock", "⚠": "warn", "📅": "calendar", "📌": "pin", "⚡": "bolt", "🔒": "lock", "🔓": "unlock", "☐": "box", "☑": "review" };
+const ICO = { "🔔": "bell", "🔁": "repeat", "⏱": "clock", "⚠": "warn", "📅": "calendar", "📌": "pin", "⚡": "bolt", "🔒": "lock", "🔓": "unlock", "☐": "box", "☑": "review", "▦": "cards", "☰": "lines", "▥": "cols", "⊞": "open", "⊟": "shut", "⤢": "grow", "⤡": "shrink" };
 const ICO_RE = new RegExp("(" + Object.keys(ICO).join("|") + ")", "u");
 function icoText(el, text) {
   el.textContent = "";
