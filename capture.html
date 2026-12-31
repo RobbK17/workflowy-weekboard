@@ -28,7 +28,7 @@ try { const q = /[?&]look=(new|old)\b/.exec(location.search); if (q) localStorag
   #msg { margin-top: 12px; } #msg.bad { color: var(--bad); } #msg a { color: var(--accent); } [hidden] { display: none !important; }
 /*@include web/look-base.css*/
   :where(:root[data-look="new"]) {
-    body { padding: 0; } main { padding: 0 16px 16px; } h1 { margin: 0 calc(50% - 50vw) 16px; padding: calc(13px + env(safe-area-inset-top)) max(16px, calc(50vw - 214px)) 13px; background: var(--band); color: #fff; font-size: 17px; }
+    body { padding: 0; } main { padding: 0 16px 16px; } h1 { position: sticky; top: 0; z-index: 1; margin: 0 calc(50% - 50vw) 16px; padding: calc(13px + env(safe-area-inset-top)) max(16px, calc(50vw - 214px)) 13px; background: var(--band); color: #fff; font-size: 17px; }
     :is(textarea, input[type=date]) { border-color: var(--field); border-radius: 10px; } textarea::placeholder { color: var(--muted); opacity: 1; } .hint, #msg a { color: var(--accent-text); } #msg.bad { color: var(--late-text); }
     button { border-radius: 10px; border-color: var(--line); } .days button[aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent-text); } .go { background: var(--accent); border-color: var(--accent); }
     .link input { -webkit-appearance: none; appearance: none; flex: none; box-sizing: border-box; width: 18px; height: 18px; margin: 1px 0 0; border: 1.5px solid var(--ring); border-radius: 5px; display: inline-grid; place-content: center; } .link input:checked { background: var(--accent); border-color: var(--accent); }
