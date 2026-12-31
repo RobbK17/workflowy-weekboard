@@ -321,10 +321,10 @@ doc("Copy leaves hidden completed lines out, says when there are too many, and a
   await w.api("POST", `/api/v1/nodes/${(await w.line("Done one")).id}/complete`); await open(); const copied = await catchCopies(m), menu = (s) => line(s).locator(".dvmore").tap(), items = m.locator("#sheet button", { hasText: "Copy with items" });
   await m.locator("#dvPhone header").getByLabel("Document menu").tap(); await m.locator("#sheet button", { hasText: "Hide completed" }).tap();
   await menu("Buy wood"); await until("read", async () => /first 1,000 lines/.test(await items.innerText()) && items.isEnabled()); await items.tap();
-  await until("Copied", () => m.evaluate(() => window.copied != null)); const got = await m.evaluate(() => { const t = window.copied; window.copied = null; return t.split("\n"); }); assert.equal(got.length, 1001); assert.equal(got[1000], "- Plank 1000");
+  await until("Copied", () => m.evaluate(() => window.copied != null)); const got = await m.evaluate(() => { const t = window.copied; window.copied = null; return t.split("\n"); }); assert.equal(got.length, 1001); assert.equal(got[1000], "- Beam 1000");
   await menu("First"); await m.locator("#sheet button:enabled", { hasText: "Copy with items" }).tap(); await copied("First big step\n- Inside\n  1. Deep & deeper\n  2. Second\n☐ Call !p1 @9am\nPart");
   await m.route("**/docview/children?*", (r) => r.fulfill({ status: 502, json: { error: "no" } })); await menu("Paint"); await until("said", async () => /couldn't be read/.test(await items.innerText())); assert.ok(await items.isDisabled());
-}, [...COPYING, { in: "Paint", name: "Two coats", type: "bullets" }, ...Array.from({ length: 1005 }, (_, k) => ({ in: "Buy wood", name: "Plank " + (k + 1), type: "bullets" }))]);
+}, [...COPYING, { in: "Paint", name: "Two coats", type: "bullets" }, ...Array.from({ length: 1005 }, (_, k) => ({ in: "Buy wood", name: "Beam " + (k + 1), type: "bullets" }))]);
 doc("Copy isn't there for locked text, and gives unlocked text without its brackets", async (h) => {
   const { m, line } = h; await unlocking(h); const copied = await catchCopies(m); await line("Code").locator(".dvmore").tap(); await m.locator("#sheet button", { hasText: "Open as document" }).waitFor(); assert.equal(await m.locator("#sheet button", { hasText: "Copy text" }).count(), 0); await m.evaluate(() => closeSheet());
   await h.unlock("old pass"); await until("readable", async () => (await h.readable()).length === 2); await line("Code").locator(".dvmore").tap(); await h.sheet("Copy text"); await copied("Code 4711");

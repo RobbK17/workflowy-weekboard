@@ -15,8 +15,9 @@ function moving(name, fn) {
     const h = { ...t, m, id,
       card: (s) => m.locator("#list .card", { hasText: s }).locator("button.more").first().tap(), group: () => m.locator("#list [aria-label='Group options']").first().tap(), list: (s) => m.locator("#list .nl.cl", { hasText: s }).locator("button.more").tap(),
       pick: (s) => m.locator("#sheet button:visible", { hasText: s }).first().tap(), to: async () => { await h.pick("Move or copy to"); await m.locator("#sheet .mvseg").waitFor(); }, sheet: () => m.locator("#sheet").innerText(),
+      // said: a change with several steps is finished only when the message is there (WorkFlowy may show a part of it before)
       // a long name is shortened to fit the message, sooner where the letters are wider (GitHub's Linux)
-      said: (re) => m.locator("#toast", { hasText: re }).waitFor(), undo: () => m.locator("#toast button", { hasText: "Undo" }).tap(), error: (re) => m.locator("#err", { hasText: re }).waitFor(), tab: (n) => m.locator(`#tabs [data-tab=${n}]`).tap() };
+      said: (re) => m.locator("#toast", { hasText: re }).waitFor(), undo: async () => { await m.locator("#toast button", { hasText: "Undo" }).tap(); await until("undone", () => m.evaluate(() => /^Undone/.test(document.getElementById("toast").textContent))); }, error: (re) => m.locator("#err", { hasText: re }).waitFor(), tab: (n) => m.locator(`#tabs [data-tab=${n}]`).tap() };
     await fn(h);
   });
 }
@@ -24,7 +25,7 @@ moving("a task to another day, the Inbox, into a group and out of it, each with 
   await card("Water"); await to(); assert.doesNotMatch(await sheet(), /Today/); await pick("Tomorrow"); await said(/^Moved “Water( the plants|[^”!<]*…)” to Thu, Feb 11/); await stored(THU, [DAY[0]]); await undo(); await stored(WED, DAY);
   await card("Water"); await to(); await pick("Tray"); await stored("Tray", ["Letter", DAY[0]]); await undo(); await stored(WED, DAY);
   await card("Water"); await to(); await pick("A group"); await pick("Garden"); await stored("Garden", ["Buy soil", "Gate is 90 cm", "Tools", DAY[0]]); await m.locator("#list .grp .card", { hasText: "Water" }).waitFor();
-  await card("Water"); await to(); await pick("Out of its group"); await stored(WED, ["Camping !list", "Garden", DAY[0]]); await undo(); await stored("Garden", ["Buy soil", "Gate is 90 cm", "Tools", DAY[0]]);
+  await card("Water"); await to(); await pick("Out of its group"); await said(/^Moved .* out of its group/); await stored(WED, ["Camping !list", "Garden", DAY[0]]); await undo(); await stored("Garden", ["Buy soil", "Gate is 90 cm", "Tools", DAY[0]]);
   await card("Water"); await to(); await pick("Other"); await m.locator("#sheet input[type=date]").fill("2027-03-05"); await pick("To this date"); await stored("2027-03-05", [DAY[0]]); assert.equal((await w.line(DAY[0])).note, "All of them");
 });
 moving("a checklist from a day into Checklists, still showing on its day or not; and back onto a day", async ({ list, to, pick, stored, undo, said, m, tab, w }) => {
@@ -32,7 +33,7 @@ moving("a checklist from a day into Checklists, still showing on its day or not;
   await stored("Lists", [GROC, `Camping !list !d${WED}`]); await m.locator("#list .nl.cl", { hasText: "Camping" }).waitFor(); await undo(); await stored(WED, DAY); await stored("Lists", [GROC]);
   await list("Camping"); await to(); await pick("Checklists"); await m.locator("#sheet .mvkeep input").uncheck(); await pick(/^Move$/); await stored("Lists", [GROC, "Camping !list"]); await until("off the day", async () => !(await m.locator("#list .nl.cl").count()));
   await tab("lists"); await m.locator("#list .nl.cl", { hasText: "Camping" }).waitFor(); await stored("Camping !list", ["Tent", "Stove"]);
-  await list("Groceries"); await to(); assert.equal(await m.locator("#sheet .mvrow:visible", { hasText: "Checklists" }).count(), 0); await pick("Tomorrow"); await stored(THU, ["Groceries !list"]); await undo(); await stored("Lists", ["Groceries !list !d" + FRI, "Camping !list"]); assert.equal((await w.line("Milk")).name, "Milk");
+  await list("Groceries"); await to(); assert.equal(await m.locator("#sheet .mvrow:visible", { hasText: "Checklists" }).count(), 0); await pick("Tomorrow"); await said(/^Moved .* to Thu/); await stored(THU, ["Groceries !list"]); await undo(); await stored("Lists", ["Groceries !list !d" + FRI, "Camping !list"]); assert.equal((await w.line("Milk")).name, "Milk");
 });
 moving("a group becomes a checklist; when WorkFlowy fails halfway nothing is changed", async ({ group, to, pick, stored, undo, m, w, error }) => {
   const type = async (n) => (await w.line(n)).data.layoutMode, start = async () => { await group(); await to(); await pick("Checklists"); await pick("A new checklist"); };
@@ -51,7 +52,7 @@ moving("a copy keeps formatting, notes and what is inside, but not the repeat; U
   const under = async (id) => (await w.json(`/api/v1/nodes?parent_id=${id}`)).body.nodes.sort((a, b) => a.priority - b.priority);
   await w.editElsewhere(DAY[0], { name: "Water <b>the</b> plants !p1 !every week" }); await m.reload(); await m.locator("#list .card", { hasText: "Water" }).waitFor();
   await card("Water"); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await said(/^Copied “Water( the plants|[^”!<]*…)” to Thu, Feb 11/); await stored(THU, [DAY[0]]); assert.deepEqual((await under(THU)).map((x) => x.note), ["All of them"]); await stored(WED, ["Water <b>the</b> plants !p1 !every week", "Camping !list", "Garden"]);
-  await undo(); await stored(THU, []); await group(); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await stored(THU, ["Garden"]); const g = (await under(THU))[0]; assert.deepEqual((await under(g.id)).map((x) => x.name), ["Buy soil", "Gate is 90 cm", "Tools"]); await undo(); await stored(THU, []);
+  await undo(); await stored(THU, []); await group(); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await said(/^Copied/); await stored(THU, ["Garden"]); const g = (await under(THU))[0]; assert.deepEqual((await under(g.id)).map((x) => x.name), ["Buy soil", "Gate is 90 cm", "Tools"]); await undo(); await stored(THU, []);
   let n = 0; await m.route("**/api/v1/nodes", (r) => (r.request().method() === "POST" && ++n === 3 ? r.fulfill({ status: 500, body: "no" }) : r.fallback())); await group(); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await error(/Nothing was copied/); await stored(THU, []);
 });
 moving("any other line, found by searching; but not into something inside it", async ({ group, to, pick, stored, undo, said, m, error, w }) => {
