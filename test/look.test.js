@@ -203,11 +203,18 @@ for (const look of ["new", "old"]) board(`after typing in a task with badges, th
   await stored(WED, ["Pay rent @2pm !p1 today", "Pack", "Third"]); await until("the badges are back", badges); assert.equal(await p.evaluate(() => pressBox === null && !pressWait.length && !document.querySelector(".pressing")), true);
 }, { storage: { look } });
 
-for (const look of ["new", "old"]) board(`the icons under a day title stay on one line in narrow days (${look} look)`, [{ in: WED, name: "Test !p1" }], async ({ p, col }) => {
-  const row = () => p.evaluate(() => { const c = document.querySelector(".col.today"), v = [...c.querySelectorAll(".daytools > *")].filter((e) => e.offsetWidth), y = v.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return { n: v.length, off: Math.max(...y) - Math.min(...y), width: c.offsetWidth, text: v[0].innerText, clock: v[v.length - 1].classList.contains("tbbtn") }; });
+// The label is shortened only when the full one doesn't fit. Fonts differ from computer to computer, so this asks the page instead of naming a width.
+for (const look of ["new", "old"]) for (const font of ["", "Verdana, 'DejaVu Sans'"]) board(`the icons under a day title stay on one line in narrow days (${look} look${font ? ", wide letters" : ""})`, [{ in: WED, name: "Test !p1" }], async ({ p, col }) => {
+  if (font) await p.addStyleTag({ content: `body, button { font-family: ${font} !important; }` });
+  const row = () => p.evaluate(() => {
+    const c = document.querySelector(".col.today"), b = document.getElementById("board"), v = [...c.querySelectorAll(".daytools > *")].filter((e) => e.offsetWidth), had = b.classList.contains("dt1");
+    const off = () => { const y = v.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return Math.max(...y) - Math.min(...y); };
+    const r = { n: v.length, off: off(), text: v[0].textContent, clock: v[v.length - 1].classList.contains("tbbtn") };
+    b.classList.add("dt1"); v[0].textContent = "+ Add task"; r.fits = off() < 3; v[0].textContent = r.text; b.classList.toggle("dt1", had); return r;
+  });
   const seen = new Set();
   for (const w of [1440, 1220, 1200, 1160, 1120, 1080, 1040, 960, 800, 1440]) {
-    await p.setViewportSize({ width: w, height: 900 }); let r; await until(`one line at ${w}`, async () => { r = await row(); return r.off < 3 && (r.width < 154 || r.text === "+ Add task"); });
+    await p.setViewportSize({ width: w, height: 900 }); let r; await until(`one line at ${w}, with the right label`, async () => { r = await row(); return r.off < 3 && r.text === (r.fits ? "+ Add task" : "+ Task"); });
     assert.equal(r.n, 4); assert.equal(r.clock, true); seen.add(r.text);
   }
   assert.deepEqual([...seen].sort(), ["+ Add task", "+ Task"]); assert.equal((await row()).text, "+ Add task"); assert.equal(await col(WED).locator(".dtadd").first().getAttribute("aria-label"), "Add task");
