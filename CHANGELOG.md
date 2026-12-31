@@ -2,12 +2,14 @@
 
 ## 1.6.48 (2026-12-31)
 
-**The new look, part 3b: Plan day, Review week and Panes.** Still hidden: you only see it after opening the board once with `?look=new` (`?look=old` goes back). The usual look doesn't change.
+**The new look, part 3b: Plan day, Review week and Panes.** Still hidden: you only see it after opening the board once with `?look=new` (`?look=old` goes back). Nothing else about the usual look changes, apart from the words below.
 
 - **Plan day:** today has a solid header with the counts and the limit bar. **+ Add** stands out and **+ Mirror** is quieter. **Add all…** and **Mirror all…** sit together on the right. A task listed under its own date doesn't repeat that date.
 - **Review week:** three panels, a card for each task that slipped, priorities in their own colors, and the choice you made stands out: a new day is indigo, Done is green, Drop is gray.
 - **Panes:** line icons in the column headers, checkboxes in the color of the priority, and today filled in on the calendar.
 - On all three, **← Week board** is a link and the other buttons of that row are quieter.
+
+**The same words in Panes and Document view** (in both looks). For lines, Panes now says **Open all branches** / **Close all branches** and **Open this branch** / **Close this branch**, not "expand" and "collapse". The arrows of a page and of the item window say so too. Columns are always **folded** and **unfolded**. The buttons do what they did before.
 
 Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
 

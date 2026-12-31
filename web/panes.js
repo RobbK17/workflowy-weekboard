@@ -257,8 +257,8 @@ function kbColEl(col, idx) {
   el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("over"); });
   el.addEventListener("drop", (e) => { if (kbReorder) { e.preventDefault(); kbReorder = null; return; } e.preventDefault(); el.classList.remove("over"); kbDrop(e, col); });
   if (shut) {
-    el.title = "Click to open this column";
-    const a = document.createElement("button"); a.type = "button"; a.textContent = "▸"; a.setAttribute("aria-label", "Open column"); a.style.cssText = "border:none;background:none;color:var(--text);cursor:pointer;font-size:14px;";
+    el.title = "Click to unfold this column";
+    const a = document.createElement("button"); a.type = "button"; a.textContent = "▸"; a.setAttribute("aria-label", "Unfold this column"); a.style.cssText = "border:none;background:none;color:var(--text);cursor:pointer;font-size:14px;";
     const t = document.createElement("div"); t.className = "kvt"; t.textContent = col.name;
     const n = document.createElement("div"); n.className = "kvn";
     n.textContent = cal ? "calendar" : st.loaded ? `${c.n} card${c.n === 1 ? "" : "s"}` : "…";
@@ -282,7 +282,7 @@ function kbColEl(col, idx) {
   grip.addEventListener("click", (e) => e.stopPropagation());
   if (kbMaxId !== col.id) el.appendChild(grip);
   const h = document.createElement("div"); h.className = "kh";
-  const tg = document.createElement("button"); tg.type = "button"; tg.textContent = "▾"; tg.title = "Collapse this column"; tg.setAttribute("aria-label", tg.title); tg.onclick = () => kbToggle(col.id);
+  const tg = document.createElement("button"); tg.type = "button"; tg.textContent = "▾"; tg.title = "Fold this column"; tg.setAttribute("aria-label", tg.title); tg.onclick = () => kbToggle(col.id);
   const t = document.createElement("span"); t.className = "kt"; t.textContent = col.name;
   const n = document.createElement("span"); n.className = "kn"; n.textContent = cal || view === "kanban" ? "" : st.loaded ? String(c.n) : "…";
   const mb = document.createElement("button"); mb.type = "button"; mb.textContent = "⋯"; mb.title = "Column options"; mb.setAttribute("aria-label", mb.title); mb.onclick = (ev) => { ev.stopPropagation(); kbOpenMenu(mb, col, idx); };
@@ -304,7 +304,7 @@ function kbColEl(col, idx) {
     ed.title = kbEditOn(col) ? "Editing: click anywhere to type, Enter for a new line, Tab to indent. Drag ⠿ to reorder a line within its level. Click here to switch to reading." : "Reading: lines open in the pop-up editor. Click here to switch to editing."; ed.setAttribute("aria-label", "Edit like a text editor"); ed.setAttribute("aria-pressed", kbEditOn(col) ? "true" : "false");
     ed.onclick = (ev) => { ev.stopPropagation(); kbSetEdit(col, !kbEditOn(col)); }; h.appendChild(ed);
   }
-  if (view !== "cards" || kbEditOn(col)) for (const [label, title, on] of [["⊞", "Expand all lines", true], ["⊟", "Collapse all lines", false]]) {
+  if (view !== "cards" || kbEditOn(col)) for (const [label, title, on] of [["⊞", "Open all branches", true], ["⊟", "Close all branches", false]]) {
     const b = document.createElement("button"); b.type = "button"; b.className = "kfb"; icoText(b, label); b.title = title; b.setAttribute("aria-label", title); b.onclick = (ev) => { ev.stopPropagation(); kbSetAll(col, on); }; h.appendChild(b);
   }
   const mx = document.createElement("button"); mx.type = "button"; mx.className = "kfb"; icoText(mx, kbMaxId === col.id ? "⤡" : "⤢");
@@ -435,7 +435,7 @@ function kbLaneCardsEl(list, cards, parent, level, ctx, col) {
     if (level) el.classList.add("mini");
     if (!kids.length) { const sp = document.createElement("span"); sp.className = "kctg ph"; sp.setAttribute("aria-hidden", "true"); el.insertBefore(sp, el.firstChild); }   // keeps the text lined up with cards that have an arrow
     else {
-      const tg = document.createElement("button"); tg.type = "button"; tg.className = "kctg"; tg.textContent = open ? "▾" : "▸"; tg.title = open ? "Collapse" : `Expand (${countBelow(card)} line${countBelow(card) === 1 ? "" : "s"} inside)`;
+      const tg = document.createElement("button"); tg.type = "button"; tg.className = "kctg"; tg.textContent = open ? "▾" : "▸"; tg.title = open ? "Close this branch" : `Open this branch (${countBelow(card)} line${countBelow(card) === 1 ? "" : "s"} inside)`;
       tg.onclick = (ev) => { ev.stopPropagation(); kbSetOpen(card.id, !open); if (kbAddingFor === card.id) kbAddingFor = null; kbRender(); };
       el.insertBefore(tg, el.firstChild);
       if (!open) { const c = document.createElement("span"); c.className = "kcc"; const nb = countBelow(card); c.textContent = `(${nb})`; c.title = `${nb} hidden line${nb === 1 ? "" : "s"}`; el.insertBefore(c, el.querySelector(".kcolb") || el.querySelector(".kopen")); }
@@ -1396,7 +1396,7 @@ const kbKeysEl = document.getElementById("kbKeys");
 function kbToggleKeys() {
   if (!kbKeysEl.hidden) { kbKeysEl.hidden = true; return; }
   const G = (t) => ({ group: t });
-  const rows = [G("Moving around"), ["Put the cursor in a line", "Click the line", "Click the line"], ["Go to the line above or below", "↑ / ↓ (← / → at the ends)", "↑ / ↓ (← / → at the ends)"], ["Zoom into the line, or up one level", "Ctrl+Shift+→ / ←", "Control+Shift+→ / ←"], ["Unfold or fold the line", "Ctrl+↓ / ↑", "Cmd+↓ / ↑"], ["Leave the line", "Esc", "Esc"],
+  const rows = [G("Moving around"), ["Put the cursor in a line", "Click the line", "Click the line"], ["Go to the line above or below", "↑ / ↓ (← / → at the ends)", "↑ / ↓ (← / → at the ends)"], ["Zoom into the line, or up one level", "Ctrl+Shift+→ / ←", "Control+Shift+→ / ←"], ["Open or close the branch", "Ctrl+↓ / ↑", "Cmd+↓ / ↑"], ["Leave the line", "Esc", "Esc"],
     G("Adding and removing lines"), ["Add a line at the end of the list", "Enter", "Enter"], ["Add a line inside this one", "Alt+Enter", "Option+Enter"], ["Paste several lines (first at the cursor, the rest at the end)", "Ctrl+V", "Cmd+V"], ["Delete the line (asks first)", "Alt+Shift+D (or Ctrl+Shift+D)", "Option+Shift+D (or Control+Shift+D)"], ["Remove an empty line", "Backspace", "Backspace"], ["Select several lines (Shift+↓ at a line's end, Shift+↑ at its start)", "Shift+↓ / ↑, or Shift+click", "Shift+↓ / ↑, or Shift+click"], ["Delete the selected lines (asks first)", "Delete or Backspace", "Delete or Backspace"],
     G("Changing a line"), ["Indent under the line above, or outdent", "Tab / Shift+Tab", "Tab / Shift+Tab"], ["Change the type: bullet, task, heading 1 to 3", "Alt+Shift+T", "Option+Shift+T"], ["Tick or untick a task", "Ctrl+Enter", "Cmd+Enter"], ["Open the note under the line (Shift+Enter again or Esc comes back)", "Shift+Enter", "Shift+Enter"], ["Undo the last delete or indent (also the Undo button)", "Alt+Shift+Z", "Option+Shift+Z"], ["Open the line menu (type, move, link)", "Right-click the line", "Right-click or Control+click"],
     G("Encryption (Encrypt add-on)"), ["Encrypt the selected words, or the line", "Alt+Shift+E (or Ctrl+Shift+E)", "Option+Shift+E (or Cmd+Shift+E)"], ["Unlock an encrypted line to edit it here", "Click it, or Enter on it", "Click it, or Enter on it"],
@@ -1450,7 +1450,7 @@ function kbLine(n, level, prev, out, fold, ctx, sib) {
   const mode = kbType(n), row = document.createElement("div"), zoomable = ctx.col.kind !== "calendar" && kbView(ctx.col) === "outline";
   row.className = "pl" + (mode === "todo" && n.completedAt ? " done" : "") + (/^h[1-3]$/.test(mode) ? " h" : "") + (kbSel.ids.includes(n.id) ? " sel" : ""); row.style.paddingLeft = level * 28 + "px"; row.dataset.id = n.id;
   const tg = document.createElement(fold ? "button" : "span"); tg.className = "tg";
-  if (fold) { tg.textContent = fold === "open" ? "▾" : "▸"; tg.title = fold === "open" ? "Collapse" : "Expand"; tg.setAttribute("aria-label", tg.title); tg.addEventListener("click", () => { if (n._g) { if (fold === "open") kbHeadShut.add(n.id); else kbHeadShut.delete(n.id); kbSaveHeadShut(); } else kbSetOpen(n.id, fold !== "open"); if (kbAddingFor === n.id) kbAddingFor = null; kbRender(); }); }
+  if (fold) { tg.textContent = fold === "open" ? "▾" : "▸"; tg.title = fold === "open" ? "Close this branch" : "Open this branch"; tg.setAttribute("aria-label", tg.title); tg.addEventListener("click", () => { if (n._g) { if (fold === "open") kbHeadShut.add(n.id); else kbHeadShut.delete(n.id); kbSaveHeadShut(); } else kbSetOpen(n.id, fold !== "open"); if (kbAddingFor === n.id) kbAddingFor = null; kbRender(); }); }
   row.appendChild(tg);
   // Grip handle for drag-to-reorder in item view (direct children = level 1)
   if (viewItem && level === 1 && ctx.col.id === "_item") {
@@ -1663,7 +1663,7 @@ function kbOpenMenu(btn, col, idx) {
   if (kbView(col) === "kanban" && kbNLanes(col) > 1) add("↔ Make all titles the same width", () => kbEqualLanes(col));
   add(kbEditOn(col) ? "📖 Switch to reading (plain cards and the pop-up editor)" : "✎ Switch to editing (type right in the lines)", () => kbSetEdit(col, !kbEditOn(col)));
   if (kbView(col) === "outline") add((kbGroupOn(col) ? "✓ " : "") + "Group lines under H1 headings", () => { kbGroup[col.id] = !kbGroupOn(col); kbSaveGroup(); kbRender(); });
-  if (kbView(col) !== "cards") { add("⊞ Expand all lines", () => kbSetAll(col, true)); add("⊟ Collapse all lines", () => kbSetAll(col, false)); }
+  if (kbView(col) !== "cards") { add("⊞ Open all branches", () => kbSetAll(col, true)); add("⊟ Close all branches", () => kbSetAll(col, false)); }
   add("◀ Move left", () => kbMoveCol(idx, -1), idx === 0);
   add("Move right ▶", () => kbMoveCol(idx, 1), idx === kbCols.length - 1);
   add("Remove from the panes", () => { kbCols = kbCols.filter((c) => c.id !== col.id); kbSaveCols(); delete kbZoom[col.id]; kbSaveZoom(); delete kbWidths[col.id]; kbSaveWidths(); delete kbGroup[col.id]; kbSaveGroup(); delete kbCalDays[col.id]; try { localStorage.setItem("kbCalDays", JSON.stringify(kbCalDays)); } catch (e) {} delete kbData[col.id]; delete kbCal[col.id]; kbRender(); kbRenderSettings(); });
