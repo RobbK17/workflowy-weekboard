@@ -7,6 +7,8 @@
 
     /* the band: the top row on every tab, with the days of the week in it */
     body > header, #noteEditor header, .dvp header, #aiM header { background: var(--band); color: #fff; border: 0; }
+    /* Safari (iOS 26 and later) colors the strips behind the clock and the address bar like what is pinned to that edge, not like theme-color. These sit there already, so nothing moves. */
+    body > header, #noteEditor > header, .dvp > header, #aiM > header { position: sticky; top: 0; } #tabs, .dvp > .dvbar { position: sticky; bottom: 0; }
     :is(body > header, #noteEditor header, .dvp header, #aiM header) :is(.ib, .nbtn) { border: 0; background: rgba(255,255,255,.14); color: #fff; }
     :is(body > header, #noteEditor header, .dvp header, #aiM header) :is(.ib, .nbtn):active { background: rgba(255,255,255,.3); } :is(body > header, #noteEditor header, .dvp header, #aiM header) button:focus-visible { outline-color: #fff; }
     body > header { padding-bottom: 8px; } header h1 small { color: var(--onband); } .ib .ic::before { width: 19px; height: 19px; }

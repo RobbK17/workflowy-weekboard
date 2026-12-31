@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.50 (2026-12-31)
+
+**The new look on an iPhone reaches the edges of the screen.** Still hidden behind `?look=new`; the usual look doesn't change.
+
+- In Safari, the strip behind the clock is indigo like the band, and the strip around the address bar matches the tabs. Safari had colored both like the page. The same on the capture page and in Document view.
+
+Copy `index.html`, `mobile.html`, `capture.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## Document view 1.7.43 (2026-12-31)
 
 **The new look, part 3c: Document view on the phone page.** Still hidden: you only see it after opening the page once with `?look=new` (`?look=old` goes back). Needs board 1.6.49. The usual look doesn't change.
