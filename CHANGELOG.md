@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.52 (2026-12-31)
+
+**Simple mode, with one box to add a task.** Part of the new look, still hidden behind `?look=new`, and off until you turn it on. The usual look doesn't change.
+
+- **Settings > Week board > Simple mode** leaves the week, a box to add tasks, Plan day, Settings and reload. Your tasks and your other settings stay as they are, and turning it off brings everything back. It is kept in each browser, like the theme.
+- **The add box** takes the same words as **+ Add task**: "Dentist fri 3pm". It says where the task will go before you add it. Without a day it goes to today. Undo takes it back.
+- **Turn on more features**, at the bottom, adds Review week, hours in a day, board filters, time blocking, the sidebar, Search, Panes, Reports, Document view, your calendar feed, encryption and the Assistant (when the server has a model for it), one by one. Time blocking and Document view are settings of the server, so turning one on here also turns it on for your other browsers.
+- Tasks that are already encrypted can always be unlocked, also while Encryption is off in simple mode.
+- **Past due** shows at the bottom in red when something is, and opens the list beside the week.
+
+**Fixed in the new look:** after typing in a task with a reminder, a priority or an estimate, the first click on a task below it could be lost, such as ticking it or opening its menu. The tasks now stay where they are until you let go of the mouse.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## 1.6.51 (2026-12-31)
 
 **Six color schemes for the new look.** Still hidden behind `?look=new`; the usual look doesn't change.

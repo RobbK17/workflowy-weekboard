@@ -193,3 +193,12 @@ board("the usual look of Document view keeps its rows and shows the codes as tex
   const { p } = b; await openDoc(b, "outline"); assert.match(await docRow(p, "Write notes").innerText(), /Write notes !p1 ~1h/); for (const q of ["#olClose", "#olRefresh"]) assert.ok(await p.locator(q).isVisible(), q);
   assert.equal(await p.locator("#olPanel :is(.olcode, .pbadge)").count(), 0); assert.match(await p.locator("#olStatus").innerText(), /Outline copy/);
 });
+
+for (const look of ["new", "old"]) board(`after typing in a task with badges, the first click on the next task lands (${look} look)`, [{ in: WED, name: "Pay rent @2pm !p1" }, { in: WED, name: "Pack" }, { in: WED, name: "Third" }], async ({ p, card, stored }) => {
+  const box = async (t) => (await card(WED, t)).locator("textarea").first(), badges = async () => (await card(WED, "Pay rent")).locator(".bellb").isVisible();
+  const tick = async (t, hold) => { const b = await (await card(WED, t)).locator("input[type=checkbox]").first().boundingBox(); await p.mouse.move(b.x + 8, b.y + 8); await p.mouse.down(); await sleep(hold); await p.mouse.up(); };
+  await (await box("Pay rent")).click(); await sleep(100); await (await box("Pack")).click({ button: "right" }); assert.equal(await p.locator("#kbMenu").isVisible(), true, "the menu"); await until("the badges are back", badges); await p.keyboard.press("Escape");
+  await (await box("Pay rent")).click(); await sleep(100); await tick("Pack", 80); await until("ticked", async () => (await (await card(WED, "Pack")).getAttribute("class")).includes("done"));
+  await (await box("Pay rent")).click(); await p.keyboard.press("End"); await p.keyboard.type(" today"); await tick("Third", 700); await until("ticked after a change, held for long", async () => (await (await card(WED, "Third")).getAttribute("class")).includes("done"));
+  await stored(WED, ["Pay rent @2pm !p1 today", "Pack", "Third"]); await until("the badges are back", badges); assert.equal(await p.evaluate(() => pressBox === null && !pressWait.length && !document.querySelector(".pressing")), true);
+}, { storage: { look } });

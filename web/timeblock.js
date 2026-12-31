@@ -413,7 +413,7 @@ function openTbTpl(startWd) {
 let blkBusy = false;
 // Right-click a timed task: make it tick itself after its time (adds the hidden !blk tag), or stop that
 function blkMenuItem(add, n, parent) {
-  if (!n.pending && window.wbPins) { const id = mirrorBase(n); add(wbPins.has(id) ? "Unpin from the sidebar" : "Pin to the sidebar", () => wbPins.toggle(id, n.name)); }
+  if (!n.pending && window.wbPins && simpleHas("side")) { const id = mirrorBase(n); add(wbPins.has(id) ? "Unpin from the sidebar" : "Pin to the sidebar", () => wbPins.toggle(id, n.name)); }
   if (window.wbFiles && !n.pending) add("Attach a file…", () => window.wbFiles.pick(n.id));      // the standalone app only
   if (!wf.tb || n.completedAt || n.pending || !timeBlockOf(n)) return;
   const on = BLK_RE.test(plain(n.name));
@@ -744,7 +744,7 @@ const calTime = (m) => fmtTimeBlock(Math.floor(m / 60) % 24, m % 60);
 const calVisibleKeys = () => [...new Set([...weekDays().map(key), ...fullWeekKeys()])];
 const calRedraw = () => { render(); if (tbPanelDay) renderTimelinePanel(); };
 async function calEnsure(keys, done, force) {             // fetch the days that are missing or older than ten minutes, then call done
-  if (!force && Date.now() < CAL.offUntil) return;
+  if (!simpleHas("cal") || (!force && Date.now() < CAL.offUntil)) return;
   const need = keys.filter((k) => force || !CAL.loaded[k] || Date.now() - CAL.loaded[k] > CAL_STALE_MS);
   if (!need.length) return;
   need.sort(); const from = need[0]; let to = need[need.length - 1];
@@ -883,6 +883,7 @@ document.getElementById("calAddBtn").onclick = async () => {
   if (!url) { calMsg("Paste the calendar's secret iCal address first.", true); return; }
   const btn = document.getElementById("calAddBtn"); btn.disabled = true; calMsg("Adding…");
   try {
+    if (simpleOn) { simpleMore.add("cal"); simpleSave(); }                     // simple mode: adding one is asking to see it
     const j = await calCfgSave({ calendars: [...calMine(), { name: name || "Calendar", url }] });
     const mine = j.calendars.filter((c) => !c.env), added = mine[mine.length - 1];
     if (added && added.ok === false) calMsg(`Added, but the server couldn't read it: ${added.error}`, true); else { calMsg("Added. Your meetings now show on the board."); document.getElementById("calName").value = ""; document.getElementById("calUrl").value = ""; }

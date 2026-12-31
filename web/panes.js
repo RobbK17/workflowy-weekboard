@@ -943,7 +943,7 @@ function kbLiveField(n, ctx, sib, prev, out) {
     if (((e.key === "d" || e.key === "D") && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) || (e.code === "KeyD" && e.altKey && e.shiftKey && !mod)) { e.preventDefault(); kbDeleteLine(n, ta, sib, ctx); }
     else if (e.code === "KeyZ" && e.altKey && e.shiftKey && !mod) { e.preventDefault(); if (!pend) kbRefocus(n, ta); else ta.blur(); doUndo(); }       // leaving the line lets the board redraw with the restored lines
     else if (e.code === "KeyT" && e.altKey && e.shiftKey && !mod && !pend) { e.preventDefault(); kbCycleType(n, ta, ctx); }
-    else if (e.code === "KeyE" && e.shiftKey && (e.altKey ? !mod : mod) && !pend) { e.preventDefault(); kbCryptKey(n, ta, ctx); }
+    else if (e.code === "KeyE" && e.shiftKey && (e.altKey ? !mod : mod) && !pend) { e.preventDefault(); if (encShows(n)) kbCryptKey(n, ta, ctx); }
     else if (e.key === "/" && mod && !e.altKey) { e.preventDefault(); kbToggleKeys(); }
     else if (pend) { /* a new line that is not saved yet only takes the plain editing keys below */ if (e.key === "Enter" && plain && !e.shiftKey) { e.preventDefault(); kbEnter(n, ta, sib, ctx); } else if (e.key === "Backspace" && plain && ta.value === "" && ta.selectionStart === 0) { e.preventDefault(); kbBackspace(n, ta, sib, ctx); } else if (e.key === "Escape") { /* handled globally */ } }
     else if (e.key === "Enter" && e.altKey && !mod && !e.shiftKey) { e.preventDefault(); kbAddInside(n, ta, ctx); }
@@ -1365,7 +1365,7 @@ function kbLineMenu(e, n, ta, sib, ctx) {
   add("Edit the note…", () => kbNoteEditor(n, ta, ctx), "Shift+Enter");
   if (ctx.col.kind !== "calendar") for (const [ty, label] of [["bullets", "Bullet"], ["todo", "Task"], ["numbered", "Numbered"], ["h1", "Heading 1"], ["h2", "Heading 2"], ["h3", "Heading 3"]]) if (type !== ty) add("Make it " + (ty === "todo" ? "a task" : ty === "bullets" ? "a bullet" : ty === "numbered" ? "a numbered line" : label.toLowerCase()), () => kbSetLineType(n, ta, ctx, ty));
   if (ctx.col.kind !== "calendar") add("Change the type (next one)", () => kbCycleType(n, ta, ctx), kbK("Alt+Shift+T", "Option+Shift+T"));
-  if (window.wbcryptLive && window.wbcryptLive.ready()) add("Encrypt, or remove encryption", () => kbCryptKey(n, ta, ctx), kbK("Alt+Shift+E", "Option+Shift+E"));
+  if (encShows(n) && window.wbcryptLive && window.wbcryptLive.ready()) add("Encrypt, or remove encryption", () => kbCryptKey(n, ta, ctx), kbK("Alt+Shift+E", "Option+Shift+E"));
   if (ctx.col.kind === "calendar" && !n.pending && type === "todo") add("Repeat…", () => setTimeout(() => openRepeatPop(ta, n, kbCalState(ctx.col).sel, null, async () => { await ctx.reload(); }), 0), "", "rep");
   if (ctx.col.kind !== "calendar" && !n.pending && sib && sib.parentId && !kbIsRootLine(n)) add("Move to a day…", () => kbMoveToDay(n, ta, sib, ctx));
   if (canMirror() && ctx.col.kind !== "calendar" && !n.pending && sib && sib.parentId && !kbIsRootLine(n)) add("Mirror to a day…", () => kbMoveToDay(n, ta, sib, ctx, "mirror"));
