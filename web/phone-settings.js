@@ -14,6 +14,8 @@ function openSettings() {
       const mark = () => { for (const b of seg.children) b.setAttribute("aria-pressed", String(b.dataset.pick === themePick)); };
       for (const [v, l] of [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.pick = v; b.textContent = l; b.onclick = () => { themeSet(v); mark(); }; seg.append(b); }
       const r = document.createElement("div"), t = document.createElement("span"), m = document.createElement("small"); r.className = "srow"; t.textContent = "Theme"; m.textContent = "Auto follows your phone. Kept on this phone."; t.append(m); r.append(t, seg); s.appendChild(r); mark();
+      const c = document.createElement("div"), ct = document.createElement("span"), cm = document.createElement("small"), box = document.createElement("div"); c.className = "srow scolor"; ct.textContent = "Color"; cm.textContent = "Past due, priorities and Done keep their colors. Kept on this phone.";
+      box.className = "swatches"; box.setAttribute("role", "group"); box.setAttribute("aria-label", "Color"); schemeRow(box); ct.append(cm); c.append(ct, box); s.appendChild(c);
     }
     row("Week length", "How many days to show, and which day the week starts on.", pick([["7", "7 days (Mon–Sun)"], ["7s", "7 days (Sun–Sat)"], ["5", "5 days (Mon–Fri)"]], weekType, (v) => {
       weekType = v; span = v === "5" ? 5 : 7; store.set("m.span", v);
