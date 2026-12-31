@@ -46,13 +46,13 @@ for (const scheme of ["light", "dark"]) board(`the new look on the phone, ${sche
 }, NEW);
 
 board("the new look on the phone: a band on every tab, the chosen day is white, today keeps an outline, and past days stand out", SEED, async (b) => {
-  const m = await open(b), BAND = "rgb(49, 46, 129)", chip = (n, k) => m.locator("#strip button").nth(n).evaluate((e, k) => getComputedStyle(e)[k], k);
+  const m = await open(b), BAND = "rgb(49, 46, 129)", chip = (n, k, inside = "") => css(m, `#strip button:nth-child(${n + 1}) ${inside}`, k);      // found and read in one step: the page may draw the days again at any time
   assert.equal(await css(m, "body > header", "backgroundColor"), BAND); assert.equal(await css(m, "#strip", "backgroundColor"), BAND); assert.equal(await css(m, 'meta[name="theme-color"]', "display"), "none"); assert.equal(await m.evaluate(() => document.querySelector('meta[name="theme-color"]').content), "#312e81");
   assert.match(await m.locator("#dayname").textContent(), /^Wed, Feb 10 · Today/); assert.equal(await chip(2, "backgroundColor"), "rgb(255, 255, 255)");
   await m.locator("#strip button").nth(3).tap(); await until("Thursday", async () => /^Thu, Feb 11/.test(await m.locator("#dayname").textContent()));
-  assert.equal(await chip(3, "backgroundColor"), "rgb(255, 255, 255)"); assert.equal(await chip(2, "borderTopColor"), "rgb(255, 255, 255)"); assert.notEqual(await chip(2, "backgroundColor"), "rgb(255, 255, 255)"); assert.equal(await m.locator("#strip button").first().locator(".dc").evaluate((e) => getComputedStyle(e).color), "rgb(255, 179, 191)");
+  assert.equal(await chip(3, "backgroundColor"), "rgb(255, 255, 255)"); assert.equal(await chip(2, "borderTopColor"), "rgb(255, 255, 255)"); assert.notEqual(await chip(2, "backgroundColor"), "rgb(255, 255, 255)"); assert.equal(await chip(0, "color", ".dc"), "rgb(255, 179, 191)");
   for (const t of ["inbox", "notes", "lists"]) { await tab(m, t); await sleep(200); assert.equal(await css(m, "body > header", "backgroundColor"), BAND, t); }
-  await tab(m, "week"); await m.locator("#strip button").nth(2).tap(); const box = await m.locator("#list .card input[type=checkbox]").first().boundingBox(); assert.ok(box.width >= 24 && box.height >= 24, "a checkbox stays as large as it was");
+  await tab(m, "week"); await m.locator("#strip button").nth(2).tap(); const box = await m.evaluate(() => { const { width, height } = document.querySelector("#list .card input[type=checkbox]").getBoundingClientRect(); return { width, height }; }); assert.ok(box.width >= 24 && box.height >= 24, "a checkbox stays as large as it was");
   assert.deepEqual(await m.locator("#list .card", { hasText: "Call dentist" }).locator(".chip").allTextContents().then((l) => l.map((t) => t.replace(/[^\w: ]/g, "").trim())), ["P2", "15m", "2:30 PM", "weekly"]);
   await m.setViewportSize({ width: 320, height: 640 }); await sleep(200); for (const t of ["week", "inbox", "notes", "lists"]) { await tab(m, t); await sleep(200); assert.ok(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "a narrow phone doesn't scroll sideways: " + t); }
 }, NEW);
