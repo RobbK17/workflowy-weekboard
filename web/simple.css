@@ -1,0 +1,44 @@
+  /* ---------- Simple mode (web/simple.js): what it hides, the add box and "Turn on more features" ----------
+     Part of the new look: see web/look.css for the wrapper. body[data-off] lists the features that are hidden. */
+  :where(:root[data-look="new"]) {
+    body[data-off~="search"] .hsearch, body[data-off~="side"] :is(#side, #sideBtn), body[data-off~="review"] #rvBtn, body[data-off~="panes"] #kbBtn, body[data-off~="tb"] .tbbtn, body[data-off~="doc"] .olswitch, body[data-off~="reports"] .reports, body[data-off~="crypt"] #cryptBtn, .noenc :is(.crypt-bar, .crypt-status), body[data-off~="ai"] #aiBtn { display: none !important; }
+    body.simple .col h2 .esum, body.simple #updText, body.simple #verText { display: none; }
+    body.simple #settingsBtn { width: auto; padding: 0 10px; gap: 7px; } body.simple #settingsBtn .tl { position: static; width: auto; height: auto; margin: 0; clip-path: none; clip: auto; overflow: visible; }
+    body.simple header .settings { margin-left: auto; }
+
+    body.simple .col.today > .colhead h2.tight .on { background: #fff; color: var(--head); } body.simple .col h2.tight .on { min-width: 20px; padding: 1px 6px; font-size: 12px; }
+    @media (hover: hover) { body.simple .col.today:not(:hover, :focus-within) > .colhead .dtool:not(.dtadd, .on) { opacity: 0; } }
+
+    /* the add box */
+    #simpleAdd { flex: none; display: flex; gap: 10px; padding: 0 16px 14px; } #simpleAdd[hidden] { display: none; }
+    .sbox { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 9px 11px 9px 18px; border: 1px solid var(--accent); border-radius: 12px; background: var(--card); }
+    .sbox:focus-within { box-shadow: 0 0 0 1px var(--accent); } .sbox .ic { color: var(--accent-text); font-size: 15px; }
+    #simpleText { flex: 1 1 220px; min-width: 0; border: 0; padding: 4px 0; background: none; color: var(--text); font: inherit; font-size: 16px; outline: none; } #simpleText::placeholder { color: var(--muted); opacity: 1; }
+    #simpleGoes { font-size: 13.5px; color: var(--muted); } #simpleGoes:empty { display: none; } #simpleGoes b { color: var(--text); font-weight: 650; }
+    #simpleGo { padding: 7px 16px; font-size: 14px; font-weight: 600; color: #fff; }
+    #simpleFilter { display: inline-flex; align-items: center; gap: 7px; max-width: 200px; padding: 0 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--accent-text); font-size: 14px; font-weight: 600; } #simpleFilter[hidden] { display: none; }
+    #simpleFilter span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #simpleFilter:hover { background: var(--chip); } #simpleFilter.on { background: var(--tint); border-color: var(--today-edge); }
+    body.simple #bfRow { display: none; } body:is(.kb, .rv) #simpleAdd, body:has(#board[hidden]) #simpleAdd { display: none; }
+    body.simple.bfopen #bfRow:not([hidden]) { position: fixed; z-index: 40; right: 16px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 230px; max-height: 60vh; overflow-y: auto; padding: 6px; border: 1px solid var(--hair); border-radius: 12px; background: var(--card); box-shadow: var(--pop); }
+    body.simple.bfopen #bfRow button { border: 0; border-radius: 8px; padding: 7px 10px; background: none; color: var(--text); text-align: left; } body.simple.bfopen #bfRow button:hover { background: var(--chip); } body.simple.bfopen #bfRow button[aria-pressed="true"] { background: var(--tint); color: var(--accent-text); font-weight: 600; }
+    body.simple.bfopen #bfRow .bfinfo { padding: 6px 10px; }
+
+    /* the bottom line */
+    #simpleFoot { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; } #simpleFoot[hidden] { display: none; }
+    #simpleFoot button { border: 0; background: none; padding: 5px 8px; font-size: 14px; } #simpleTurn { color: var(--accent-text); } #simpleTurn:hover { text-decoration: underline; }
+    #simpleLate { color: var(--p1); font-weight: 600; } #simpleLate:hover, #simpleLate[aria-expanded="true"] { background: var(--s1); } #simpleLate[hidden] { display: none; }
+    body.simplelate[data-off~="side"] #side { display: flex !important; } body.simplelate #side > :not(#extras), body.simplelate #extras > :not(.late), body.simplelate #extras :is(.xpin, .xtog) { display: none !important; } body.simplelate #extras .xname { margin: 0 auto 0 0; }
+
+    /* the window with the switches */
+    #simpleModal .modal-box { width: min(780px, 100%); } #simpleModal .sm-head { align-items: flex-start; padding: 18px 14px 0 22px; border: 0; } #simpleModal .sm-head > div { flex: 1; } #simpleModal h3 { font-size: 18px; } #simpleModal .sm-head p { margin: 3px 0 0; font-size: 13.5px; color: var(--muted); }
+    #simpleClose { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 14px; } #simpleClose:hover { background: var(--chip); color: var(--text); }
+    #simpleList { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 34px; padding: 16px 22px 18px; overflow-y: auto; } @media (max-width: 640px) { #simpleList { grid-template-columns: 1fr; } }
+    #simpleList section:nth-child(3) { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; } #simpleList section:nth-child(3) h4 { grid-column: 1 / -1; margin: 10px 0 0; }
+    #simpleList h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .sfeat { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; } .sfeat b { display: block; font-size: 14px; font-weight: 600; } .sfeat small { display: block; margin-top: 1px; font-size: 13px; color: var(--muted); }
+    input[type=checkbox].sw { width: 34px; height: 20px; margin: 1px 0 0; border: 0; border-radius: 10px; background: var(--field); place-content: center start; } input[type=checkbox].sw:checked { background: var(--accent); }
+    input[type=checkbox].sw::after { visibility: visible; width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; transform: translateX(3px); transition: transform .12s; } input[type=checkbox].sw:checked::after { transform: translateX(17px); }
+    @media (forced-colors: active) { input[type=checkbox].sw { width: 16px; height: 16px; } } @media (prefers-reduced-motion: reduce) { input[type=checkbox].sw::after { transition: none; } }
+    .shours { display: block; margin: -2px 0 6px 46px; font-size: 13.5px; } .shours[hidden] { display: none; } .shours input { width: 58px; padding: 3px 6px; text-align: center; font: inherit; }
+    #simpleModal .sm-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 22px; border: 0; background: var(--bg); font-size: 13.5px; } #simpleDone { padding: 7px 18px; font-weight: 600; color: #fff; }
+  }

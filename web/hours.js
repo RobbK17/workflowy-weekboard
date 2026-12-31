@@ -1,7 +1,7 @@
 /* ---------- Hours in a day: how full a day is, and what could move when it is over ---------- */
 const capSkip = new Set(); try { for (const k of JSON.parse(sessionStorage.getItem("capSkip") || "[]")) capSkip.add(String(k)); } catch (e) {}
 function capFor(k) {                                         // null: no hours set, a day gone by, or not read yet
-  if (!planHours || k < key(todayDate()) || !(k in cache)) return null;
+  if (!planHours || !simpleHas("hours") || k < key(todayDate()) || !(k in cache)) return null;
   const t = estFor(k), cap = planHours * 60;
   return { ...t, cap, over: Math.max(0, t.mins - cap), room: Math.max(0, cap - t.mins) };
 }

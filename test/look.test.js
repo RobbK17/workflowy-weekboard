@@ -193,3 +193,29 @@ board("the usual look of Document view keeps its rows and shows the codes as tex
   const { p } = b; await openDoc(b, "outline"); assert.match(await docRow(p, "Write notes").innerText(), /Write notes !p1 ~1h/); for (const q of ["#olClose", "#olRefresh"]) assert.ok(await p.locator(q).isVisible(), q);
   assert.equal(await p.locator("#olPanel :is(.olcode, .pbadge)").count(), 0); assert.match(await p.locator("#olStatus").innerText(), /Outline copy/);
 });
+
+for (const look of ["new", "old"]) board(`after typing in a task with badges, the first click on the next task lands (${look} look)`, [{ in: WED, name: "Pay rent @2pm !p1" }, { in: WED, name: "Pack" }, { in: WED, name: "Third" }], async ({ p, card, stored }) => {
+  const box = async (t) => (await card(WED, t)).locator("textarea").first(), badges = async () => (await card(WED, "Pay rent")).locator(".bellb").isVisible();
+  const tick = async (t, hold) => { const b = await (await card(WED, t)).locator("input[type=checkbox]").first().boundingBox(); await p.mouse.move(b.x + 8, b.y + 8); await p.mouse.down(); await sleep(hold); await p.mouse.up(); };
+  await (await box("Pay rent")).click(); await sleep(100); await (await box("Pack")).click({ button: "right" }); assert.equal(await p.locator("#kbMenu").isVisible(), true, "the menu"); await until("the badges are back", badges); await p.keyboard.press("Escape");
+  await (await box("Pay rent")).click(); await sleep(100); await tick("Pack", 80); await until("ticked", async () => (await (await card(WED, "Pack")).getAttribute("class")).includes("done"));
+  await (await box("Pay rent")).click(); await p.keyboard.press("End"); await p.keyboard.type(" today"); await tick("Third", 700); await until("ticked after a change, held for long", async () => (await (await card(WED, "Third")).getAttribute("class")).includes("done"));
+  await stored(WED, ["Pay rent @2pm !p1 today", "Pack", "Third"]); await until("the badges are back", badges); assert.equal(await p.evaluate(() => pressBox === null && !pressWait.length && !document.querySelector(".pressing")), true);
+}, { storage: { look } });
+
+// The label is shortened only when the full one doesn't fit. Fonts differ from computer to computer, so this asks the page instead of naming a width.
+for (const look of ["new", "old"]) for (const font of ["", "Verdana, 'DejaVu Sans'"]) board(`the icons under a day title stay on one line in narrow days (${look} look${font ? ", wide letters" : ""})`, [{ in: WED, name: "Test !p1" }], async ({ p, col }) => {
+  if (font) await p.addStyleTag({ content: `body, button { font-family: ${font} !important; }` });
+  const row = () => p.evaluate(() => {
+    const c = document.querySelector(".col.today"), b = document.getElementById("board"), v = [...c.querySelectorAll(".daytools > *")].filter((e) => e.offsetWidth), had = b.classList.contains("dt1");
+    const off = () => { const y = v.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return Math.max(...y) - Math.min(...y); };
+    const r = { n: v.length, off: off(), text: v[0].textContent, clock: v[v.length - 1].classList.contains("tbbtn") };
+    b.classList.add("dt1"); v[0].textContent = "+ Add task"; r.fits = off() < 3; v[0].textContent = r.text; b.classList.toggle("dt1", had); return r;
+  });
+  const seen = new Set();
+  for (const w of [1440, 1220, 1200, 1160, 1120, 1080, 1040, 960, 800, 1440]) {
+    await p.setViewportSize({ width: w, height: 900 }); let r; await until(`one line at ${w}, with the right label`, async () => { r = await row(); return r.off < 3 && r.text === (r.fits ? "+ Add task" : "+ Task"); });
+    assert.equal(r.n, 4); assert.equal(r.clock, true); seen.add(r.text);
+  }
+  assert.deepEqual([...seen].sort(), ["+ Add task", "+ Task"]); assert.equal((await row()).text, "+ Add task"); assert.equal(await col(WED).locator(".dtadd").first().getAttribute("aria-label"), "Add task");
+}, { storage: { look } });

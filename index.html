@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.51">
+<meta name="version" content="1.6.52">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -33,6 +33,7 @@
 /*@include web/look-base.css*/
 /*@include web/schemes.css*/
 /*@include web/look.css*/
+/*@include web/simple.css*/
 </style>
 <script>
 /*@include web/look.js*/
@@ -52,6 +53,10 @@
   <button id="sideBtn" aria-pressed="false" title="Hide the sidebar (Ctrl+\)" aria-label="Hide the sidebar (Ctrl+\)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M10 3v10"/></svg></button>
 </header>
 <div id="error"></div>
+<div id="simpleAdd" hidden>
+  <div class="sbox"><span class="ic" data-i="plus" aria-hidden="true">+</span><input id="simpleText" enterkeyhint="done" autocomplete="off" aria-label="Add a task" aria-describedby="simpleGoes" placeholder="Add a task, such as Dentist fri 3pm" title="Date words work: tomorrow, fri, next mon, 11/5, in 3 days. So do a time after them (fri 3pm) and repeats (every monday). Without a day it goes to today. Shift+Enter adds it exactly as typed."><span id="simpleGoes" aria-live="polite"></span><button id="simpleGo" class="prim" type="button">Add</button></div>
+  <button id="simpleFilter" type="button" aria-expanded="false" aria-controls="bfRow" hidden><span class="ic" data-i="filter" aria-hidden="true">&#9661;</span> <span>Filter</span></button>
+</div>
 <div id="bfRow" role="toolbar" aria-label="Board filters" hidden></div>
 <div id="main">
   <div id="board"></div>
@@ -131,6 +136,7 @@
     <button id="kbBtn" aria-pressed="false" title="Your chosen nodes as side-by-side panes (B)" style="display:inline-flex;align-items:center;gap:6px"><svg class="pic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l4.5 2v12L3 18zM7.5 8l4.5-2v12l-4.5 2zM12 6l4.5 2v12L12 18zM16.5 8L21 6v12l-4.5 2z"/></svg> Panes</button>
   </div>
   <div class="footright">
+    <span id="simpleFoot" hidden><button id="simpleLate" type="button" aria-expanded="false" title="Open tasks from days gone by" hidden></button><button id="simpleTurn" type="button">Turn on more features</button></span>
     <div class="ver" id="ver"><span id="updText" title="When the board last read WorkFlowy. It looks again every 2 minutes; ↻ reloads everything now."></span><span id="verText">Workflowy Week Board v1.6.0</span></div>
   </div>
 </footer>
@@ -167,6 +173,8 @@
         <div class="setrow"><span>Color<small>Past due, priorities and Done keep their colors.</small></span>
         <div class="swatches" id="schemeRow" role="group" aria-label="Color"></div>
         </div>
+        <label><input type="checkbox" id="optSimple"><span>Simple mode<small>Shows the week, a box to add tasks and Plan day. Your tasks and settings stay as they are.</small></span></label>
+        <div class="setrow" id="simpleMoreRow" hidden><span>Features in simple mode<small>Search, the sidebar, filters and more, one by one.</small></span><button type="button" id="simpleMoreBtn">Turn on more features</button></div>
         </div>
         <div class="srcs"><div class="sh">Board<small>How the week is laid out.</small></div></div>
         <div class="setrow"><span>Days shown<small>3 is today and the next two days.</small></span>
@@ -412,6 +420,13 @@
   </div>
 </div>
 
+<div class="modal" id="simpleModal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="simpleHead">
+    <div class="sm-head"><div><h3 id="simpleHead">Turn on more features</h3><p>Each one adds something. Your week and tasks stay as they are.</p></div><button id="simpleClose" type="button" title="Close (Esc)" aria-label="Close (Esc)">&#10005;</button></div>
+    <div id="simpleList"></div>
+    <div class="sm-foot"><span>You can change all of this in Settings.</span><button id="simpleDone" class="prim" type="button">Done</button></div>
+  </div>
+</div>
 <div class="modal" id="bfModal" hidden>
   <div class="modal-box narrow" role="dialog" aria-modal="true" aria-label="Board filters">
     <div class="sm-head"><h3>Board filters</h3><button id="bfClose" type="button" title="Close (Esc)" aria-label="Close (Esc)">&#10005;</button></div>
@@ -655,6 +670,12 @@ const dsync = (() => {
   setTimeout(() => resume(), 1500);
   return { on, enable, disable, pull, remember };
 })();
+// Simple mode (web/simple.js), only in the new look: is it on, and which hidden features were switched on again. simpleHas("search"): may it show?
+let simpleOn = false, simpleLate = false;                    // simpleLate: its Past due list is open beside the week
+const simpleMore = new Set();
+if (newLook) try { simpleOn = localStorage.getItem("simple") === "1"; for (const k of JSON.parse(localStorage.getItem("simpleMore") || "[]")) simpleMore.add(k); } catch (e) { /* the full board */ }
+const simpleHas = (k) => !simpleOn || simpleMore.has(k);
+const encShows = (n) => simpleHas("crypt") || /wbenc1\./.test((n.name || "") + (n.note || ""));      // what is encrypted already can always be opened
 const DAY_NAMES = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MAX_MONTHS_BACK = 60;  // Past due "All" looks back at most this many months (5 years)
 const LOOKAHEAD = 14;    // Upcoming scans this many days past today
@@ -1344,11 +1365,34 @@ function flushRedraws() {
   for (const f of fns) { try { f(); } catch (e) { console.error(e); } }
 }
 
+// Pressing the mouse somewhere else while you type in a card: what leaving that card changes (its badges come back, it is drawn again) waits
+// until you let go. Otherwise the cards below move under the mouse, and the click or right-click lands on something else.
+let pressBox = null; const pressWait = [];
+const afterPress = (fn, ms) => setTimeout(() => { if (pressBox) pressWait.push(fn); else fn(); }, ms);
+function pressEnd() { if (!pressBox) return; pressBox.classList.remove("pressing"); pressBox = null; for (const f of pressWait.splice(0)) f(); }
+document.addEventListener("mousedown", (e) => {
+  pressEnd(); const a = document.activeElement, box = a && a.classList.contains("cd-live") && a !== e.target && a.closest(".txt, .st2");
+  if (box) { pressBox = box; box.classList.add("pressing"); }
+}, true);
+document.addEventListener("mouseup", (e) => { const was = pressBox; if (was) setTimeout(() => { if (pressBox === was) pressEnd(); }, e.button === 2 ? 120 : 0); }, true);      // Windows opens the right-click menu just after the button comes up
+for (const t of ["dragend", "drop"]) document.addEventListener(t, () => setTimeout(pressEnd, 0), true);
+window.addEventListener("blur", pressEnd);
+
 /*@include web/timeblock.js*/
 // The open count in a day header: "5 open · 1h 30m", or the count in a small badge ("(5) 1h 30m", then "(5) 1h30") when
 // the columns are too narrow for the header to fit on one line. fitDayHeads() decides per header after each draw and when the board's width changes.
 const OPEN_WORD = '<span class="ow"> open</span>';
+// The icon row under it: when the columns are narrow the icons move closer together, then "+ Add task" becomes "+ Task", so the clock stays on the row.
+function fitDayTools() {
+  const b = document.getElementById("board"), rows = [...b.querySelectorAll(".daytools")];
+  const over = (r) => { const v = [...r.children].filter((e) => e.offsetWidth); return v.length > 1 && v[v.length - 1].offsetTop > v[0].offsetTop + v[0].offsetHeight / 2; };
+  const words = (t) => { for (const a of b.querySelectorAll(".dtadd")) if (a.textContent !== t) a.textContent = t; };
+  b.classList.remove("dt1"); words("+ Add task");
+  if (rows.some(over)) b.classList.add("dt1");
+  if (rows.some(over)) words("+ Task");
+}
 function fitDayHeads() {                                     // the same for every day, so the headers line up: full, icon, then icon and a short time
+  fitDayTools();
   const heads = [...document.querySelectorAll("#board .colhead h2")].map((h) => ({ h, sp: h.querySelector(":scope > span") })).filter((x) => x.sp && x.sp.querySelector(".ow"));
   const over = ({ h, sp }) => {                                // the count's text against the room it has (the box itself shrinks with …)
     if (h.scrollWidth > h.clientWidth) return true;
@@ -1360,7 +1404,7 @@ function fitDayHeads() {                                     // the same for eve
     x.h.classList.toggle("tight", level > 0);
     if (est) { est.dataset.full = est.dataset.full || est.textContent; est.textContent = level > 1 ? est.dataset.full.replace(/(\d+h) (\d+)m/, "$1$2") : est.dataset.full; }
   } };
-  let level = 0; set(0);
+  let level = simpleOn ? 1 : 0; set(level);
   while (level < 2 && heads.some(over)) set(++level);
   for (const { sp } of heads) {
     const est = sp.querySelector(".esum"), n = (sp.textContent.match(/\d+/) || ["0"])[0];
@@ -1407,7 +1451,7 @@ function render() {
     // Header (day title + add box) stays fixed; only the task list below it scrolls.
     const head = document.createElement("div");
     head.className = "colhead";
-    head.innerHTML = `<h2>${DAY_NAMES[d.getDay()]} ${d.getDate()}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? icoHtml("⚠") + " " : ""}<span class="on">${bfOpen(k, open)}</span>${OPEN_WORD}${(() => { const t = estFor(k); return t.mins && !capFor(k) ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
+    head.innerHTML = `<h2>${DAY_NAMES[d.getDay()]} ${d.getDate()}${simpleOn && k === todayKey ? " · Today" : ""}<span${stale && prefs.pastCount ? ` title="This day has passed and still has ${open} open task${open === 1 ? "" : "s"}"` : ""}>${stale && prefs.pastCount ? icoHtml("⚠") + " " : ""}<span class="on">${bfOpen(k, open)}</span>${OPEN_WORD}${(() => { const t = estFor(k); return t.mins && !capFor(k) ? `<span class="dsep"> · </span><b class="esum" title="Time estimated for the open tasks${t.none ? ` (${t.none} without an estimate)` : ""}">${fmtMins(t.mins)}</b>` : ""; })()}</span></h2>`;
     const list = document.createElement("div");
     list.className = "tasks";
     if (!ents.length) {
@@ -1545,10 +1589,10 @@ function render() {
   renderCal();
   const extras = document.getElementById("extras");
   extras.innerHTML = "";
-  if (prefs.showLate || peek.showLate) {
+  if (prefs.showLate || peek.showLate || simpleLate) {
     const span = lateRange === "all" ? "All" : `${lateRange} ${lateRange === "1" ? "week" : "weeks"}`;
     extras.appendChild(extraColumn(`Past due (${span})`, "", entriesFor(extra.late, true, true), "late",
-      loadingExtras ? "Loading…" : "Nothing past due", !prefs.showLate && "showLate", "optLate"));
+      loadingExtras ? "Loading…" : "Nothing past due", (!prefs.showLate || simpleLate) && "showLate", "optLate"));
   }
   if (prefs.showSoon || peek.showSoon) {
     extras.appendChild(extraColumn(`Upcoming (${LOOKAHEAD} days)`, "",
@@ -1585,6 +1629,7 @@ function renderCounters() {
     };
     parts.push(b);
   };
+  simpleLatePaint(loadingExtras ? null : sum(late));
   add("showLate", "Past due", late, "optLate");
   add("showSoon", "Upcoming", soon, "optSoon");
   box.replaceChildren(...parts);
@@ -1610,7 +1655,7 @@ function sideExpandedLook(on) {      // the expanded look, without saving it as 
   expandBtn.setAttribute("aria-label", expandBtn.title);
 }
 function setPeek(pref, on, restore) {
-  peek[pref] = on;
+  peek[pref] = on; if (simpleOn && pref === "showLate") simpleLate = on && !simpleHas("side");
   if (on && document.getElementById("side").classList.contains("expanded")) { peekReexpand = true; sideExpandedLook(false); }
   if (!on && restore && peekReexpand && !peek.showLate && !peek.showSoon) { peekReexpand = false; sideExpandedLook(true); }
   if (!on && !restore) peekReexpand = false;
@@ -2269,7 +2314,7 @@ function card(n, k, showDate, opts) {
     if (canExport()) add("Export…", () => openExport(n.id));
     add(parseTag(n.name) || parseTime(plain(n.name)) ? "Change the reminder…" : "Set a reminder…", () => setTimeout(() => openRemPop(el, n, k, nested ? opts.bullet : null, parseTag(n.name) || parseTime(plain(n.name))), 0), "mark");
     add("Repeat…", () => setTimeout(() => openRepeatPop(el, n, k, nested ? opts.bullet : null), 0), "rep");
-    if (ISO_DAY.test(k)) add("Time block…", () => setTimeout(() => openTimelinePanel(k), 0), "tb");
+    if (ISO_DAY.test(k) && simpleHas("tb")) add("Time block…", () => setTimeout(() => openTimelinePanel(k), 0), "tb");
     // Priority row (same as in live-card menu)
     const plainMetaRow = (label, picks, cur, which) => {
       const row = document.createElement("div"); row.className = "kmrow";
@@ -2429,7 +2474,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
   ta.addEventListener("blur", () => {
     el.draggable = group ? !selMode : !bullet && !selMode;
     ta._flush().then(() => {
-      setTimeout(() => {
+      afterPress(() => {
         if (document.activeElement === ta) return;
         if (ta._enc && cardRevealed.get(n.id) === ta._enc) {
           if (cardClean(ta) !== base.trim()) { flushRedraws(); return; }       // the last change could not be saved (say a stray ⟦ ⟧): stay readable so nothing typed is lost
@@ -2446,7 +2491,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
     if (e.isComposing) return;
     const plain1 = !e.ctrlKey && !e.metaKey && !e.altKey;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ta.blur(); return; }
-    if (e.code === "KeyE" && e.shiftKey && (e.altKey ? !(e.ctrlKey || e.metaKey) : (e.ctrlKey || e.metaKey))) { e.preventDefault(); cardCryptKey(n, ta); return; }   // encrypt, as in the panes
+    if (e.code === "KeyE" && e.shiftKey && (e.altKey ? !(e.ctrlKey || e.metaKey) : (e.ctrlKey || e.metaKey))) { e.preventDefault(); if (encShows(n)) cardCryptKey(n, ta); return; }   // encrypt, as in the panes
     if (e.key === "Enter" && e.shiftKey && plain1) {                         // the note, as in the panes
       e.preventDefault();
       if (n.pending && !cardClean(ta)) return;
@@ -2489,7 +2534,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
     const remNow = () => parseTag(n.name || "") || parseTime(plain(n.name || ""));
     add(remNow() ? "Change the reminder…" : "Set a reminder…", () => setTimeout(() => ta._flush().then(() => openRemPop(el, n, k, bullet, remNow())), 0), "", "mark");
     add("Repeat…", () => setTimeout(() => openRepeatPop(el, n, k, bullet), 0), "", "rep");
-    if (ISO_DAY.test(k)) add("Time block…", () => setTimeout(() => ta._flush().then(() => openTimelinePanel(k)), 0), "", "tb");
+    if (ISO_DAY.test(k) && simpleHas("tb")) add("Time block…", () => setTimeout(() => ta._flush().then(() => openTimelinePanel(k)), 0), "", "tb");
     const metaRow = (label, picks, cur, which) => {          // Priority: P1 P2 P3 P4 ✕   /   Estimate: 15m 30m … ✕
       const row = document.createElement("div"); row.className = "kmrow";
       const l = document.createElement("span"); l.textContent = label + (wf.mark ? "" : " · off in Settings"); row.appendChild(l);
@@ -2503,7 +2548,7 @@ function cardField(n, k, el, bullet, group) {      // group: the task sits in a 
     };
     metaRow("Priority", [1, 2, 3, 4].map((p) => [p, "P" + p, PRIO_NAMES[p] + " (!p" + p + ")"]).concat([[0, "✕", "No priority"]]), prioOf(n), "prio");
     metaRow("Estimate", EST_PICKS.map((m) => [m, fmtMins(m).replace(" ", ""), estToken(m)]).concat([[0, "✕", "No estimate"]]), estOf(n), "est");
-    if (window.wbcryptLive && window.wbcryptLive.ready()) add("Encrypt, or remove encryption", () => cardCryptKey(n, ta), kbK("Alt+Shift+E", "Option+Shift+E"));
+    if (encShows(n) && window.wbcryptLive && window.wbcryptLive.ready()) add("Encrypt, or remove encryption", () => cardCryptKey(n, ta), kbK("Alt+Shift+E", "Option+Shift+E"));
     kbMenu.hidden = false; kbMenu.style.left = Math.max(8, Math.min(ev.clientX, innerWidth - kbMenu.offsetWidth - 8)) + "px"; kbMenu.style.top = Math.max(8, Math.min(ev.clientY, innerHeight - kbMenu.offsetHeight - 8)) + "px";
   };
   ta.addEventListener("contextmenu", cardMenu);
@@ -3015,6 +3060,7 @@ function startEdit(n, textEl, onSaved, onClose, opts) {
     finish(true);
   }, 0));   // an add-on can pause click-away saving with box.dataset.hold (its passphrase prompt)
   title.focus(); title.select();
+  box.classList.toggle("noenc", !encShows(n));
   boardHooks.fire("editorOpen", { node: n, title, note, box, tools, save: () => finish(true), cancel: () => finish(false), onClose: (fn) => closers.push(fn) });
 }
 
@@ -3570,6 +3616,21 @@ async function removeMirrors(items) {
 /* ---------- Date words in the Add task box ("Call dentist fri", "Report 11/5", "Pay rent in 3 days") ---------- */
 /*@include web/words.js*/
 
+// Adds what is typed in inp: on the day its date words name, else on day k. exact: as typed, date words and all. A box is known by its draft key.
+async function addTyped(inp, draft, k, exact, cleared) {
+  const typed = inp.value.trim(); let name = typed, target = k;
+  if (!exact) { const p = parseDateWords(name, todayDate(), k); if (p) { name = p.name; target = p.k; } }
+  inp.value = ""; cleared();
+  await act(async () => {
+    const res = await addOrKeep(inp, draft, typed, () => call("POST", "/nodes", { parent_id: target, name: typedText(name), layoutMode: "todo", position: "bottom" }));
+    await loadDay(target);
+    if (parseTime(name)) remPoll(true);
+    const id = res && res.item_id;
+    const short = name.length > 40 ? name.slice(0, 39) + "…" : name;
+    if (id) pushUndo(`Added “${short}” to ${dayLabel(target)}` + (bfOut({ name }) ? ` (not in the filter “${bfOn.name}”)` : ""), async () => { await call("DELETE", `/nodes/${id}`); await loadDay(target); });
+  });
+}
+
 // The Add task box (used by every day column and by Plan day).
 function makeAddBox(k) {
   const wrap = document.createElement("div");
@@ -3591,17 +3652,7 @@ function makeAddBox(k) {
     if (e.key === "Escape") { addDraft.delete("day:" + k); dayOpen[k] = null; render(); return; }
     if (e.key !== "Enter" || !add.value.trim()) return;
     dayFocus = k;
-    const typed = add.value.trim(); let name = typed, target = k;
-    if (!e.shiftKey) { const p = parseDateWords(name, todayDate(), k); if (p) { name = p.name; target = p.k; } }
-    add.value = ""; hint.hidden = true;
-    await act(async () => {
-      const res = await addOrKeep(add, "day:" + k, typed, () => call("POST", "/nodes", { parent_id: target, name: typedText(name), layoutMode: "todo", position: "bottom" }));
-      await loadDay(target);
-      if (parseTime(name)) remPoll(true);
-      const id = res && res.item_id;
-      const short = name.length > 40 ? name.slice(0, 39) + "…" : name;
-      if (id) pushUndo(`Added “${short}” to ${dayLabel(target)}` + (bfOut({ name }) ? ` (not in the filter “${bfOn.name}”)` : ""), async () => { await call("DELETE", `/nodes/${id}`); await loadDay(target); });
-    });
+    await addTyped(add, "day:" + k, k, e.shiftKey, () => { hint.hidden = true; });
   });
   wrap.append(add, hint);
   return wrap;
@@ -3806,6 +3857,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pageMen
 
 
 /*@include web/widgets.js*/
+/*@include web/simple.js*/
 wfLoad();
 loadWeek();
 loadPage();

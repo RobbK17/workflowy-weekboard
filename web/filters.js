@@ -28,7 +28,7 @@ function bfList() {
     .map((f) => ({ name: f.name.slice(0, 30), q: f.q, auto: f.auto && Array.isArray(f.auto.days) && BF_HM.test(f.auto.from || "") && BF_HM.test(f.auto.to || "") && f.auto.from < f.auto.to ? { days: f.auto.days.filter((d) => d >= 0 && d <= 6), from: f.auto.from, to: f.auto.to } : null }));
 }
 const bfStore = (l) => { try { localStorage.setItem("boardFilters", JSON.stringify(l)); } catch (e) {} };
-const bfRowOn = () => { try { return localStorage.getItem("bfRow") === "true"; } catch (e) { return false; } };      // off until it is switched on in Settings
+const bfRowOn = () => { if (!simpleHas("filters")) return false; try { return localStorage.getItem("bfRow") === "true"; } catch (e) { return false; } };      // off until it is switched on in Settings
 const bfDim = () => { try { return localStorage.getItem("bfOthers") === "dim"; } catch (e) { return false; } };
 let bfOn = null, bfEdit = -1;                                 // the filter in use { name, q, test }, kept for this browser tab
 function bfSet(name) {
@@ -65,6 +65,7 @@ function bfUnpick() {
 function bfPaint() {
   bfUnpick();
   const board = document.getElementById("board"); board.classList.toggle("bfhide", !!bfOn && !bfDim()); board.classList.toggle("bfdim", !!bfOn && bfDim());
+  if (simpleOn) simpleFilterPaint();
   bfRowEl.hidden = !bfRowOn(); if (bfRowEl.hidden) return;
   const held = document.activeElement && bfRowEl.contains(document.activeElement) ? document.activeElement.dataset.f : null;
   bfRowEl.textContent = "";
