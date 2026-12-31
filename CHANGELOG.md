@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.46 (2026-12-30)
+
+**The phone page: one "Move or copy to…" menu.** Includes Document view 1.7.41.
+
+- **→ Move or copy to…** is in the **⋯** menu of tasks, Inbox items, groups, sections, checklists, the lines of anything you opened, and the lines of Document view. It lists the next days or any date, the Inbox, Checklists, a group, the documents you opened last, and a search for any other line. It takes the place of the separate move items; **Move to today** and **Mirror to another day…** stay.
+- **Move** takes everything inside along in one change, so notes, formatting, links and mirrors stay. (Making a group a checklist adds its mark, and one change for each bullet that becomes a task.) **Copy** leaves the original where it is and keeps formatting and notes, but not a repeat, so there aren't two that make a next one. It copies up to 300 lines and 12 levels, and no tables or attached files.
+- **Checklists:** a checklist on a day can move to Checklists and keep showing on its day. A group can become a new checklist, with its plain bullets as tasks if you like. A single task or line goes into the checklist you choose. A list in Checklists can move onto a day.
+- A checklist on a day has a **⋯** menu now.
+- **Undo** takes any of it back. When a change with several steps fails halfway, the steps before it are taken back too.
+- **Document view on the phone:** a line's **⋯** menu also has **📋 Copy text** and **📋 Copy with items**, which copies everything inside the line, opened or not, up to 1,000 lines.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` and `addons/docview/` folders, then restart.
+
 ## 1.6.45 (2026-12-30)
 
 **Undo keeps its word.**
