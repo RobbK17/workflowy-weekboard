@@ -48,7 +48,7 @@ function openMoveTo(n, more) {
     };
 
     s.append(mvEl("div", "mvh", "To a place"));
-    const row = (icon, label, small, fn, next) => { const b = mvEl("button", "mvrow"); b.type = "button"; const t = mvEl("span", "mvt", label); if (small) t.append(mvEl("small", "", small)); b.append(mvEl("i", "", icon), t); if (next) b.append(mvEl("b", "", "›")); b.onclick = fn; s.append(b); return b; };
+    const row = (icon, label, small, fn, next) => { const b = mvEl("button", "mvrow"); b.type = "button"; const t = mvEl("span", "mvt", label); if (small) t.append(mvEl("small", "", small)); const ic = mvEl("i"); signText(ic, icon); b.append(ic, t); if (next) b.append(mvEl("b", "", "›")); b.onclick = fn; s.append(b); return b; };
     if (from.zoomed && zoomParent()) row("⇤", "Out one level", "", () => sendTo(it, { id: zoomParent(), day: from.day, what: "out one level" }));
     else if (!from.zoomed && from.day && from.pid !== from.day) { const p = (bullets[from.day] || []).find((b) => b.id === from.pid), kind = p && inbox && from.day === inbox.id && isHead(p) ? "section" : "group"; row("⇤", `Out of its ${kind}`, "", () => sendTo(it, { id: from.day, day: from.day, what: `out of its ${kind}` })); }
     if (inbox && from.pid !== inbox.id) row("📥", inbox.name, "", () => sendTo(it, { id: inbox.id, day: inbox.id, what: "to " + inbox.name }));
@@ -58,7 +58,7 @@ function openMoveTo(n, more) {
       else row("☑", "Checklists", "A second list, with its own ticks", () => sendTo(it, { id: listsLoc.id, what: "to Checklists" })).dataset.here = "1";      // it is there already: only to copy it
     }
     const groups = moveGroups(n, from);
-    if (groups.length) row("▸", "A group", from.zoomed ? "In this list" : [...new Set(groups.map((g) => placeName(g.day)))].join(", "), () => pickGroup(it, groups), true);
+    if (groups.length) row(newLook ? "☰" : "▸", "A group", from.zoomed ? "In this list" : [...new Set(groups.map((g) => placeName(g.day)))].join(", "), () => pickGroup(it, groups), true);
     const known = new Set([n.id, from.pid, inbox && inbox.id, listsLoc && listsLoc.id, "None"]), docs = [];
     for (const f of window.wbPlaces || []) try { for (const d of f()) if (!known.has(d.id)) { known.add(d.id); docs.push(d); } } catch (e) { console.error("Add-on places failed:", e); }
     if (docs.length) { s.append(mvEl("div", "mvh", "To a recent document")); for (const d of docs.slice(0, 3)) row("📄", shown(d.name) || "(untitled)", "", () => sendTo(it, { id: d.id, far: true, what: `to “${mvName(d)}”` })); }

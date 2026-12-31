@@ -1,7 +1,7 @@
 /* The new look (web/look.css, hidden behind ?look=new): it changes nothing until it is turned on, and all its text is easy to read. */
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
-const { board, until, sleep, MON, TUE, WED, THU, FRI } = require("./lib/board.js");
+const { board, until, sleep, MON, TUE, WED, THU, FRI } = require("./lib/board.js"), { lowContrast } = require("./lib/contrast.js");
 const SAT = "2027-02-13";
 const WEEK = [
   { in: "2027-02-01", name: "Renew passport" }, { in: MON, name: "Expense report !p3 ~30m" }, { in: MON, name: "Sent notes !p1", done: true }, { in: TUE, name: "Fix login !p1 ~2h" }, { in: TUE, name: "Old call @9am" },
@@ -10,33 +10,6 @@ const WEEK = [
   { in: THU, name: "Pack" }, { in: "Pack", name: "Passport" }, { in: "Pack", name: "Chargers", done: true }, { in: THU, name: "Rent @9am !every month" }, { in: FRI, name: "Call mom ~45m" }, { in: SAT, name: "Fix the bike ~1h" },
 ];
 const FULL = { planHours: "4" };                                   // over the limit today, so the red bar and its words are measured too
-
-// Every visible text whose contrast with what is behind it is under 4.5:1. Runs in the page.
-function lowContrast() {
-  const cv = document.createElement("canvas"); cv.width = cv.height = 1; const cx = cv.getContext("2d", { willReadFrequently: true });
-  const rgba = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
-  const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
-  const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const ratio = (a, b) => { const x = lum(a.slice(0, 3)), y = lum(b.slice(0, 3)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const behind = (el) => { const up = []; for (let e = el; e; e = e.parentElement) up.unshift(e); let c = [255, 255, 255, 1]; for (const e of up) { const s = getComputedStyle(e), b = rgba(s.backgroundColor); c = over([b[0], b[1], b[2], b[3]], c); } return c; };
-  const fade = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
-  const bad = new Map(); let n = 0;
-  const look = (el, text, color) => {
-    const r = el.getBoundingClientRect(), s = getComputedStyle(el), o = fade(el);
-    if (!text.trim() || !parseFloat(s.fontSize) || !r.width || !r.height || s.visibility === "hidden" || o < 0.05 || el.closest(":disabled, [aria-disabled=true], .grip")) return;
-    if (!rgba(color || s.color)[3]) return;                          // the layer that underlines tags behind a card you can type in
-    n++; const bg = behind(el), fg = rgba(color || s.color), got = ratio(over([fg[0], fg[1], fg[2], fg[3] * o], bg), bg);
-    if (got < 4.5) bad.set((el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + String(el.className).split(" ").join(".")) + ` "${text.trim().slice(0, 24)}"`, got.toFixed(2));
-  };
-  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let t;
-  while ((t = w.nextNode())) if (!t.parentElement.closest("script, style, .ic")) look(t.parentElement, t.data);
-  for (const e of document.querySelectorAll(".ic, #cryptBtn")) {      // the line icons: 3:1 is what a sign needs
-    const s = getComputedStyle(e, "::before"), r = e.getBoundingClientRect(); if (!r.width || fade(e) < 0.05) continue;
-    const bg = behind(e), c = rgba(s.backgroundColor), got = ratio(over([c[0], c[1], c[2], c[3] * fade(e)], bg), bg); if (got < 3) bad.set("icon " + (e.dataset.i || e.id), got.toFixed(2));
-  }
-  for (const f of document.querySelectorAll("textarea, input:not([type=checkbox], [type=radio])")) if (f.value) look(f, f.value); else look(f, f.placeholder || "", getComputedStyle(f, "::placeholder").color);
-  return { n, bad: [...bad].map(([k, v]) => `${v}  ${k}`) };
-}
 
 for (const scheme of ["light", "dark"]) board(`the new look, ${scheme}: all text on the board has at least 4.5:1 contrast`, WEEK, async ({ p, col }) => {
   await p.emulateMedia({ colorScheme: scheme }); await until("the cards", async () => (await col(WED).locator(".card").count()) >= 4); await sleep(300);
@@ -102,7 +75,7 @@ board("the usual look has no theme choice, and doesn't use a saved one", WEEK, a
 }, { storage: { theme: "dark" } });
 
 test("the new look: a place has the same icon on the phone and on the desktop", () => {
-  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), phone = require("../web/pages.js").assemble("mobile.html").text, css = read("web/look.css");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8"), phone = require("../web/pages.js").assemble("mobile.html").text, css = read("web/look-base.css") + read("web/look.css");
   const tab = (id) => phone.match(new RegExp(`\\n  ${id}: \\["([^"]+)"`))[1], lock = phone.match(/const LOCK_SVG = '.*?<path d="([^"]+)"/)[1], has = (sel, d) => assert.ok(css.includes(`${sel} { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='${d}'/%3E`), sel);
   has('.ic[data-i="calendar"]', tab("week")); has('.ic[data-i="inbox"]', tab("inbox")); has('.ic[data-i="page"]', tab("notes")); has('.ic[data-i="lock"]', lock); has("#cryptBtn", lock);
   has("#olBtn .olico", read("addons/docview/src/phone.js").match(/DOC_ICON = \["([^"]+)"/)[1]);

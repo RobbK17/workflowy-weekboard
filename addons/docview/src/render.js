@@ -58,12 +58,12 @@
   }
 
   const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
-  /* The board's new look (?look=new, desktop): a task's priority, time and estimate (!p1 @4pm ~1h) are shown as badges, as on
-     the board's cards. The codes themselves stay in the line and come back while it is edited. The usual look, and the phone, show the codes. */
-  const badges = () => typeof newLook !== "undefined" && newLook && typeof EST_RE !== "undefined" && typeof fmtTimeBlock === "function";
+  /* The board's new look (?look=new): a task's priority, time and estimate (!p1 @4pm ~1h) are shown as badges, as on
+     the board's cards. The codes themselves stay in the line and come back while it is edited. The usual look shows the codes. */
+  const badges = () => typeof newLook !== "undefined" && newLook && typeof EST_RE !== "undefined" && typeof parsePrio === "function";
   const isTask = (n) => !!n && n.layoutMode === "todo";
   const KINDS = () => [["p", PRIO_RE, (m) => "P" + m[2]],
-    ["t", TIME_RE, (m) => { const h = Number(m[2] || m[6]), ap = (m[4] || "").toLowerCase(); return fmtTimeBlock(ap ? (h % 12) + (ap === "p" ? 12 : 0) : h, Number(m[3] || m[7] || 0)); }],
+    ["t", TIME_RE, (m) => { const h = Number(m[2] || m[6]), ap = (m[4] || "").toLowerCase(); return (typeof fmtTimeBlock === "function" ? fmtTimeBlock : fmtTime)(ap ? (h % 12) + (ap === "p" ? 12 : 0) : h, Number(m[3] || m[7] || 0)); }],
     ["e", EST_RE, (m) => fmtMins(parseEst(m[0]))]];
   // Puts each code in box in a <span class="olcode" data-k data-b> (its kind and what its badge says) and returns those spans. The text doesn't change.
   function codes(box) {
@@ -89,7 +89,7 @@
       for (const s of all) s.remove();
       if (!box.textContent.trim()) return render.name(n.name);          // nothing but codes: show them
       for (const s of all) {
-        const k = s.dataset.k; if (k === "e" && (n.completedAt || (typeof prefs !== "undefined" && prefs.hideEst))) continue;
+        const k = s.dataset.k; if (k === "e" && (n.completedAt || (typeof prefs !== "undefined" && prefs.hideEst) || (typeof hideEst !== "undefined" && hideEst))) continue;
         const b = document.createElement("span"); b.className = k === "p" ? "pbadge p" + s.dataset.b[1] : k === "t" ? "bellb" : "ebadge";
         const say = (k === "t" ? "🔔 " : k === "e" ? "⏱ " : "") + s.dataset.b; if (typeof icoText === "function") icoText(b, say); else b.textContent = say;
         b.title = k === "p" ? "Priority" : k === "t" ? "Time" : "Time estimate"; box.append(b);

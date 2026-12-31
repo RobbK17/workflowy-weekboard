@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#2f6fed">
+<script>
+// The new look for 2.0, hidden until all its screens are done (see index.html)
+try { const q = /[?&]look=(new|old)\b/.exec(location.search); if (q) localStorage.setItem("look", q[1]); if (localStorage.getItem("look") === "new") document.documentElement.dataset.look = "new"; } catch (e) { /* the usual look */ }
+</script>
 <title>Add to Week Board</title>
 <link rel="icon" href="/icon-192.png">
 <style>
@@ -21,7 +26,18 @@
   .days button[aria-pressed=true] { background: var(--on); border-color: var(--accent); font-weight: 600; }
   .go { width: 100%; margin-top: 16px; background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; } .go:disabled { opacity: .55; cursor: default; }
   #msg { margin-top: 12px; } #msg.bad { color: var(--bad); } #msg a { color: var(--accent); } [hidden] { display: none !important; }
+/*@include web/look-base.css*/
+  :where(:root[data-look="new"]) {
+    body { padding: 0; } main { padding: 0 16px 16px; } h1 { margin: 0 calc(50% - 50vw) 16px; padding: calc(13px + env(safe-area-inset-top)) max(16px, calc(50vw - 214px)) 13px; background: var(--band); color: #fff; font-size: 17px; }
+    :is(textarea, input[type=date]) { border-color: var(--field); border-radius: 10px; } textarea::placeholder { color: var(--muted); opacity: 1; } .hint, #msg a { color: var(--accent-text); } #msg.bad { color: var(--late-text); }
+    button { border-radius: 10px; border-color: var(--line); } .days button[aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent-text); } .go { background: var(--accent); border-color: var(--accent); }
+    .link input { -webkit-appearance: none; appearance: none; flex: none; box-sizing: border-box; width: 18px; height: 18px; margin: 1px 0 0; border: 1.5px solid var(--ring); border-radius: 5px; display: inline-grid; place-content: center; } .link input:checked { background: var(--accent); border-color: var(--accent); }
+    .link input:checked::after { content: ""; width: 8px; height: 4px; border: solid #fff; border-width: 0 0 1.75px 1.75px; transform: translateY(-1px) rotate(-45deg); }
+  }
 </style>
+<script>
+/*@include web/look.js*/
+</script>
 </head>
 <body>
 <main>

@@ -603,12 +603,12 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
   }
 
   const FILE_LINE = /^[^\\/:*?"<>|\r\n]{1,200}\.(?:pdf|docx?|dotx?|xlsx?|xlsm|xltx|csv|tsv|pptx?|potx|odt|ods|odp|rtf|txt|md|pages|numbers|key|png|jpe?g|gif|webp|bmp|tiff?|heic|svg|ico|psd|ai|mp3|m4a|wav|flac|ogg|mp4|m4v|mov|avi|mkv|webm|zip|7z|rar|gz|tar|json|xml|html?|eml|msg|ics|vsdx?|one|epub|dwg)$/i;
-  /* The board's new look (?look=new, desktop): a task's priority, time and estimate (!p1 @4pm ~1h) are shown as badges, as on
-     the board's cards. The codes themselves stay in the line and come back while it is edited. The usual look, and the phone, show the codes. */
-  const badges = () => typeof newLook !== "undefined" && newLook && typeof EST_RE !== "undefined" && typeof fmtTimeBlock === "function";
+  /* The board's new look (?look=new): a task's priority, time and estimate (!p1 @4pm ~1h) are shown as badges, as on
+     the board's cards. The codes themselves stay in the line and come back while it is edited. The usual look shows the codes. */
+  const badges = () => typeof newLook !== "undefined" && newLook && typeof EST_RE !== "undefined" && typeof parsePrio === "function";
   const isTask = (n) => !!n && n.layoutMode === "todo";
   const KINDS = () => [["p", PRIO_RE, (m) => "P" + m[2]],
-    ["t", TIME_RE, (m) => { const h = Number(m[2] || m[6]), ap = (m[4] || "").toLowerCase(); return fmtTimeBlock(ap ? (h % 12) + (ap === "p" ? 12 : 0) : h, Number(m[3] || m[7] || 0)); }],
+    ["t", TIME_RE, (m) => { const h = Number(m[2] || m[6]), ap = (m[4] || "").toLowerCase(); return (typeof fmtTimeBlock === "function" ? fmtTimeBlock : fmtTime)(ap ? (h % 12) + (ap === "p" ? 12 : 0) : h, Number(m[3] || m[7] || 0)); }],
     ["e", EST_RE, (m) => fmtMins(parseEst(m[0]))]];
   // Puts each code in box in a <span class="olcode" data-k data-b> (its kind and what its badge says) and returns those spans. The text doesn't change.
   function codes(box) {
@@ -634,7 +634,7 @@ const maskTokens = (s) => String(s == null ? "" : s).replace(TOKEN, (t) => (type
       for (const s of all) s.remove();
       if (!box.textContent.trim()) return render.name(n.name);          // nothing but codes: show them
       for (const s of all) {
-        const k = s.dataset.k; if (k === "e" && (n.completedAt || (typeof prefs !== "undefined" && prefs.hideEst))) continue;
+        const k = s.dataset.k; if (k === "e" && (n.completedAt || (typeof prefs !== "undefined" && prefs.hideEst) || (typeof hideEst !== "undefined" && hideEst))) continue;
         const b = document.createElement("span"); b.className = k === "p" ? "pbadge p" + s.dataset.b[1] : k === "t" ? "bellb" : "ebadge";
         const say = (k === "t" ? "🔔 " : k === "e" ? "⏱ " : "") + s.dataset.b; if (typeof icoText === "function") icoText(b, say); else b.textContent = say;
         b.title = k === "p" ? "Priority" : k === "t" ? "Time" : "Time estimate"; box.append(b);
@@ -921,6 +921,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
   const ls = store;                                                  // the page's localStorage helper
   const readLs = (k, d) => { try { const v = JSON.parse(ls.get("m.doc." + k, "null")); return v === null ? d : v; } catch (e) { return d; } };
   const writeLs = (k, v) => ls.set("m.doc." + k, JSON.stringify(v));
+  const sign = (b, text) => { if (typeof signText === "function") signText(b, text); else b.textContent = text; return b; };      // the page's line icons (board 1.6.49)
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; if (tag === "button") e.type = "button"; return e; };
   const local = () => document.documentElement.dataset.storage === "local";      // no WorkFlowy behind this board
   const RECENT = 8, STEP = 22, HOLD = 450, UNFOLD_MAX = 400;
@@ -929,10 +930,11 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
   const panel = mk("section", "dvp"); panel.id = "dvPhone"; panel.hidden = true; panel.setAttribute("aria-label", "Document view");
   const head1 = mk("header"), back = mk("button", "ib", "‹"), name = mk("button", "dvpick"), where = mk("button", "dvwhere"), undoB = mk("button", "ib", "↶"), moreB = mk("button", "ib", "⋯");
   back.setAttribute("aria-label", "Back"); undoB.setAttribute("aria-label", "Undo"); moreB.setAttribute("aria-label", "Document menu");
+  sign(undoB, "↶");
   const title = mk("span", "dvtitle"), sub = mk("small"), names = mk("div", "dvname"); name.append(title); where.append(sub); where.setAttribute("aria-label", "Where you are"); names.append(name, where); head1.append(back, names, undoB, moreB);
   const seg = mk("div", "dvseg"), segB = {}; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "View");
   for (const [v, label] of [["outline", "Outline"], ["writer", "Writer"], ["info", "Info"]]) { const b = segB[v] = mk("button", "", label); b.onclick = () => switchView(v); seg.append(b); }
-  const jump = mk("button", "dvjump", "☰"); jump.hidden = true; jump.setAttribute("aria-label", "Jump to heading");
+  const jump = sign(mk("button", "dvjump"), "☰"); jump.hidden = true; jump.setAttribute("aria-label", "Jump to heading");
   const list = mk("div", "dvlist"), bar = mk("div", "dvbar"); bar.hidden = true; bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "Line");
   const note = mk("div", "dvbusy"); note.hidden = true; note.setAttribute("role", "status");
   const offS = mk("div", "dvoff"); offS.hidden = true; offS.setAttribute("role", "status");
@@ -974,6 +976,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
 
   /* ---------- drawing ---------- */
   const shownName = (n) => render.plain(n.name || "").trim() || n.label || "(empty)";
+  const shortName = (n) => render.short(shownName(n), n);      // without a task's codes (the new look), to show; what is copied keeps them
   const hushed = (n) => plain(n.name || "").replace(TOKEN, "🔒").trim() || "(empty)";      // never the readable words: for what is stored, or stays on the screen
   const isTable = (n) => n && n.layoutMode === "table";
   const foldable = (n) => n.childCount !== 0;
@@ -1013,14 +1016,14 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
     box.append(t); return box;
   }
   function lineEl(r) {
-    const n = r.n, isDone = !!n.completedAt, el = mk("div", "dvr dv-" + (n.layoutMode || "bullets") + (isDone ? " done" : "")); el.dataset.id = n.id;
+    const n = r.n, isDone = !!n.completedAt, el = mk("div", "dvr dv-" + (n.layoutMode || "bullets") + (isDone ? " done" : "") + render.prio(n)); el.dataset.id = n.id;
     if (foldable(n)) {
       const on = open.has(n.id), f = mk("button", "dvf", on ? "▾" : "▸"); f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Close " : "Open ") + shownName(n)); el.append(f);
     } else el.append(mk("span", "dvf"));
     if (n.layoutMode === "todo") { const c = mk("button", "dvm dvck", render.glyph(n)); c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", String(isDone)); c.setAttribute("aria-label", shownName(n)); el.append(c); }
     else el.append(mk("span", "dvm", render.glyph(n)));
     const x = mk("div", "dvx"), t = mk("div", "dvt"); const clip = render.clip(n); if (clip) t.append(clip, " ");
-    t.append(render.name(n.name)); x.append(t);
+    t.append(render.line(n)); x.append(t);
     if (n.note) x.append(mk("div", "dvn", edit.shown(n.note).trim().slice(0, 300)));
     el.append(x);
     if (n.childCount && !open.has(n.id)) el.append(mk("span", "dvc", String(n.childCount)));
@@ -1045,7 +1048,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
   function draw() {
     if (panel.hidden || reloading || holdDraw || drag) return;
     const e = doc && st.peek(doc);
-    title.textContent = doc === TOP ? "Home" : e ? shownName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
+    title.textContent = doc === TOP ? "Home" : e ? shortName(e) : (recent().find((x) => x.id === doc) || {}).name || "Document";
     showWhere(); showBack();
     undoB.disabled = (!st.undoMark() && !ed) || (away() && !ed); showBar(); showOff();
     for (const v in segB) segB[v].setAttribute("aria-pressed", String(v === mode));
@@ -1101,7 +1104,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
     if (st.pending) { sub.textContent = "Saving…"; shownPath = ""; return; }
     const e = st.peek(doc); if (!e) { sub.textContent = ""; shownPath = ""; return; }
     // the whole way: Home, what the document is in, the document, down to the line you are on
-    const all = ["Home", ...(doc === TOP ? [] : [...e.path.map((p) => render.plain(p.name).trim() || "(empty)"), shownName(e)]), ...levels().map((id) => shownName(st.node(id)))];
+    const all = ["Home", ...(doc === TOP ? [] : [...e.path.map((p) => render.plain(p.name).trim() || "(empty)"), shortName(e)]), ...levels().map((id) => shortName(st.node(id)))];
     const key = all.join("\n") + sub.clientWidth; if (key === shownPath) return; shownPath = key;
     // too long: levels in the middle become "…", never Home or the line itself
     const put = (l) => { sub.textContent = l.join(" › "); return sub.scrollWidth <= sub.clientWidth; };
@@ -1117,7 +1120,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
       const row = (depth, label, fn, now) => { const b = mk("button", "sbtn dvgo" + (now ? " now" : ""), label); b.style.setProperty("--d", Math.min(depth, 6)); if (now) b.setAttribute("aria-current", "true"); b.onclick = () => { closeSheet(); fn(); }; out.append(b); };
       if (doc !== TOP) { out.append(mk("div", "dvgrp", "Above this document")); row(0, "Home", () => openDoc(TOP, true)); e.path.forEach((p, k) => row(k + 1, render.plain(p.name).trim() || "(empty)", () => openDoc(p.id, true))); }
       out.append(mk("div", "dvgrp", "In this document")); row(0, title.textContent, () => { if (mode === "info") return go(doc); unselect(); keep = null; list.scrollTop = 0; }, !inside.length);
-      inside.forEach((id, k) => row(k + 1, shownName(st.node(id)), () => (mode === "info" ? go(id, inside.slice(0, k)) : goTo(id)), k === inside.length - 1));
+      inside.forEach((id, k) => row(k + 1, shortName(st.node(id)), () => (mode === "info" ? go(id, inside.slice(0, k)) : goTo(id)), k === inside.length - 1));
       sbtn(s, "Cancel", closeSheet, "cancel"); const now = out.querySelector(".now"); if (now) now.scrollIntoView({ block: "nearest" });
     });
   };
@@ -1170,12 +1173,12 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
   const headCls = (n, depth) => (isHead(n) ? " dvh dvh" + (!depth ? 1 : /^h[123]$/.test(n.layoutMode || "") ? n.layoutMode[1] : Math.min(depth + 1, 4)) : "");
   function pageNote(n) { const x = mk("div", "dvbn"); x.append(render.name(n.note, { links: true })); return x; }
   function blockEl(n, depth, head) {
-    const el = mk("div", "dvb dv-" + (n.layoutMode || "bullets") + headCls(n, depth) + (n.completedAt ? " done" : "")); el.dataset.id = n.id;
+    const el = mk("div", "dvb dv-" + (n.layoutMode || "bullets") + headCls(n, depth) + (n.completedAt ? " done" : "") + render.prio(n)); el.dataset.id = n.id;
     const line1 = mk("div", "dvbl");
     if (n.layoutMode === "todo") { const c = mk("button", "dvck", render.glyph(n)); c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", String(!!n.completedAt)); c.setAttribute("aria-label", shownName(n)); line1.append(c); }
     else if (n.layoutMode === "numbered") line1.append(mk("span", "dvnum", render.glyph(n)));
     const t = mk("div", "dvt"), clip = render.clip(n); if (head) { t.setAttribute("role", "heading"); t.setAttribute("aria-level", String(Math.min(depth + 2, 6))); }
-    if (clip) t.append(clip, " "); t.append(render.name(n.name)); line1.append(t); el.append(line1);
+    if (clip) t.append(clip, " "); t.append(render.line(n)); line1.append(t); el.append(line1);
     if (n.note) el.append(pageNote(n));
     return el;
   }
@@ -1201,7 +1204,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
         const head = isHead(n); if (!depth) fresh(head);
         const el = me ? boxed(editing, headCls(n, depth)) : blockEl(n, depth, head); if (!me) add(el);
         if (me && n.note) { const w = mk("div", "dvb"); w.dataset.id = n.id; w.append(pageNote(n)); add(w); }
-        if (head) heads.push({ id: n.id, el, depth, text: shownName(n) });
+        if (head) heads.push({ id: n.id, el, depth, text: shortName(n) });
         if (isTable(n)) { const t = st.peek(n.id); if (t && t.table) add(tableEl(n.id)); else if (failed.has(n.id)) stub(n.id, "Couldn't read this table. Tap to try again"); else if (left.has(n.id)) stub(n.id, "Tap to open this table on its own"); else add(mk("div", "dvsay", "Loading…")); }
         else if (seen.has(n.id)) return;
         else if (foldable(n)) walk(n.id, depth + 1, new Set([...seen, n.id]));
@@ -1289,11 +1292,11 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
     const id = infoLine(), e = st.peek(doc), n = id === doc ? { ...e, id: doc, name: doc === TOP ? "Home" : e.name } : st.node(id), now = counted && counted.id === id ? counted : null, d = now && now.d, out = [], y = list.scrollTop;
     if (!now) count(id); if (id !== doc) ways.set(doc, { id, up: levels().slice(0, -1) });
     const card = (cls) => { const c = mk("div", "dvsheet " + (cls || "")); out.push(c); return c; };
-    const top = card("dvitop"), h = mk("h2"); top.dataset.id = id; if (n.layoutMode === "todo") h.append(render.glyph(n) + " "); h.append(render.name(n.name)); if (n.completedAt) h.classList.add("done"); top.append(h);
+    const top = card("dvitop"), h = mk("h2"); top.dataset.id = id; if (n.layoutMode === "todo") h.append(sign(mk("span"), render.glyph(n)), " "); h.append(render.line(n)); if (n.completedAt) h.classList.add("done"); top.append(h);
     if (now && now.error) { top.append(mk("p", "dvisub", away() ? "Info needs a connection. Outline and Writer show the saved copy." : "Couldn't count this: " + now.error)); const b = mk("button", "nbtn", "Try again"); b.onclick = () => { counted = null; draw(); }; top.append(b); }
     else top.append(mk("p", "dvisub", d ? [many(d.all.words, "word"), many(d.all.lines, "line") + " inside", ...(d.all.tasks ? [`${d.all.done} of ${d.all.tasks} done`] : [])].join(" · ") : "Counting…"));
     if (n.note) { const x = mk("div", "dvbn"); x.append(render.name(n.note, { links: true })); x.onclick = (ev) => { if (!ev.target.closest("a")) openNoteBox(id); }; top.append(x); }
-    if (id !== doc) { const r = mk("div", "dviact"), a = mk("button", "nbtn", "Show in Outline"), m = mk("button", "nbtn", "⋯"); a.onclick = () => { switchView("outline"); select(id); }; m.setAttribute("aria-label", "Menu for " + shownName(n)); m.onclick = () => lineMenu(id); if (!readOnly()) { const ed1 = mk("button", "nbtn", "✎ Edit"); ed1.onclick = () => startEdit(id); r.append(ed1); } r.append(a, m); top.append(r); }
+    if (id !== doc) { const r = mk("div", "dviact"), a = mk("button", "nbtn", "Show in Outline"), m = mk("button", "nbtn", "⋯"); a.onclick = () => { switchView("outline"); select(id); }; m.setAttribute("aria-label", "Menu for " + shownName(n)); m.onclick = () => lineMenu(id); if (!readOnly()) { const ed1 = sign(mk("button", "nbtn"), "✎ Edit"); ed1.onclick = () => startEdit(id); r.append(ed1); } r.append(a, m); top.append(r); }
     if (d) {
       const inside = card(), kids = d.children.filter((c) => !(hideDone && c.completedAt)), gone = d.children.length - kids.length;
       const h3 = mk("h3", "", isTable(n) ? "The table" : `What is inside (${(d.children.length + d.hidden).toLocaleString()})`), under = (c) => c.children.filter((k) => !(hideDone && k.completedAt)), holds = kids.filter((c) => under(c).length || c.more); inside.append(h3);
@@ -1302,7 +1305,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
       let num = 0;
       const row = (c, deep, says, through) => { const line = mk("div", "dvirow" + (deep ? " deep" : "") + (c.completedAt ? " done" : "")), b = mk("button", "dvimain"), t = mk("span", "dvt"), more = !deep && holds.includes(c);
         if (!deep) { const on = peeked.has(c.id), f = mk(more ? "button" : "span", "dvf", more ? (on ? "▾" : "▸") : ""); if (more) { f.setAttribute("aria-expanded", String(on)); f.setAttribute("aria-label", (on ? "Close " : "Open ") + shownName(c)); f.onclick = () => { if (on) peeked.delete(c.id); else peeked.add(c.id); draw(); }; } if (holds.length) line.append(f); }
-        const g = { todo: c.completedAt ? "☑" : "☐", numbered: ++num + ".", table: "▦", h1: "H1", h2: "H2", h3: "H3" }[c.layoutMode] || (c.mirror ? "◆" : "•"); if (c.layoutMode !== "numbered") num = 0; b.append(mk("span", "dvm", g)); t.append(render.name(c.name)); b.append(t); if (says) b.append(mk("small", "", says)); if (!deep && (c.lines || c.rows)) b.append(mk("span", "dvigo", "›")); b.onclick = () => go(c.id, through); line.append(b); inside.append(line); };
+        const g = { todo: c.completedAt ? "☑" : "☐", numbered: ++num + ".", table: "▦", h1: "H1", h2: "H2", h3: "H3" }[c.layoutMode] || (c.mirror ? "◆" : "•"); if (c.layoutMode !== "numbered") num = 0; b.append(sign(mk("span", "dvm"), g)); t.append(render.line(c)); b.append(t); if (says) b.append(mk("small", "", says)); if (!deep && (c.lines || c.rows)) b.append(mk("span", "dvigo", "›")); b.onclick = () => go(c.id, through); line.append(b); inside.append(line); };
       const size = (c) => (c.rows !== undefined ? many(c.rows, "row") : c.lines ? many(c.lines, "line") : "");
       for (const c of kids) {
         row(c, false, size(c) + (c.lines && c.rows === undefined ? " · " + many(c.words, "word") : ""), [id]); if (!peeked.has(c.id)) continue; const n0 = num; num = 0;
@@ -1455,7 +1458,7 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
     ["⇤", "Out one level", outdent], ["⇥", "Under the line above", indent], ["↑", "Move up", () => shift(-1)], ["↓", "Move down", () => shift(1)],
     ["☐", "Task, or complete it", () => { if (ed && ed.draft && !ed.ta.value.trim()) { ed.layout = ed.layout === "todo" ? "bullets" : "todo"; draw(); } else { const id = target(); if (id) tick(id); } }],
     ["≡", "Note", () => { const id = target(); if (id) openNoteBox(id); }], ["⋯", "More", () => { const id = target(); if (id) lineMenu(id); }], ["✓", "Done", () => finish(), "dvtyping"], ["✎", "Edit the text", () => { const id = selected(); if (id) startEdit(id); }, "dvpicked"], ["✕", "Unselect", unselect, "dvpicked"],
-  ]) { const b = mk("button", when || "", label); b.setAttribute("aria-label", says); b.onclick = fn; bar.append(b); }
+  ]) { const b = sign(mk("button", when || ""), label); b.setAttribute("aria-label", says); b.onclick = fn; bar.append(b); }
   bar.addEventListener("mousedown", (e) => e.preventDefault());        // a tap here must not put the keyboard away
 
   /* ---------- taps ---------- */
@@ -1582,9 +1585,9 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
     const b = sbtn(s, "📋 Copy with items", () => {}); b.disabled = true;
     inside(n.id, () => b.isConnected).then(({ lines, more }) => {
       if (!lines.length) { b.remove(); return; }
-      if (more) b.textContent = `📋 Copy with items (the first ${COPY_MAX.toLocaleString()} lines)`;
+      if (more) sign(b, `📋 Copy with items (the first ${COPY_MAX.toLocaleString()} lines)`);
       b.disabled = false; b.onclick = () => { closeSheet(); copyText([copied(n), ...lines].join("\n")); };
-    }).catch(() => { b.textContent = "📋 Copy with items (couldn't be read)"; });
+    }).catch(() => { sign(b, "📋 Copy with items (couldn't be read)"); });
   }
   // The lines inside, as text: two spaces for each level. A table inside gives its title only, and hidden completed lines are left out.
   async function inside(id, wanted) {
@@ -1880,7 +1883,10 @@ if (shelf.can) window.wbSaved = { lines: shelf.lines, kids: shelf.kids };
   const ask4 = async (tapped) => { try { const r = await fetch("/docview/settings"); if (!r.ok) { if (tapped === true) toast("The board doesn't answer yet"); return; } shelf.net(true); const s = await r.json(), was = on; on = !!(s.enabled && s.onPhone); writeLs("on", on); if (was !== on) window.draw(); if (!on && !panel.hidden) close(); if (on) shelf.freshen().catch(() => {}); } catch (e) { shelf.net(false); if (tapped === true) toast("Still no connection to the board"); } };
   ask4(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") ask4(); });
   const enter = async () => { const last = readLs("last", null); if (away()) { closeSheet(); await shelf.ready; if (!last || !(shelf.has(last) || await shelf.savedAt(last))) return choose(); } if (last) openDoc(last); else choose(); };
-  (window.wbMenu = window.wbMenu || []).push((s) => { if (on) sbtn(s, "📄 Document view", enter); });
+  (window.wbMenu = window.wbMenu || []).push((s) => {
+    if (typeof newLook !== "undefined" && newLook && typeof tabsNow === "function" && tabsNow().some((t) => t.id === "doc")) return;      // its tab opens it already
+    if (on) sbtn(s, "📄 Document view", enter);
+  });
   (window.wbItemMenu = window.wbItemMenu || []).push((s, n) => { if (on && n && n.id && !/^(tmp|off)/.test(n.id)) sbtn(s, "📄 Open as document", () => openDoc(n.id)); });
   const DOC_ICON = ["M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z", "M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,176H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm-8-56V44l44,44Z"];      // Phosphor Icons, file-text
   (window.wbTabs = window.wbTabs || []).push({ id: "doc", icon: DOC_ICON, label: "Doc", says: "Document view", available: () => on, open: enter, active: () => !panel.hidden, close });      // its switch is in the phone page's Settings

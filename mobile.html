@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="version" content="1.6.48">
+<meta name="version" content="1.6.49">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -15,9 +15,18 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <title>Week Board</title>
+<script>
+// The new look for 2.0 is hidden until all its screens are done: ?look=new shows it in this browser, ?look=old goes back (as in index.html).
+try { const q = /[?&]look=(new|old)\b/.exec(location.search); if (q) localStorage.setItem("look", q[1]); if (localStorage.getItem("look") === "new") document.documentElement.dataset.look = "new"; } catch (e) { /* the usual look */ }
+</script>
 <style>
 /*@include web/phone.css*/
+/*@include web/look-base.css*/
+/*@include web/look-phone.css*/
 </style>
+<script>
+/*@include web/look.js*/
+</script>
 </head>
 <body>
 <header>
@@ -25,7 +34,7 @@
   <h1 id="title">Week Board<small id="range"></small></h1>
   <button class="ib" id="nextW" aria-label="Next week">›</button>
   <button class="ib" id="today" aria-label="Go to today" title="Today"><span class="tb-mon"></span><span class="tb-day"></span></button>
-  <button class="ib" id="reload" aria-label="Refresh">↻</button>
+  <button class="ib" id="reload" aria-label="Refresh"><span class="ic" data-i="refresh" aria-hidden="true">↻</span></button>
   <button class="ib" id="menu" aria-label="Menu">⋯</button>
 </header>
 <div id="strip"></div>
@@ -488,7 +497,7 @@ function updateUnlockBar() {
     bar.append(t, b); $("list").parentNode.insertBefore(bar, $("list"));
   }
   const n = document.querySelectorAll("#list .dec").length;
-  $("unlockText").textContent = "🔓 Unlocked · " + (n === 1 ? "1 item" : n + " items") + " opened here";
+  signText($("unlockText"), "🔓 Unlocked · " + (n === 1 ? "1 item" : n + " items") + " opened here");
 }
 
 function linkTags(el, text, raw) {                         // raw: the text as WorkFlowy has it, for its own links (words with an address behind them)
@@ -564,7 +573,7 @@ function copyAllItem(s, n) {
       const lines = kids.map((k) => { const ty = typeOf(k); num = ty === "numbered" ? num + 1 : 0; return (ty === "todo" ? (k.completedAt ? "☑ " : "☐ ") : ty === "numbered" ? num + ". " : /^h[1-3]$/.test(ty) ? "" : "- ") + copyName(k); });
       const t = [copyName(n), ...lines].join("\n"); closeSheet(); copyText(t);
     };
-  }).catch(() => { b.textContent = "📋 Copy with items (couldn't be read)"; });
+  }).catch(() => { signText(b, "📋 Copy with items (couldn't be read)"); });
 }
 /*@include web/phone-search.js*/
 // All-day notes: the lines under the day's all-day notes bullet (named "All-day notes", or the old "WB-Notes"), shown above the tasks.
@@ -627,7 +636,7 @@ function openNote(k, n) {
       } catch (e) { g.disabled = false; bad.textContent = "Not saved: " + e.message; bad.hidden = false; }      // the sheet stays, with what you typed
     };
     row.append(c, g); s.appendChild(row);
-    const bad = document.createElement("div"); bad.className = "sub"; bad.setAttribute("role", "alert"); bad.style.color = "#c62828"; bad.hidden = true; s.appendChild(bad);
+    const bad = document.createElement("div"); bad.className = "sub"; bad.setAttribute("role", "alert"); bad.style.color = newLook ? "var(--danger)" : "#c62828"; bad.hidden = true; s.appendChild(bad);
     if (n) sbtn(s, "📋 Copy text", () => { const t = ta.value; if (t.trim()) copyText(t); });      // also what isn't saved yet; the sheet stays
     if (n) sbtn(s, "Delete note", async () => {
       closeSheet();
@@ -668,7 +677,7 @@ function drawView() {
   wk.forEach((k, i) => {
     const d = keyToDate(k), c = openCount(k);
     const el = document.createElement("button");
-    el.type = "button"; el.className = "dchip" + (view === "day" && k === sel ? " sel" : "") + (k === tk ? " today" : "") + ([0, 6].includes(d.getDay()) ? " we" : "");
+    el.type = "button"; el.className = "dchip" + (view === "day" && k === sel ? " sel" : "") + (k === tk ? " today" : "") + (k < tk ? " past" : "") + ([0, 6].includes(d.getDay()) ? " we" : "");
     el.setAttribute("aria-label", d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) + `, ${c} open`);
     el.innerHTML = '<span class="dw"></span><span class="dn"></span><span class="dc"></span>';
     el.children[0].textContent = d.toLocaleDateString(undefined, { weekday: "short" });
@@ -690,7 +699,7 @@ function drawView() {
   if (view === "notes") { $("dayname").textContent = "Pages"; drawNotesList(list); return; }
   if (view === "lists") { $("dayname").textContent = "Checklists"; drawListsList(list); return; }
   if (view !== "day") { $("dayname").textContent = view === "late" ? "Past due" : "Upcoming"; drawExtraList(list); return; }
-  $("dayname").textContent = keyToDate(sel).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) + (sel === tk ? " · Today" : "");
+  $("dayname").textContent = keyToDate(sel).toLocaleDateString(undefined, { weekday: newLook ? "short" : "long", month: "short", day: "numeric" }) + (sel === tk ? " · Today" : "");
   { const dn = $("dayname"), kd = sel; dn.textContent += " ›"; dn.classList.add("tap"); dn.setAttribute("role", "button"); dn.setAttribute("tabindex", "0"); dn.setAttribute("aria-label", "Open this day's outline");
     dn.onclick = () => zoomInto({ id: kd, name: dayText(kd) }, { day: kd }); dn.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dn.onclick(); } }; }       // tap the heading: the day's whole outline
   $("showDone").checked = showDone;
@@ -910,7 +919,7 @@ function groupEl(e) {
   hr.append(h, openBtn(e.b), gm);
   const open = e.all.filter((t) => !t.completedAt).length;
   h.innerHTML = '<span class="ar">▾</span><span class="gn"></span><span class="gc"></span>';
-  h.children[1].textContent = (isOpened(e.b) ? "🔓 " : "") + (shown(e.b.name) || "(untitled)"); h.children[2].textContent = open + " open";
+  h.children[1].textContent = shown(e.b.name) || "(untitled)"; if (isOpened(e.b)) h.children[1].prepend(openedMark(), " "); h.children[2].textContent = open + " open";
   if (isOpened(e.b)) hr.classList.add("dec");
   h.setAttribute("aria-expanded", shut.has(e.b.id) ? "false" : "true");
   h.onclick = () => { g.classList.toggle("shut"); if (g.classList.contains("shut")) shut.add(e.b.id); else shut.delete(e.b.id); saveShut(); h.setAttribute("aria-expanded", String(!g.classList.contains("shut"))); };
@@ -935,7 +944,7 @@ function sectionEl(e) {
   hr.append(h, openBtn(b), gm);
   const items = e.items ? sectionShown(e) : [];
   h.innerHTML = '<span class="ar">▾</span><span class="gn"></span><span class="gc"></span>';
-  h.children[1].textContent = (isOpened(b) ? "🔓 " : "") + (shown(b.name) || "(untitled)"); h.children[1].style.fontWeight = "700";
+  h.children[1].textContent = shown(b.name) || "(untitled)"; if (isOpened(b)) h.children[1].prepend(openedMark(), " "); h.children[1].style.fontWeight = "700";
   if (isOpened(b)) hr.classList.add("dec");
   h.children[2].textContent = e.items ? items.length + (items.length === 1 ? " item" : " items") : "…";
   h.setAttribute("aria-expanded", shut.has(b.id) ? "false" : "true");
@@ -987,7 +996,7 @@ function tbBadge(n, tbk, est) {
   const clash = k && ISO_DAY.test(k) && !n.completedAt ? dayTasksOf(k).filter((o) => { if (o.id === n.id || o.completedAt || typeOf(o) !== "todo") return false; const b = blockSpan(o); return b && !(e <= b.s || s >= b.e); }).length : 0;
   const b = document.createElement("span");
   if (clash) {
-    b.className = "tbb conflict"; b.textContent = "⚠ " + fmtTime(tbk.h, tbk.mi);
+    b.className = "tbb conflict"; signText(b, "⚠ " + fmtTime(tbk.h, tbk.mi));
     b.setAttribute("aria-label", `Time block ${win}, overlaps ${clash} other block${clash === 1 ? "" : "s"}`);
     return b;
   }
@@ -1005,6 +1014,7 @@ function tickBadge(b, done) {
 }
 // ▶ NOW follows the clock without redrawing the list (so an open sheet or a scroll position isn't disturbed).
 setInterval(() => { if (!document.hidden) for (const b of document.querySelectorAll(".tbb[data-s]")) tickBadge(b, !!b.closest(".card.done")); }, 30000);
+const openedMark = () => { const s = document.createElement("span"); signText(s, "🔓"); return s; };      // encrypted, and open now
 function cardEl(n, bullet, inZoom) {
   const ty = typeOf(n), isTask = ty === "todo";
   const pr = parsePrio(plain(n.name)), est = parseEst(plain(n.name));
@@ -1026,7 +1036,7 @@ function cardEl(n, bullet, inZoom) {
   const tm = timeOf(plain(n.name));
   if (bullet) { const gt = document.createElement("span"); gt.className = "gtag"; gt.textContent = "▸ " + (shown(bullet.name) || "(untitled)"); body.appendChild(gt); }
   const t = document.createElement("div"); t.className = "t" + (/^h[1-3]$/.test(ty) ? " hd" : ""); linkTags(t, dropMeta(shown((tm || REPEAT_RE.test(plain(n.name)) || parseLeads(plain(n.name)).length) && isTask ? stripTime(plain(n.name)) : n.name)) || "(empty)", n.name);
-  if (isOpened(n)) { el.classList.add("dec"); const dm = document.createElement("span"); dm.className = "decmark"; dm.setAttribute("aria-label", "Decrypted"); dm.textContent = "🔓"; t.prepend(dm); }
+  if (isOpened(n)) { el.classList.add("dec"); const dm = document.createElement("span"); dm.className = "decmark"; dm.setAttribute("aria-label", "Decrypted"); signText(dm, "🔓"); t.prepend(dm); }
   const tbk = isTask ? parseTimeBlock(plain(n.name)) : null;
   if (tbk) t.prepend(tbBadge(n, tbk, est));                       // first in the title, so it floats to the right of its first line
   { const mt = mirrorTagEl(n); if (mt) t.appendChild(mt); const fc = fileClip(n); if (fc) t.prepend(fc); }
@@ -1035,11 +1045,11 @@ function cardEl(n, bullet, inZoom) {
   const note = plain(n.note || "").trim();
   if (note) { const nn = document.createElement("div"); nn.className = "n"; linkTags(nn, showNote(note), n.note); body.appendChild(nn); }
   if (pr) { const c = document.createElement("span"); c.className = "chip pb pb" + pr; c.textContent = "P" + pr; c.setAttribute("aria-label", PRIO_NAMES[pr] + " priority"); body.appendChild(c); }
-  if (est && !tbk && !n.completedAt && !hideEst) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "⏱ " + fmtMins(est); c.setAttribute("aria-label", "Estimate " + fmtMins(est)); body.appendChild(c); }
-  if (tm && isTask) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "🔔 " + fmtTime(tm.h, tm.mi); body.appendChild(c); }
+  if (est && !tbk && !n.completedAt && !hideEst) { const c = document.createElement("span"); c.className = "chip"; signText(c, "⏱ " + fmtMins(est)); c.setAttribute("aria-label", "Estimate " + fmtMins(est)); body.appendChild(c); }
+  if (tm && isTask) { const c = document.createElement("span"); c.className = "chip sky"; signText(c, "🔔 " + fmtTime(tm.h, tm.mi)); body.appendChild(c); }
   { const lds = parseLeads(plain(n.name)), rp = parseRepeat(plain(n.name));
-    if (isTask && lds.length) { const c = document.createElement("span"); c.className = "chip"; c.textContent = (tm ? "" : "🔔 early ") + "· " + lds.join(" "); body.appendChild(c); }
-    if (isTask && rp) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "🔁 " + repeatLabel(rp); body.appendChild(c); } }
+    if (isTask && lds.length) { const c = document.createElement("span"); c.className = "chip sky"; signText(c, (tm ? "" : "🔔 early ") + "· " + lds.join(" ")); body.appendChild(c); }
+    if (isTask && rp) { const c = document.createElement("span"); c.className = "chip sky"; signText(c, "🔁 " + repeatLabel(rp)); body.appendChild(c); } }
   const menu = inZoom ? openZoomMenu : openMenu;
   body.onclick = () => menu(n);
   const more = document.createElement("button"); more.type = "button"; more.className = "more"; more.textContent = "⋯"; more.setAttribute("aria-label", "Task options");

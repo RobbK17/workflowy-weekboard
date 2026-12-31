@@ -119,7 +119,7 @@ function agendaCard(k) {
   const sum = document.createElement("span"); sum.className = "asum";
   const est = f ? f.loose : 0;
   const soft = d.timed.length - meet;
-  sum.append("📅 " + (meet ? `${meet} meeting${meet === 1 ? "" : "s"}` : soft ? `${soft} event${soft === 1 ? "" : "s"}, none blocking` : "No meetings"));
+  sum.append(icoPart("📅"), " " + (meet ? `${meet} meeting${meet === 1 ? "" : "s"}` : soft ? `${soft} event${soft === 1 ? "" : "s"}, none blocking` : "No meetings"));
   if (f && f.over && f.loose) { const t = document.createElement("span"); t.textContent = ` · ${fmtMins(f.loose)} unscheduled`; sum.appendChild(t); }
   if (f && !f.over) { const w = f.left ? "left today" : "free", t = document.createElement("span"); if (est > f.free) t.className = "over"; t.textContent = f.allBusy ? " · Busy all day" : (est ? ` · ${fmtMins(est)} unscheduled · ${fmtMins(f.free)} ${w}` : ` · ${fmtMins(f.free)} ${w}`); sum.appendChild(t); }
   const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
