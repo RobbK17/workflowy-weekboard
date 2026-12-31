@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.53 (2026-12-31)
+
+**One box in the top bar that adds a task or searches.** Part of the new look, still hidden behind `?look=new`, and off until you turn it on. The usual look doesn't change.
+
+- **Settings > Week board > Add / Search box in the top bar** puts the box in place of the Search button. It is kept in each browser, like the theme.
+- **Add** takes the same words as **+ Add task**: "Dentist fri 3pm". It says where the task will go before you add it. Without a day it goes to today. Undo takes it back.
+- **Search**, or Ctrl+K, lists the first results under the box, with the day or place of each. Enter opens the chosen one and never adds a task. The last line opens the search window. Esc goes back to Add, with what you were typing there.
+- In a narrow window the box becomes a button, which opens it over the top bar.
+- Simple mode keeps its own add box.
+
+**Board filters are a list under a Filter button** in the new look, no longer a row above the week. The button shows the name of the filter that is on, with ✕ to show everything again. The list says when a filter turns on by itself, and has **Dim the others instead**.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## 1.6.52 (2026-12-31)
 
 **Simple mode, with one box to add a task.** Part of the new look, still hidden behind `?look=new`, and off until you turn it on. The usual look doesn't change.

@@ -29,6 +29,7 @@ function bfList() {
 }
 const bfStore = (l) => { try { localStorage.setItem("boardFilters", JSON.stringify(l)); } catch (e) {} };
 const bfRowOn = () => { if (!simpleHas("filters")) return false; try { return localStorage.getItem("bfRow") === "true"; } catch (e) { return false; } };      // off until it is switched on in Settings
+const bfOthers = (v) => { try { localStorage.setItem("bfOthers", v); } catch (e) {} };
 const bfDim = () => { try { return localStorage.getItem("bfOthers") === "dim"; } catch (e) { return false; } };
 let bfOn = null, bfEdit = -1;                                 // the filter in use { name, q, test }, kept for this browser tab
 function bfSet(name) {
@@ -65,14 +66,15 @@ function bfUnpick() {
 function bfPaint() {
   bfUnpick();
   const board = document.getElementById("board"); board.classList.toggle("bfhide", !!bfOn && !bfDim()); board.classList.toggle("bfdim", !!bfOn && bfDim());
-  if (simpleOn) simpleFilterPaint();
+  if (newLook) filterPaint();
   bfRowEl.hidden = !bfRowOn(); if (bfRowEl.hidden) return;
   const held = document.activeElement && bfRowEl.contains(document.activeElement) ? document.activeElement.dataset.f : null;
   bfRowEl.textContent = "";
-  const add = (id, text, title, on, go) => { const b = document.createElement("button"); b.type = "button"; b.dataset.f = id; b.textContent = text; b.title = title; if (on !== null) b.setAttribute("aria-pressed", String(on)); b.onclick = go; bfRowEl.appendChild(b); if (held === id) b.focus(); };
-  add("", "All", "Show every task", !bfOn, () => { bfSet(""); render(); });
-  for (const f of bfList()) { const on = !!bfOn && bfOn.name === f.name; add("f:" + f.name, f.name, `Show only: ${f.q}` + (f.auto ? ` (turns on by itself, ${f.auto.from} to ${f.auto.to})` : ""), on, () => { bfSet(on ? "" : f.name); render(); }); }
-  add("+", "+ Filter", "Add, change or remove filters", null, () => bfOpenWin());
+  const add = (id, text, title, on, go, when) => { const b = document.createElement("button"); b.type = "button"; b.dataset.f = id; b.textContent = text; if (when) { const s = document.createElement("small"); s.textContent = when; b.append(s); } b.title = title; if (on !== null) b.setAttribute("aria-pressed", String(on)); b.onclick = go; bfRowEl.appendChild(b); if (held === id) b.focus(); };
+  add("", newLook ? "All tasks" : "All", "Show every task", !bfOn, () => { bfSet(""); render(); });
+  for (const f of bfList()) { const on = !!bfOn && bfOn.name === f.name; add("f:" + f.name, f.name, `Show only: ${f.q}` + (f.auto ? ` (turns on by itself, ${f.auto.from} to ${f.auto.to})` : ""), on, () => { bfSet(on ? "" : f.name); render(); }, newLook ? bfWhen(f) : ""); }
+  if (newLook) { bfRowEl.append(document.createElement("hr")); add("dim", bfDim() ? "Hide the others instead" : "Dim the others instead", "What happens to the tasks a filter leaves out", null, () => { bfOthers(bfDim() ? "hide" : "dim"); render(); }); }
+  add("+", newLook ? "+ New filter…" : "+ Filter", "Add, change or remove filters", null, () => bfOpenWin());
   if (bfOn) { const days = [...new Set([...weekDays().map(key), ...(span === 5 && !prefs.hideWkend ? fullWeekKeys() : [])])], all = days.reduce((s, k) => s + openCount(k), 0), n = days.reduce((s, k) => s + bfOpenOf(k), 0), i = document.createElement("span"); i.className = "bfinfo"; i.textContent = `${n} open shown, ${all - n} ${bfDim() ? "dimmed" : "hidden"}`; bfRowEl.appendChild(i); }
 }
 const bf$ = (id) => document.getElementById(id);
@@ -102,7 +104,7 @@ function bfOpenWin() { bfModal.hidden = false; bfForm(-1); bfDraw(); modalFocusI
 function bfCloseWin() { bfModal.hidden = true; modalFocusBack(bfModal); }
 bf$("bfClose").onclick = bfCloseWin; bfModal.addEventListener("click", (e) => { if (e.target === bfModal) bfCloseWin(); });
 bf$("bfNew").onclick = () => bfForm(-1); bf$("bfAuto").onchange = () => { bf$("bfWhen").hidden = !bf$("bfAuto").checked; };
-document.querySelectorAll("#bfOth button").forEach((b) => (b.onclick = () => { try { localStorage.setItem("bfOthers", b.dataset.o); } catch (e) {} bfDraw(); render(); }));
+document.querySelectorAll("#bfOth button").forEach((b) => (b.onclick = () => { bfOthers(b.dataset.o); bfDraw(); render(); }));
 bf$("bfForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = bf$("bfQ").value.trim(), name = bf$("bfName").value.trim() || q.slice(0, 30), r = bfParse(q), l = bfList(), say = (t) => { bf$("bfMsg").textContent = t; };

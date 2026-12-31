@@ -59,15 +59,18 @@ function ago(ms) {
   return m < 60 ? `updated ${m} min ago` : `updated ${Math.round(m / 60)} h ago`;
 }
 
-function resultEl(hit, terms, i) {
-  const row = document.createElement("div");
-  row.className = "sr"; row.dataset.i = i;
+function hitTitle(hit, terms) {                              // a result's name, also for the top bar's quick results (web/topbox.js)
   const title = document.createElement("div");
   title.className = "st" + (hit.todo && hit.done ? " done" : "");
   if (hit.todo) icoText(title, hit.done ? "☑ " : "☐ ");
   title.append(...highlight(maskTokens(hit.name) || "(empty)", terms));
   if (hit.mirror || hit.mirrors) { const mt = mirrorTagEl({ data: { mirror: hit.mirror ? { origin_id: "x" } : { mirror_ids: Array(hit.mirrors).fill("x") } } }); if (mt) title.appendChild(mt); }
   { const fc = fileClip(hit); if (fc) title.prepend(fc); }
+  return title;
+}
+function resultEl(hit, terms, i) {
+  const row = document.createElement("div"), title = hitTitle(hit, terms);
+  row.className = "sr"; row.dataset.i = i;
   const path = document.createElement("div");
   path.className = "sp"; path.textContent = hit.path.map(maskTokens).join(" › ") || "Top level";
   row.append(title, path);

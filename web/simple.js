@@ -26,9 +26,9 @@ function simpleApply() {
   if (!simpleHas("crypt") && $("cryptPanel")) $("cryptPanel").hidden = true;
   if (!simpleHas("ai") && $("aiPanel") && !$("aiPanel").hidden) $("aiClose").click();
   if (!simpleHas("cal") && CAL.on) { CAL.on = false; calReset(); }
-  if (!bfRowOn()) { bfSet(""); simpleFilterOpen(false); } $("optBf").checked = bfRowOn();
+  if (!bfRowOn()) { bfSet(""); filterOpen(false); } $("optBf").checked = bfRowOn();
   if (simpleHas("side")) simpleLate = false;
-  $("optSimple").checked = simpleOn; $("simpleMoreRow").hidden = !simpleOn;
+  boxApply(); $("optSimple").checked = simpleOn; $("simpleMoreRow").hidden = !simpleOn;
 }
 function simpleSet(on) { simpleOn = newLook && on; simpleSave(); simpleApply(); render(); }
 // One feature on or off. Some need a setting of the board's own to show anything: switching them on sets that too, switching them off leaves it.
@@ -59,26 +59,11 @@ function simpleLatePaint(n) {                                // n: how many are 
   document.body.classList.toggle("simplelate", simpleOn && simpleLate);
 }
 
-// ---------- Filter: the board's filters in a list under a button, so the week stays where it is ----------
-const simpleFilterBtn = document.getElementById("simpleFilter");
-function simpleFilterOpen(on) { if (on) bfRowEl.style.top = simpleFilterBtn.getBoundingClientRect().bottom + 6 + "px"; document.body.classList.toggle("bfopen", on); simpleFilterBtn.setAttribute("aria-expanded", String(on)); }
-function simpleFilterPaint() { simpleFilterBtn.hidden = !bfRowOn(); simpleFilterBtn.classList.toggle("on", !!bfOn); simpleFilterBtn.lastElementChild.textContent = bfOn ? bfOn.name : "Filter"; }
-simpleFilterBtn.onclick = () => simpleFilterOpen(!document.body.classList.contains("bfopen"));
-document.addEventListener("click", (e) => { if (!simpleFilterBtn.contains(e.target)) simpleFilterOpen(false); });
-
 // ---------- The add box: the same words as in a day's own box ("Dentist fri 3pm"); without a day it goes to today ----------
 const simpleInput = document.getElementById("simpleText"), simpleGoes = document.getElementById("simpleGoes");
-const simpleDay = (k) => (k === key(todayDate()) ? "today" : weekDays().map(key).includes(k) ? keyToDate(k).toLocaleDateString(undefined, { weekday: "short" }) + " " + keyToDate(k).getDate() : dayLabel(k));
-function simpleSays() {
-  const text = simpleInput.value.trim(); simpleGoes.textContent = ""; if (!text) return;
-  const today = key(todayDate()), p = parseDateWords(text, todayDate(), today), t = parseTime(p ? p.name : text), r = parseRepeat(p ? p.name : text), day = document.createElement("b");
-  day.textContent = simpleDay(p ? p.k : today); simpleGoes.append("Goes to ", day);
-  if (t) simpleGoes.append(` with a ${fmtTime(t.h, t.mi)} reminder`);
-  if (r) simpleGoes.append(`, repeats ${repeatLabel(r)}`);
-}
+const simpleSays = () => boxGoes(simpleGoes, simpleInput.value);
 async function simpleAddNow(exact) {
-  simpleInput.focus(); if (!simpleInput.value.trim()) return;
-  await addTyped(simpleInput, "simple", key(todayDate()), exact, simpleSays);
+  simpleInput.focus(); await boxAdd(simpleInput, "simple", exact, simpleSays);
   if (addDraft.has("simple")) simpleInput.value = addDraft.get("simple");      // couldn't be added: the text is back
   simpleSays();
 }
@@ -129,7 +114,7 @@ for (const [id, k] of [["optBf", "filters"], ["optHours2", "hours"], ["optHours"
 
 // The keys of what is hidden do nothing. First in line (capture, before the add-ons load), so it holds for all of them.
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.body.classList.contains("bfopen")) { e.stopImmediatePropagation(); simpleFilterOpen(false); simpleFilterBtn.focus(); return; }
+  if (e.key === "Escape" && document.body.classList.contains("bfopen")) { e.stopImmediatePropagation(); filterOpen(false); filterBtn().focus(); return; }
   if (e.key === "Escape" && !simpleModal.hidden) { e.stopImmediatePropagation(); simpleClose(); return; }
   if (!simpleOn || e.altKey) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ""));

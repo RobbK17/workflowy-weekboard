@@ -18,10 +18,7 @@
     #simpleGo { padding: 7px 16px; font-size: 14px; font-weight: 600; color: #fff; }
     #simpleFilter { display: inline-flex; align-items: center; gap: 7px; max-width: 200px; padding: 0 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--accent-text); font-size: 14px; font-weight: 600; } #simpleFilter[hidden] { display: none; }
     #simpleFilter span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #simpleFilter:hover { background: var(--chip); } #simpleFilter.on { background: var(--tint); border-color: var(--today-edge); }
-    body.simple #bfRow { display: none; } body:is(.kb, .rv) #simpleAdd, body:has(#board[hidden]) #simpleAdd { display: none; }
-    body.simple.bfopen #bfRow:not([hidden]) { position: fixed; z-index: 40; right: 16px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 230px; max-height: 60vh; overflow-y: auto; padding: 6px; border: 1px solid var(--hair); border-radius: 12px; background: var(--card); box-shadow: var(--pop); }
-    body.simple.bfopen #bfRow button { border: 0; border-radius: 8px; padding: 7px 10px; background: none; color: var(--text); text-align: left; } body.simple.bfopen #bfRow button:hover { background: var(--chip); } body.simple.bfopen #bfRow button[aria-pressed="true"] { background: var(--tint); color: var(--accent-text); font-weight: 600; }
-    body.simple.bfopen #bfRow .bfinfo { padding: 6px 10px; }
+    body:is(.kb, .rv) #simpleAdd, body:has(#board[hidden]) #simpleAdd { display: none; }
 
     /* the bottom line */
     #simpleFoot { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; } #simpleFoot[hidden] { display: none; }
