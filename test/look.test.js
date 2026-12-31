@@ -23,7 +23,7 @@ function lowContrast() {
   const bad = new Map(); let n = 0;
   const look = (el, text, color) => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el), o = fade(el);
-    if (!text.trim() || !r.width || !r.height || s.visibility === "hidden" || o < 0.05 || el.closest(":disabled, [aria-disabled=true], .grip")) return;
+    if (!text.trim() || !parseFloat(s.fontSize) || !r.width || !r.height || s.visibility === "hidden" || o < 0.05 || el.closest(":disabled, [aria-disabled=true], .grip")) return;
     if (!rgba(color || s.color)[3]) return;                          // the layer that underlines tags behind a card you can type in
     n++; const bg = behind(el), fg = rgba(color || s.color), got = ratio(over([fg[0], fg[1], fg[2], fg[3] * o], bg), bg);
     if (got < 4.5) bad.set((el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + String(el.className).split(" ").join(".")) + ` "${text.trim().slice(0, 24)}"`, got.toFixed(2));
@@ -170,3 +170,53 @@ board("the new look: Plan day's header, dates only where they help, and Review w
 }, { storage: { look: "new", ...FULL } });
 
 board("the usual look of Plan day keeps the date in every row", PLACES, async ({ p }) => { await openPlan(p); assert.equal(await p.locator(".brow", { hasText: "Rent" }).locator(".bd").textContent(), "Thu, Feb 11"); });
+
+// Document view on the desktop (part 3b): the four views of one document
+const DOC = [{ in: WED, name: "Standup" }, { name: "Alpha plan", type: "bullets" }, { in: "Alpha plan", name: "Overview", type: "h2" }, { in: "Alpha plan", name: "A new look and an app." , type: "bullets" }, { in: "Alpha plan", name: "Goals", type: "h2" }, { in: "Goals", name: "Keep every task safe", type: "bullets", note: "Backups run daily" }, { in: "Alpha plan", name: "Next steps", type: "h2" },
+  { in: "Next steps", name: "Write notes !p1 ~1h", type: "todo" }, { in: "Next steps", name: "Update prices @4pm #work !p2", type: "todo" }, { in: "Next steps", name: "Email <b>beta</b> testers !p3 ~30m", type: "todo", done: true }, { in: "Next steps", name: "Order cake", type: "todo" }, { in: "Next steps", name: "Lunch ~30m", type: "bullets" }];
+async function openDoc({ p, w }, view) {
+  const id = async (n) => (await w.line(n)).id, doc = await id("Alpha plan"), next = await id("Next steps"), task = await id("Write notes !p1 ~1h"); await w.api("POST", "/docview/settings", { enabled: true });
+  await p.evaluate(([d, n, t, v]) => { for (const [k, x] of [["doc", d], ["root", d], ["view", v], ["exp", [n]]]) localStorage.setItem("ol." + k, JSON.stringify(x)); for (const [k, x] of [["sel", [n, t]], ["ac", 1], ["osel", t], ["open", true]]) sessionStorage.setItem("ol." + k, JSON.stringify(x)); }, [doc, next, task, view]);
+  await p.reload(); await until("the document", async () => (await p.locator("#olPanel :is(.olrow, .wblk):visible").count()) >= 5); await sleep(400);
+}
+const docRow = (p, t) => p.locator("#olPanel :is(.olrow, .wblk):visible", { hasText: t }).first();
+for (const scheme of ["light", "dark"]) board(`the new look, ${scheme}: Document view is easy to read in all four views`, DOC, async (b) => {
+  const { p } = b, wrong = []; await p.emulateMedia({ colorScheme: scheme }); await openDoc(b, "columns");
+  const check = async (what) => { await sleep(200); const { n, bad } = await p.evaluate(lowContrast); assert.ok(n > 25, `${what}: only ${n} texts seen`); wrong.push(...bad.map((x) => what + ": " + x)); };
+  for (const v of ["Auto", "Manual", "Outline", "Writer"]) {
+    await p.locator("#olViewSw button", { hasText: v }).click(); await until(v, async () => (await p.locator("#olPanel :is(.olrow, .wblk):visible").count()) >= 5); await check(v);
+    await docRow(p, "Keep every task").or(docRow(p, "Goals")).first().hover(); await check(v + ", a line under the mouse");
+    if (v !== "Writer") { await docRow(p, "Order cake").click({ button: "right" }); await until("the menu", () => p.locator(".oltypes").first().isVisible()); await check(v + ", a line's menu"); await p.keyboard.press("Escape"); }
+  }
+  await docRow(p, "Write notes").locator(".wtx").click(); await check("Writer, typing"); await p.keyboard.press("Escape");
+  await p.locator("#olExpBtn").click(); await check("Export"); await p.keyboard.press("Escape"); await p.locator("#olKeysBtn").click(); await check("Keyboard shortcuts"); await p.keyboard.press("Escape");
+  await p.locator("#olDocBtn").click(); await until("the picker", () => p.locator("#olPick").isVisible()); await check("the document picker"); await p.keyboard.press("Escape");
+  await p.setViewportSize({ width: 1000, height: 900 }); await check("a narrow window"); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  assert.deepEqual(wrong, []);
+}, { storage: { look: "new" } });
+
+board("the new look: Document view has one row above the text, and the board's switch and ↻ do the rest", DOC, async (b) => {
+  const { p } = b; await openDoc(b, "columns"); const y = async (q) => { const r = await p.locator(q).boundingBox(); return r.y + r.height / 2; };
+  for (const q of ["#olViewSw", "#olCrumbs", "#olStatus"]) assert.ok(Math.abs((await y(q)) - (await y("#olDocBtn"))) < 6, q); assert.ok(Math.abs((await y("#olKeysBtn")) - (await y("#planBtn"))) < 6, "one row below too");
+  for (const q of ["#olClose", "#olRefresh", "header .wnav"]) assert.equal(await p.locator(q).first().isVisible(), false, q); assert.equal((await p.locator("#olCrumbs").innerText()).replace(/\s+/g, " ").trim(), "Next steps › Write notes");
+  const asked = []; p.on("request", (r) => asked.push(r.url())); await p.locator("#refresh").click();
+  await until("the board and the outline are both read again", () => asked.some((a) => /docview\/children.*refresh=1/.test(a)) && asked.some((a) => !/docview/.test(a))); await p.locator("#olPanel .olrow", { hasText: "Order cake" }).first().click(); await p.keyboard.press("Escape"); await until("Esc goes back to the board", async () => !(await p.locator("#olPanel").isVisible())); assert.ok(await p.locator("header .wnav").first().isVisible());
+}, { storage: { look: "new" } });
+
+board("the new look: Document view shows a task's codes as badges, and they come back unchanged while editing", DOC, async (b) => {
+  const { p, w } = b, NAME = "Write notes !p1 ~1h", has = async (n) => until("saved: " + n, async () => { try { return !!(await w.line(n)); } catch (e) { return false; } });
+  const badges = (t) => docRow(p, t).locator(".pbadge, .bellb, .ebadge").allTextContents().then((l) => l.map((x) => x.replace(/[^\w: ]/g, "").trim()));
+  await openDoc(b, "outline"); assert.deepEqual(await badges("Write notes"), ["P1", "1h"]); assert.deepEqual(await badges("Update prices"), ["P2", "4 PM"]); assert.equal(await docRow(p, "Update prices").locator(".olt").evaluate((e) => { const c = e.cloneNode(true); c.querySelectorAll(".pbadge, .bellb, .ebadge").forEach((x) => x.remove()); return c.textContent.trim(); }), "Update prices #work");
+  assert.deepEqual(await badges("testers"), ["P3"], "a done task has no estimate"); assert.match(await docRow(p, "Lunch").innerText(), /Lunch ~30m/, "a line that isn't a task keeps its text");
+  await docRow(p, "Write notes").click(); await p.keyboard.press("F2"); const box = p.locator("#olPanel input.oledit"); await until("the editor", () => box.isVisible()); assert.equal(await box.inputValue(), NAME);
+  await p.keyboard.press("Home"); await p.keyboard.type("Re"); await p.keyboard.press("Escape"); await has("ReWrite notes !p1 ~1h");
+  await p.locator("#olViewSw button", { hasText: "Writer" }).click(); const tx = docRow(p, "ReWrite").locator(".wtx"); await tx.waitFor(); assert.equal(await tx.textContent(), "ReWrite notes !p1 ~1h", "the codes stay in the text");
+  const size = () => tx.locator(".olcode").first().evaluate((e) => getComputedStyle(e).fontSize); assert.equal(await size(), "0px"); await tx.click(); assert.notEqual(await size(), "0px"); await p.keyboard.press("End"); await p.keyboard.type(" @9am"); await docRow(p, "Overview").locator(".wtx").click();
+  await has("ReWrite notes !p1 ~1h @9am"); await until("the new code is a badge", async () => (await tx.locator('.olcode[data-k="t"]').count()) === 1 && (await size()) === "0px"); assert.equal(await tx.locator('.olcode[data-k="t"]').getAttribute("data-b"), "9 AM");
+  const ck = docRow(p, "Order cake").locator(".wck"); await ck.click(); await until("ticked, green", () => docRow(p, "Order cake").locator(".wck").evaluate((e) => getComputedStyle(e).backgroundColor === "rgb(21, 128, 61)"));
+}, { storage: { look: "new" } });
+
+board("the usual look of Document view keeps its rows and shows the codes as text", DOC, async (b) => {
+  const { p } = b; await openDoc(b, "outline"); assert.match(await docRow(p, "Write notes").innerText(), /Write notes !p1 ~1h/); for (const q of ["#olClose", "#olRefresh"]) assert.ok(await p.locator(q).isVisible(), q);
+  assert.equal(await p.locator("#olPanel :is(.olcode, .pbadge)").count(), 0); assert.match(await p.locator("#olStatus").innerText(), /Outline copy/);
+});

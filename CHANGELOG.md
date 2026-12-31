@@ -1,5 +1,16 @@
 # Changelog
 
+## Document view 1.7.42 (2026-12-31)
+
+**The new look, part 3b, second half: Document view on the desktop.** Still hidden: you only see it after opening the board once with `?look=new` (`?look=old` goes back). The usual look and the phone page don't change.
+
+- **One row above the text and one below:** the document's name, the four views, the path, then Hide completed, Details, Day and Export. The board's **Board | Document** switch, Esc and Ctrl+` go back to the board, and the **↻** in the top bar refreshes the board and the outline together.
+- **Badges:** a task's priority, time and estimate (`!p1`, `@4pm`, `~1h`) show as badges, as on the board. The codes come back while you edit the line and are saved unchanged. Lines that aren't tasks show their text as it is.
+- **Checkboxes** are the board's own: in the color of the priority, and green when done. The line you are on is pale indigo with an outline.
+- **Details** has one way to add a note, and a shorter text under Versions. **Writer** keeps its separate sheets, without shadows and closer together.
+
+Copy the `addons/docview/` folder, then restart.
+
 ## 1.6.48 (2026-12-31)
 
 **The new look, part 3b: Plan day, Review week and Panes.** Still hidden: you only see it after opening the board once with `?look=new` (`?look=old` goes back). Nothing else about the usual look changes, apart from the words below.

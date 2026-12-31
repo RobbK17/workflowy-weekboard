@@ -146,13 +146,13 @@
     return n;
   }
   // A line's text in its box. A line with no text stays empty (the page shows a placeholder): what is in the box gets saved.
-  function fill(tx, raw) { const t = edit.flat(raw); if (t.trim()) tx.replaceChildren(render.name(raw)); else tx.textContent = t; }
+  function fill(tx, raw, c) { const t = edit.flat(raw); if (t.trim()) { tx.replaceChildren(render.name(raw)); render.mark(tx, c); } else tx.textContent = t; }
   function filesIn(wrap, c) {
     const old = wrap.querySelector(":scope > .wbf"), f = render.files(c); if (old) old.remove();
     if (f) { f.contentEditable = "false"; wrap.append(f); }
   }
   function blockEl(it, c) {
-    const wrap = el("div", "wblk " + (it.kind === "head" ? "wh wh" + it.level : it.kind === "table" ? "wtbl" : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : ""));
+    const wrap = el("div", "wblk " + (it.kind === "head" ? "wh wh" + it.level : it.kind === "table" ? "wtbl" : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "") + render.prio(c));
     wrap.dataset.id = c.id;
     if (it.kind === "table") {
       const cap = el("div", "wtcap", render.plain(c.name) || "Table");
@@ -176,7 +176,7 @@
     }
     if (c.layoutMode === "numbered") { const nb = el("span", "wnum", store.numberOf(c.id) + "."); nb.contentEditable = "false"; wrap.append(nb); }
     const tx = el("div", "wtx");
-    fill(tx, c.name);
+    fill(tx, c.name, c);
     const locked = edit.locked(c.name);
     if (dv.edit && !locked) { tx.contentEditable = PLAIN ? "plaintext-only" : "true"; tx.spellcheck = true; }
     if (locked) { tx.title = "This line has encrypted text; edit it in the board's item editor."; wrap.classList.add("wlocked"); }
@@ -212,7 +212,7 @@
         const k = keyOf(it, c), b = blocks.get(it.id);
         if (b && !rebuild && (b.key === k || (b.tx && b.tx === active))) {
           if (b.tx === active && b.key !== k) {                    // being typed in: keep the text, update the look
-            b.wrap.className = "wblk " + (it.kind === "head" ? "wh wh" + it.level : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "");
+            b.wrap.className = "wblk " + (it.kind === "head" ? "wh wh" + it.level : "wp") + " lm-" + (c.layoutMode || "bullets") + (c.completedAt ? " done" : "") + render.prio(c);
             filesIn(b.wrap, c);
           }
           want.push(b.wrap); continue;
@@ -357,7 +357,7 @@
       const row = el("div", "wtocr" + (it.id === curHead ? " cur" : "")); row.style.paddingLeft = 4 + (it.depth - minD) * 14 + "px";
       const tw = el("button", "wtoctw", hasSub.has(it.id) ? (isOpen(it) ? "▾" : "▸") : ""); tw.type = "button"; tw.dataset.id = it.id;
       if (hasSub.has(it.id)) tw.title = isOpen(it) ? "Hide the headings under it" : "Show the headings under it"; else tw.tabIndex = -1;
-      const b = el("button", "wtoci" + (it.id === curHead ? " cur" : ""), dv.nameOf(it.id) || "Untitled");
+      const b = el("button", "wtoci" + (it.id === curHead ? " cur" : ""), dv.shortName(it.id) || "Untitled");
       b.type = "button"; b.dataset.id = it.id;
       b.title = (dv.nameOf(it.id) || "Untitled") + "\nGo to this section · Ctrl+Shift+↑/↓ moves it";
       row.append(tw, b);
@@ -398,10 +398,10 @@
     for (const it of list) {
       const names = [];
       for (let p = it.parentId; p && byId.has(p); p = byId.get(p).parentId) names.unshift(dv.nameOf(p) || "Untitled");
-      const r = el("div", "wtaskr" + (it.id === dv.osel ? " cur" : "")); r.dataset.id = it.id;
+      const r = el("div", "wtaskr" + (it.id === dv.osel ? " cur" : "") + render.prio(store.node(it.id))); r.dataset.id = it.id;
       const ck = el("button", "wtaskck", "☐"); ck.type = "button"; ck.dataset.id = it.id; ck.title = "Mark as done";
       const go = el("button", "wtaskgo"); go.type = "button"; go.dataset.id = it.id;
-      go.append(el("span", "wtaskn", dv.nameOf(it.id) || "Untitled task"));
+      go.append(el("span", "wtaskn", dv.shortName(it.id) || "Untitled task"));
       if (names.length) go.append(el("span", "wtaskp", names.slice(-2).join(" › ")));
       go.title = [...names, dv.nameOf(it.id)].join(" › ") + "\nGo to this task";
       r.append(ck, go); box.append(r);
@@ -774,7 +774,7 @@
       const b = blocks.get(id);
       if (!b || b.tx !== tx || !tx.isConnected) { store.adopt(id, { name: r.name }); return; }
       if (textOf(tx) !== start) return;                               // already typed: the first save will find it and ask
-      store.adopt(id, { name: r.name }); bases.set(id, r.name); fill(tx, r.name); b.key = null;
+      store.adopt(id, { name: r.name }); bases.set(id, r.name); fill(tx, r.name, store.node(id)); b.key = null;
       if (document.activeElement === tx) setCaret(tx, "end");
       dv.showMsg("This paragraph was changed elsewhere (in WorkFlowy or on another computer). You're editing the latest text.");
     });
@@ -783,12 +783,13 @@
   function adopted(id) {
     const b = blocks.get(id), n = store.node(id); if (!b || !n) return;
     bases.set(id, n.name);
-    if (b.tx) { fill(b.tx, n.name); b.key = null; if (document.activeElement === b.tx) setCaret(b.tx, "end"); }
+    if (b.tx) { fill(b.tx, n.name, n); b.key = null; if (document.activeElement === b.tx) setCaret(b.tx, "end"); }
   }
   flow.addEventListener("focusout", (e) => {
     const tx = e.target.closest && e.target.closest(".wtx"); if (!tx || busy) return;
     clearTimeout(saveTimer);
     saveBlock(tx);
+    { const n = tx.isConnected && document.activeElement !== tx && store.node(idOf(tx)); if (n && textOf(tx) === edit.flat(n.name) && (tx.querySelector(".olcode") || render.prio(n) || /[~@]/.test(n.name))) { fill(tx, n.name, n); tx.closest(".wblk").className = tx.closest(".wblk").className.replace(/ olp\d/, "") + render.prio(n); } }      // codes typed or changed become badges
     setTimeout(() => { if (pending && pending.tx === tx && document.activeElement !== tx && !textOf(tx).trim()) { pending.wrap.remove(); pending = null; } }, 0);
   });
   flow.addEventListener("click", (e) => {
