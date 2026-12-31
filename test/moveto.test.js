@@ -15,12 +15,13 @@ function moving(name, fn) {
     const h = { ...t, m, id,
       card: (s) => m.locator("#list .card", { hasText: s }).locator("button.more").first().tap(), group: () => m.locator("#list [aria-label='Group options']").first().tap(), list: (s) => m.locator("#list .nl.cl", { hasText: s }).locator("button.more").tap(),
       pick: (s) => m.locator("#sheet button:visible", { hasText: s }).first().tap(), to: async () => { await h.pick("Move or copy to"); await m.locator("#sheet .mvseg").waitFor(); }, sheet: () => m.locator("#sheet").innerText(),
+      // a long name is shortened to fit the message, sooner where the letters are wider (GitHub's Linux)
       said: (re) => m.locator("#toast", { hasText: re }).waitFor(), undo: () => m.locator("#toast button", { hasText: "Undo" }).tap(), error: (re) => m.locator("#err", { hasText: re }).waitFor(), tab: (n) => m.locator(`#tabs [data-tab=${n}]`).tap() };
     await fn(h);
   });
 }
 moving("a task to another day, the Inbox, into a group and out of it, each with Undo", async ({ card, to, pick, stored, undo, said, sheet, m, w }) => {
-  await card("Water"); await to(); assert.doesNotMatch(await sheet(), /Today/); await pick("Tomorrow"); await said(/^Moved “Water the plants” to Thu, Feb 11/); await stored(THU, [DAY[0]]); await undo(); await stored(WED, DAY);
+  await card("Water"); await to(); assert.doesNotMatch(await sheet(), /Today/); await pick("Tomorrow"); await said(/^Moved “Water( the plants|[^”!<]*…)” to Thu, Feb 11/); await stored(THU, [DAY[0]]); await undo(); await stored(WED, DAY);
   await card("Water"); await to(); await pick("Tray"); await stored("Tray", ["Letter", DAY[0]]); await undo(); await stored(WED, DAY);
   await card("Water"); await to(); await pick("A group"); await pick("Garden"); await stored("Garden", ["Buy soil", "Gate is 90 cm", "Tools", DAY[0]]); await m.locator("#list .grp .card", { hasText: "Water" }).waitFor();
   await card("Water"); await to(); await pick("Out of its group"); await stored(WED, ["Camping !list", "Garden", DAY[0]]); await undo(); await stored("Garden", ["Buy soil", "Gate is 90 cm", "Tools", DAY[0]]);
@@ -49,7 +50,7 @@ moving("a task goes into a checklist, also one on a day; a bullet gets a tick bo
 moving("a copy keeps formatting, notes and what is inside, but not the repeat; Undo takes it away; a failed one leaves nothing", async ({ card, group, to, pick, stored, undo, said, m, w, error }) => {
   const under = async (id) => (await w.json(`/api/v1/nodes?parent_id=${id}`)).body.nodes.sort((a, b) => a.priority - b.priority);
   await w.editElsewhere(DAY[0], { name: "Water <b>the</b> plants !p1 !every week" }); await m.reload(); await m.locator("#list .card", { hasText: "Water" }).waitFor();
-  await card("Water"); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await said(/^Copied “Water the plants” to Thu, Feb 11/); await stored(THU, [DAY[0]]); assert.deepEqual((await under(THU)).map((x) => x.note), ["All of them"]); await stored(WED, ["Water <b>the</b> plants !p1 !every week", "Camping !list", "Garden"]);
+  await card("Water"); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await said(/^Copied “Water( the plants|[^”!<]*…)” to Thu, Feb 11/); await stored(THU, [DAY[0]]); assert.deepEqual((await under(THU)).map((x) => x.note), ["All of them"]); await stored(WED, ["Water <b>the</b> plants !p1 !every week", "Camping !list", "Garden"]);
   await undo(); await stored(THU, []); await group(); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await stored(THU, ["Garden"]); const g = (await under(THU))[0]; assert.deepEqual((await under(g.id)).map((x) => x.name), ["Buy soil", "Gate is 90 cm", "Tools"]); await undo(); await stored(THU, []);
   let n = 0; await m.route("**/api/v1/nodes", (r) => (r.request().method() === "POST" && ++n === 3 ? r.fulfill({ status: 500, body: "no" }) : r.fallback())); await group(); await to(); await pick(/^Copy$/); await pick("Tomorrow"); await error(/Nothing was copied/); await stored(THU, []);
 });
