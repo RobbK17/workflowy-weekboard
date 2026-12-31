@@ -1,7 +1,7 @@
   /* The new look on the phone page (part 3c of 2.0). Hidden like the board's: it only counts with data-look="new" on <html> (see web/look.css).
      Buttons, checkboxes and rows keep their size, so they are as easy to tap as before. The colors are in web/look-base.css. */
-  :root[data-look="new"] { --ok: var(--done-text); --tabbg: #e5e4ee; --tabline: #b3b1c4; --tabtext: #55535f; --tabon: #4338ca; --onband: #d5d3f5; }
-  @media (prefers-color-scheme: dark) { :root[data-look="new"] { --tabbg: #0a0a0e; --tabline: #5a5869; --tabtext: #a3a1b0; --tabon: #aaa5ff; } }
+  :root[data-look="new"] { --ok: var(--done-text); --tabbg: #e5e4ee; --tabline: #b3b1c4; --tabtext: #55535f; --tabon: var(--accent-text); }
+  @media (prefers-color-scheme: dark) { :root[data-look="new"] { --tabbg: #0a0a0e; --tabline: #5a5869; --tabtext: #a3a1b0; } }
   :where(:root[data-look="new"]) {
     :is(button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -16,7 +16,7 @@
     #strip { padding: 2px 10px 12px; margin-bottom: 6px; background: var(--band); }
     .dchip { border: 1.5px solid transparent; background: rgba(255,255,255,.13); color: #fff; } .dchip.we { opacity: 1; } .dchip .dw, .dchip .dc { color: var(--onband); }
     .dchip.past .dc { color: #ffb3bf; font-weight: 600; } .dchip.today { background: rgba(255,255,255,.13); border-color: #fff; }
-    .dchip.sel { background: #fff; border-color: #fff; color: #3730a3; } .dchip.sel .dw, .dchip.sel .dc { color: #4338ca; } .dchip.sel.past .dc { color: #be123c; } .dchip:focus-visible { outline-color: #fff; }
+    .dchip.sel { background: #fff; border-color: #fff; color: var(--ink-day); } .dchip.sel .dw, .dchip.sel .dc { color: var(--ink); } .dchip.sel.past .dc { color: #be123c; } .dchip:focus-visible { outline-color: #fff; }
 
     /* above the tasks */
     #extras button b { font-variant-numeric: tabular-nums; } #extras button.on { color: var(--accent-text); } #extras button.hot b { color: var(--late-text); }
@@ -52,12 +52,12 @@
     #sheet { border-radius: 18px 18px 0 0; box-shadow: var(--pop); } #sheet h3 { font-weight: 650; } .sbtn, .srow { border-bottom-color: var(--border); } .sbtn > .ic:first-child { margin-right: 8px; color: var(--accent-text); vertical-align: -4px; } .sbtn > .ic:first-child::before { width: 20px; height: 20px; }
     .sbtn.danger, .sbtn.danger > .ic:first-child { color: var(--danger); } .sbtn.more { color: var(--accent-text); } #sheet .sbtn[style*="--accent"] { color: var(--accent-text) !important; } #sheet .sbtn[style*="1px solid"] { border: 0 !important; background: var(--chip); }
     .srow select, #sheet :is(textarea, select.tbsel, input[type=date], input[type=time], input[type=text], input[type=password]), .sbox { border-color: var(--field) !important; } .sbox { background: var(--bg); } .sbox button { border-color: var(--border); }
-    .sseg button[aria-pressed="true"], .mvseg button[aria-pressed="true"] { background: var(--raise); color: var(--accent-text); } .tseg { flex: none; width: 190px; margin: 0; } .tabrow .tico { color: var(--accent-text); }
+    .sseg button[aria-pressed="true"], .mvseg button[aria-pressed="true"] { background: var(--raise); color: var(--accent-text); } .tseg { flex: none; width: 190px; margin: 0; } .scolor { flex-direction: column; align-items: stretch; } .scolor .swatches { justify-content: space-between; gap: 0; } .scolor .swatch { flex: 1; min-width: 0; min-height: 58px; padding: 4px 0; } .tabrow .tico { color: var(--accent-text); }
     #sheet .row button { border: 0; background: var(--chip); } #sheet .row button.go { background: var(--accent); } .spast .sall { color: var(--accent-text); }
     .srow.soff, .srow.pinabove:has(input:disabled) { opacity: 1 !important; color: var(--muted); } .srow.soff :is(input, select) { opacity: .5; }      /* not used now: gray, but still easy to read */
     .mvdays button { border-color: var(--line); } .mvrow i { color: var(--accent-text); } .mvrow i .ic::before { width: 20px; height: 20px; }
     .nbtn { border: 0; background: var(--chip); } .nbtn.go { background: var(--accent); }
-    #toast { border-radius: 12px; background: var(--band); box-shadow: var(--pop); } #toast button { color: #c9c6ff; }
+    #toast { border-radius: 12px; background: var(--band); box-shadow: var(--pop); } #toast button { color: var(--ontoast); }
 
     /* the assistant */
     #aiM .aimsg.bot, #aiM .aipend { box-shadow: var(--lift); } #aiM .aimsg.err { background: var(--s1); border-color: var(--p1); } #aiM .aistep.done { color: var(--done-text); } #aiM .aistep.bad { color: var(--late-text); } #aiM .aistep.usage { opacity: 1; }

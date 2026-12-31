@@ -1,0 +1,29 @@
+  /* The color schemes of the new look. Indigo is the list in web/look-base.css; each of these replaces only the band, the accent and the shades made from it.
+     Past due, P1 to P4, reminders and Done mean something, so they are the same in every scheme (and there is no red one: everything would look late).
+     web/look.js puts the choice on <html> as data-scheme. A new scheme needs both lists, a circle below and a name in SCHEMES there; test/schemes.test.js measures the contrast of all text. */
+  :root[data-look="new"][data-scheme="ocean"] { --accent: #0268b4; --accent-text: #02599b; --today: #e1ecf8; --tint: #e1ecf8; --today-edge: #82b0e0; --soon: #e3eef9; --band: #053e6d; --head: #0268b4; --logo: #1f79c8; --ink: #02599b; --ink-day: #004981; --ink-band: #053e6d; --onband: #c7d9ed; --ontoast: #b2d1f2; --over: #ffe9ec; }
+  :root[data-look="new"][data-scheme="pine"] { --accent: #027860; --accent-text: #026751; --today: #e1eee9; --tint: #e1eee9; --today-edge: #81b9a7; --soon: #e3f0eb; --band: #024233; --head: #027860; --logo: #017f66; --ink: #026751; --ink-day: #005442; --ink-band: #024233; --onband: #c7ddd5; --ontoast: #b2d7ca; --over: #ffe9ec; }
+  :root[data-look="new"][data-scheme="plum"] { --accent: #983a92; --accent-text: #842d7f; --today: #f3e6f1; --tint: #f3e6f1; --today-edge: #cb98c5; --soon: #f4e8f3; --band: #582755; --head: #983a92; --logo: #a4529e; --ink: #842d7f; --ink-day: #6b2767; --ink-band: #582755; --onband: #e5d0e2; --ontoast: #e3c0df; --over: #ffe9ec; }
+  :root[data-look="new"][data-scheme="cocoa"] { --accent: #8f553a; --accent-text: #7c472f; --today: #f1e8e5; --tint: #f1e8e5; --today-edge: #c5a394; --soon: #f3eae7; --band: #4d2e20; --head: #8f553a; --logo: #925e46; --ink: #7c472f; --ink-day: #653b27; --ink-band: #4d2e20; --onband: #e2d4ce; --ontoast: #dfc8bd; --over: #ffe9ec; }
+  :root[data-look="new"][data-scheme="graphite"] { --accent: #606674; --accent-text: #515764; --today: #e9eaec; --tint: #e9eaec; --today-edge: #a8acb3; --soon: #ebecee; --band: #34373e; --head: #606674; --logo: #676d79; --ink: #515764; --ink-day: #434751; --ink-band: #34373e; --onband: #d6d7da; --ontoast: #cbcdd2; --over: #ffe9ec; }
+  @media (prefers-color-scheme: dark) {
+    :root[data-look="new"][data-scheme="ocean"] { --accent: #1f79c8; --accent-text: #84b6ea; --today: #182634; --today-edge: #275e92; --soon: #1d3045; --tint: #1d3045; --band: #052f53; }
+    :root[data-look="new"][data-scheme="pine"] { --accent: #017f66; --accent-text: #83c0ac; --today: #172923; --today-edge: #1f6956; --soon: #1c352d; --tint: #1c352d; --band: #00372a; }
+    :root[data-look="new"][data-scheme="plum"] { --accent: #a4529e; --accent-text: #d39ccd; --today: #2e1f2c; --today-edge: #7b4477; --soon: #3c263a; --tint: #3c263a; --band: #431d40; }
+    :root[data-look="new"][data-scheme="cocoa"] { --accent: #925e46; --accent-text: #cda898; --today: #2c221d; --today-edge: #755242; --soon: #392b25; --tint: #392b25; --band: #3f271c; }
+    :root[data-look="new"][data-scheme="graphite"] { --accent: #676d79; --accent-text: #adb2ba; --today: #232427; --today-edge: #575b64; --soon: #2d2f32; --tint: #2d2f32; --band: #2b2e33; }
+  }
+  /* the circles in Settings: the band's color and the accent's */
+  .swatch[data-scheme-pick="indigo"] { --c1: #312e81; --c2: #4f46e5; }
+  .swatch[data-scheme-pick="ocean"] { --c1: #053e6d; --c2: #0268b4; }
+  .swatch[data-scheme-pick="pine"] { --c1: #024233; --c2: #027860; }
+  .swatch[data-scheme-pick="plum"] { --c1: #582755; --c2: #983a92; }
+  .swatch[data-scheme-pick="cocoa"] { --c1: #4d2e20; --c2: #8f553a; }
+  .swatch[data-scheme-pick="graphite"] { --c1: #34373e; --c2: #606674; }
+  :where(:root[data-look="new"]) {
+    .swatches { display: flex; gap: 4px; }
+    .swatches .swatch { display: flex; flex-direction: column; align-items: center; gap: 5px; margin: 0; padding: 4px; min-width: 50px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; line-height: 1.3; cursor: pointer; }
+    .swatch::before { content: ""; width: 28px; height: 28px; margin: 3px; border-radius: 50%; background: linear-gradient(135deg, var(--c1) 50%, var(--c2) 50%); }
+    .swatch[aria-pressed="true"] { color: var(--text); font-weight: 600; } .swatch[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent-text); }
+    @media (forced-colors: active) { .swatch::before { forced-color-adjust: none; } .swatch[aria-pressed="true"]::before { box-shadow: 0 0 0 2px Canvas, 0 0 0 4px Highlight; } }
+  }

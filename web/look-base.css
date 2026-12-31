@@ -9,7 +9,7 @@
     --done: #15803d; --remind: #075985; --remind-bg: #e0f2fe;
     --chip: #f2f2f5; --ring: #85828f; --hair: rgba(24,20,50,.06); --tint: #e9e8fd; --lift: 0 1px 2px rgba(16,24,40,.05);
     --field: #85828f; --line: #dadae2; --raise: #fff; --pop: 0 16px 48px rgba(20,18,40,.28), 0 2px 8px rgba(20,18,40,.12); --done-text: #166534; --ok-bg: #dcfce7;
-    --band: #312e81; --i-sky: #0369a1; --i-rust: #c2410c; --i-green: #15803d;
+    --band: #312e81; --head: #4f46e5; --logo: #655ee8; --ink: #4338ca; --ink-day: #3730a3; --ink-band: #312e81; --onband: #d5d3f5; --ontoast: #c9c6ff; --over: #ffd5dc; --i-sky: #0369a1; --i-rust: #c2410c; --i-green: #15803d;
   }
   @media (prefers-color-scheme: dark) {
     :root[data-look="new"] {

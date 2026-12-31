@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.50">
+<meta name="version" content="1.6.51">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -31,6 +31,7 @@
 <style>
 /*@include web/board.css*/
 /*@include web/look-base.css*/
+/*@include web/schemes.css*/
 /*@include web/look.css*/
 </style>
 <script>
@@ -162,6 +163,9 @@
         <div class="srcs"><div class="sh">Appearance<small>How Week Board looks in this browser.</small></div></div>
         <div class="setrow"><span>Theme<small>Auto follows your computer.</small></span>
         <div class="seg" id="themeSeg" role="group" aria-label="Theme"><button type="button" data-theme-pick="light">Light</button><button type="button" data-theme-pick="dark">Dark</button><button type="button" data-theme-pick="auto">Auto</button></div>
+        </div>
+        <div class="setrow"><span>Color<small>Past due, priorities and Done keep their colors.</small></span>
+        <div class="swatches" id="schemeRow" role="group" aria-label="Color"></div>
         </div>
         </div>
         <div class="srcs"><div class="sh">Board<small>How the week is laid out.</small></div></div>
@@ -3176,6 +3180,7 @@ if (newLook) {                                             // Settings > Week bo
   const seg = document.getElementById("themeSeg"), show = () => seg.querySelectorAll("button").forEach((b) => { const on = b.dataset.themePick === themePick; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
   document.getElementById("lookSet").hidden = false; settingsBtn.title = "Settings"; show();
   seg.onclick = (e) => { const v = e.target.dataset.themePick; if (v) { themeSet(v); show(); } }; document.addEventListener("themechange", show);
+  document.addEventListener("themechange", schemeRow(document.getElementById("schemeRow")));
 }
 function showSettingsSection(sec) {
   document.querySelectorAll(".set-nav button").forEach((b) => { const on = b.dataset.sec === sec; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });

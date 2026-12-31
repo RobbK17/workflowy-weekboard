@@ -1,4 +1,4 @@
-/* The new look for 2.0, the part that isn't CSS (hidden behind ?look=new, see web/look.css): the Light / Dark / Auto choice and the line icons.
+/* The new look for 2.0, the part that isn't CSS (hidden behind ?look=new, see web/look.css): the Light / Dark / Auto choice, the color scheme and the line icons.
    Runs in the head, after the styles and before the page is drawn, so a dark board doesn't flash white. */
 const newLook = document.documentElement.dataset.look === "new";
 
@@ -20,11 +20,35 @@ function themeApply() {
 const themeDark = () => (newLook && themePick !== "auto" ? themePick === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
 function themeSet(v) {
   themePick = v; try { if (v === "auto") localStorage.removeItem("theme"); else localStorage.setItem("theme", v); } catch (e) { /* for this visit only */ }
-  themeApply();
+  themeApply(); barColor();
+}
+
+// ---------- The color scheme ----------
+// Kept in this browser, like the theme. The colors themselves are in web/schemes.css; Indigo is the one without a name on <html>.
+const SCHEMES = [["indigo", "Indigo"], ["ocean", "Ocean"], ["pine", "Pine"], ["plum", "Plum"], ["cocoa", "Cocoa"], ["graphite", "Graphite"]];
+const schemeOf = (v) => (SCHEMES.some(([k]) => k === v) ? v : "indigo");
+let schemePick = "indigo"; try { schemePick = schemeOf(localStorage.getItem("scheme")); } catch (e) { /* Indigo */ }
+function barColor() { if (newLook) document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue("--band").trim(); }      // the browser's own bar, where it has one, goes with the band
+function schemeApply() {
+  if (newLook && schemePick !== "indigo") document.documentElement.dataset.scheme = schemePick; else delete document.documentElement.dataset.scheme;
+  barColor();
+}
+function schemeSet(v) {
+  schemePick = schemeOf(v); try { if (schemePick === "indigo") localStorage.removeItem("scheme"); else localStorage.setItem("scheme", schemePick); } catch (e) { /* for this visit only */ }
+  schemeApply();
+}
+function schemeRow(box) {                                    // the circles, in Settings on the desktop and on the phone
+  const mark = () => { for (const b of box.children) b.setAttribute("aria-pressed", String(b.dataset.schemePick === schemePick)); };
+  for (const [v, name] of SCHEMES) { const b = document.createElement("button"); b.type = "button"; b.className = "swatch"; b.dataset.schemePick = v; b.textContent = name; b.onclick = () => { schemeSet(v); mark(); }; box.append(b); }
+  mark(); return mark;
 }
 if (newLook) {
-  themeApply(); document.querySelector('meta[name="theme-color"]').content = "#312e81";
-  window.addEventListener("storage", (e) => { if (e.key === "theme") { themePick = e.newValue === "light" || e.newValue === "dark" ? e.newValue : "auto"; themeApply(); document.dispatchEvent(new Event("themechange")); } });      // changed in another tab
+  themeApply(); schemeApply(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", barColor);
+  window.addEventListener("storage", (e) => {                // changed in another tab
+    if (e.key === "theme") { themePick = e.newValue === "light" || e.newValue === "dark" ? e.newValue : "auto"; themeApply(); barColor(); }
+    else if (e.key === "scheme") { schemePick = schemeOf(e.newValue); schemeApply(); } else return;
+    document.dispatchEvent(new Event("themechange"));
+  });
 }
 
 // ---------- Line icons ----------

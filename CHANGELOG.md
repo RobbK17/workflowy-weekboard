@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.51 (2026-12-31)
+
+**Six color schemes for the new look.** Still hidden behind `?look=new`; the usual look doesn't change.
+
+- Settings has a **Color** choice under Light, Dark and Auto, on the computer and on the phone: Indigo (as before), Ocean, Pine, Plum, Cocoa and Graphite. Each has light and dark colors.
+- Past due, P1 to P4, reminders and Done keep their colors in every scheme.
+- The choice is kept on each device by itself, like the theme. Document view and the capture page follow it.
+
+Copy `index.html`, `mobile.html`, `capture.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## 1.6.50 (2026-12-31)
 
 **The new look on an iPhone reaches the edges of the screen.** Still hidden behind `?look=new`; the usual look doesn't change.

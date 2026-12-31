@@ -18,6 +18,7 @@ function board(name, seed, fn, opts = {}) {
     const w = await world(seed), errors = [], open = [];
     const page = async (url, more = {}) => {
       const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/New_York", locale: "en-US", ...more }); open.push(c);
+      if (process.env.SCHEME) await c.addInitScript((v) => localStorage.setItem("scheme", v), process.env.SCHEME);      // the whole test in another color scheme (test/README.md)
       if (opts.storage) await c.addInitScript((s) => { for (const k in s) if (localStorage.getItem(k) === null) localStorage.setItem(k, s[k]); }, opts.storage);
       const p = await c.newPage(); p.setDefaultTimeout(8000); p.on("pageerror", (e) => errors.push(e.message));
       await p.clock.install({ time: opts.now || NOW }); await p.goto(w.url + url); return p;

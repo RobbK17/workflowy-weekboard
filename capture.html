@@ -27,6 +27,7 @@ try { const q = /[?&]look=(new|old)\b/.exec(location.search); if (q) localStorag
   .go { width: 100%; margin-top: 16px; background: #2f6fed; border-color: #2f6fed; color: #fff; font-weight: 600; } .go:disabled { opacity: .55; cursor: default; }
   #msg { margin-top: 12px; } #msg.bad { color: var(--bad); } #msg a { color: var(--accent); } [hidden] { display: none !important; }
 /*@include web/look-base.css*/
+/*@include web/schemes.css*/
   :where(:root[data-look="new"]) {
     body { padding: 0; } main { padding: 0 16px 16px; } h1 { position: sticky; top: 0; z-index: 1; margin: 0 calc(50% - 50vw) 16px; padding: calc(13px + env(safe-area-inset-top)) max(16px, calc(50vw - 214px)) 13px; background: var(--band); color: #fff; font-size: 17px; }
     :is(textarea, input[type=date]) { border-color: var(--field); border-radius: 10px; } textarea::placeholder { color: var(--muted); opacity: 1; } .hint, #msg a { color: var(--accent-text); } #msg.bad { color: var(--late-text); }
