@@ -12,6 +12,8 @@
 
 **Fixed in the new look:** after typing in a task with a reminder, a priority or an estimate, the first click on a task below it could be lost, such as ticking it or opening its menu. The tasks now stay where they are until you let go of the mouse.
 
+**Fixed in both looks:** in a narrow day the time blocking clock dropped to a line of its own. The icons now move closer together, and in very narrow days **+ Add task** becomes **+ Task**, so they stay on one line.
+
 Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
 
 ## 1.6.51 (2026-12-31)

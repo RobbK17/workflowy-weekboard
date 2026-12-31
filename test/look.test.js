@@ -202,3 +202,13 @@ for (const look of ["new", "old"]) board(`after typing in a task with badges, th
   await (await box("Pay rent")).click(); await p.keyboard.press("End"); await p.keyboard.type(" today"); await tick("Third", 700); await until("ticked after a change, held for long", async () => (await (await card(WED, "Third")).getAttribute("class")).includes("done"));
   await stored(WED, ["Pay rent @2pm !p1 today", "Pack", "Third"]); await until("the badges are back", badges); assert.equal(await p.evaluate(() => pressBox === null && !pressWait.length && !document.querySelector(".pressing")), true);
 }, { storage: { look } });
+
+for (const look of ["new", "old"]) board(`the icons under a day title stay on one line in narrow days (${look} look)`, [{ in: WED, name: "Test !p1" }], async ({ p, col }) => {
+  const row = () => p.evaluate(() => { const c = document.querySelector(".col.today"), v = [...c.querySelectorAll(".daytools > *")].filter((e) => e.offsetWidth), y = v.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }); return { n: v.length, off: Math.max(...y) - Math.min(...y), width: c.offsetWidth, text: v[0].innerText, clock: v[v.length - 1].classList.contains("tbbtn") }; });
+  const seen = new Set();
+  for (const w of [1440, 1220, 1200, 1160, 1120, 1080, 1040, 960, 800, 1440]) {
+    await p.setViewportSize({ width: w, height: 900 }); let r; await until(`one line at ${w}`, async () => { r = await row(); return r.off < 3 && (r.width < 154 || r.text === "+ Add task"); });
+    assert.equal(r.n, 4); assert.equal(r.clock, true); seen.add(r.text);
+  }
+  assert.deepEqual([...seen].sort(), ["+ Add task", "+ Task"]); assert.equal((await row()).text, "+ Add task"); assert.equal(await col(WED).locator(".dtadd").first().getAttribute("aria-label"), "Add task");
+}, { storage: { look } });

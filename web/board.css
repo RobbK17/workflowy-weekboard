@@ -603,6 +603,7 @@
   .adband .admore { background: none; border: 0; color: inherit; opacity: .65; font-size: 11.5px; text-decoration: underline; cursor: pointer; padding: 1px 0; }
   .daytools { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; } .dtgrp { flex: 1; min-width: 0; }
   .daytools-wrap .daytools { flex-wrap: wrap; gap: 0; } .daytools-wrap .dtool { padding: 4px; } .dtool.dtadd { font-size: 13px; opacity: 1; white-space: nowrap; color: var(--text); }
+  #board.dt1 .daytools-wrap .dtool:not(.dtadd) { padding: 4px 2px; }   /* narrow columns: see fitDayTools() */
   .underb { display: block; background: none; border: 0; padding: 0 4px; margin: 2px 0 0; font: inherit; font-size: 12px; color: var(--accent-text); cursor: pointer; } .underb:hover { text-decoration: underline; }
   .daytools-wrap { margin: 2px 0 0; } .daytools-wrap .daytools { margin: 0 0 4px; } .dtool.on { opacity: 1; background: rgba(0,0,0,.08); }
   .dtool { display: inline-flex; align-items: center; color: var(--muted); background: none; border: 0; padding: 4px 7px; margin: 0; font-size: 14px; line-height: 1.2; cursor: pointer; opacity: .6; text-decoration: none; border-radius: 6px; } .dtool:hover { opacity: 1; color: var(--accent-text); background: rgba(0,0,0,.06); }

@@ -1382,7 +1382,17 @@ window.addEventListener("blur", pressEnd);
 // The open count in a day header: "5 open · 1h 30m", or the count in a small badge ("(5) 1h 30m", then "(5) 1h30") when
 // the columns are too narrow for the header to fit on one line. fitDayHeads() decides per header after each draw and when the board's width changes.
 const OPEN_WORD = '<span class="ow"> open</span>';
+// The icon row under it: when the columns are narrow the icons move closer together, then "+ Add task" becomes "+ Task", so the clock stays on the row.
+function fitDayTools() {
+  const b = document.getElementById("board"), rows = [...b.querySelectorAll(".daytools")];
+  const over = (r) => { const v = [...r.children].filter((e) => e.offsetWidth); return v.length > 1 && v[v.length - 1].offsetTop > v[0].offsetTop + v[0].offsetHeight / 2; };
+  const words = (t) => { for (const a of b.querySelectorAll(".dtadd")) if (a.textContent !== t) a.textContent = t; };
+  b.classList.remove("dt1"); words("+ Add task");
+  if (rows.some(over)) b.classList.add("dt1");
+  if (rows.some(over)) words("+ Task");
+}
 function fitDayHeads() {                                     // the same for every day, so the headers line up: full, icon, then icon and a short time
+  fitDayTools();
   const heads = [...document.querySelectorAll("#board .colhead h2")].map((h) => ({ h, sp: h.querySelector(":scope > span") })).filter((x) => x.sp && x.sp.querySelector(".ow"));
   const over = ({ h, sp }) => {                                // the count's text against the room it has (the box itself shrinks with …)
     if (h.scrollWidth > h.clientWidth) return true;
