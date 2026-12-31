@@ -1,4 +1,4 @@
-  /* ---------- The new look for 2.0 (Indigo focus), parts 1 to 3: colors, cards, badges, checkboxes, the top bar, the icons, Settings and the windows ----------
+  /* ---------- The new look for 2.0 (Indigo focus), parts 1 to 3: colors, cards, badges, checkboxes, the top bar, the icons, Settings, the windows, Plan day, Review week and Panes ----------
      Hidden: it only applies with data-look="new" on <html>, set by opening the board once with ?look=new (?look=old goes back).
      When every screen is done it becomes the only look: this wrapper goes, and the old rules it replaces go with it.
      Colors mean something: indigo is today and what is switched on, green is done, sky is a reminder or repeat, red is late or P1, amber is P2.
@@ -125,6 +125,14 @@
     .ic[data-i="bolt"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 3 5.5 13.5H11L10 21l8-11h-5.5z'/%3E%3C/svg%3E"); }
     .ic[data-i="unlock"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4.5' y='10' width='15' height='10.5' rx='1.6'/%3E%3Cpath d='M8.2 10V7a3.8 3.8 0 0 1 7.3-1.5'/%3E%3Ccircle cx='12' cy='15.2' r='.6'/%3E%3C/svg%3E"); }
     .ic[data-i="box"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='4'/%3E%3C/svg%3E"); }
+    .ic[data-i="cards"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='7' height='7' rx='1.5'/%3E%3Crect x='13' y='4' width='7' height='7' rx='1.5'/%3E%3Crect x='4' y='13' width='7' height='7' rx='1.5'/%3E%3Crect x='13' y='13' width='7' height='7' rx='1.5'/%3E%3C/svg%3E"); }
+    .ic[data-i="lines"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01'/%3E%3C/svg%3E"); }
+    .ic[data-i="cols"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='6.5' height='16' rx='1.5'/%3E%3Crect x='13.5' y='4' width='6.5' height='11' rx='1.5'/%3E%3C/svg%3E"); }
+    .ic[data-i="open"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9l5-5 5 5M7 15l5 5 5-5'/%3E%3C/svg%3E"); }
+    .ic[data-i="shut"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 4l5 5 5-5M7 20l5-5 5 5'/%3E%3C/svg%3E"); }
+    .ic[data-i="grow"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7'/%3E%3C/svg%3E"); }
+    .ic[data-i="shrink"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6'/%3E%3C/svg%3E"); }
+    .ic[data-i="keys"] { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6' width='18' height='12' rx='2'/%3E%3Cpath d='M7 10h.01M11 10h.01M15 10h.01M17.500 14h.01M6.500 14h.01M9.500 14h5'/%3E%3C/svg%3E"); }
     #cryptBtn { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z'/%3E%3C/svg%3E"); } #cryptBtn.crypt-on { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,80H96V56a32,32,0,0,1,32-32c15.37,0,29.2,11,32.16,25.59a8,8,0,0,0,15.68-3.18C171.32,24.15,151.2,8,128,8A48.05,48.05,0,0,0,80,56V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm0,128H48V96H208V208Z'/%3E%3C/svg%3E"); } #aiBtn { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z'/%3E%3C/svg%3E"); }
     .ic.ic:is(:is(.bellb, .ebadge, .blktag, .tbbadge, .colhead) *) { vertical-align: -2px; } :is(.bellb, .ebadge, .blktag, .tbbadge) .ic::before { width: 12px; height: 12px; }
     .colhead .ic::before { width: 14px; height: 14px; }
@@ -132,7 +140,7 @@
 
     /* places have a color of their own, on their button and in the Reports menu */
     #inboxBtn .ic, #kbBtn .pic { color: var(--i-sky); } #grpBtn .ic { color: var(--i-rust); } #reportsBtn .ic, #rvBtn .ic { color: var(--i-green); } #planBtn .ic, #notesBtn .ic { color: var(--accent-text); }
-    :is(#planBtn, #rvBtn, #kbBtn).on :is(.ic, .pic) { color: #fff; }
+    :is(#planBtn, #rvBtn, #kbBtn).on :is(.ic, .pic) { color: var(--accent-text); }
     #foot .tools button { display: inline-flex; align-items: center; gap: 6px; } .reports label .ic { color: var(--muted); margin-right: 3px; }
     :is(#inboxBtn, #notesBtn, #grpBtn, #reportsBtn) .ic::before { width: 14px; height: 14px; } :is(#inboxBtn, #notesBtn, #grpBtn, #reportsBtn) .ic { vertical-align: -2.5px; } #inboxBtn.unset { opacity: 1; color: var(--muted); }
 
@@ -221,5 +229,47 @@
     .crypt-modal { background: rgba(20,18,40,.45); } .crypt-dbtns button { border-radius: 8px; }
     :is(.crypt-strength.s1, #cryptMsg.cryptErr) { color: var(--danger); } :is(.crypt-strength.s2, .crypt-warn) { color: var(--p2); } .crypt-strength.s3 { color: var(--done-text); }
     .bfbody, .dig-body { padding-left: 18px; padding-right: 18px; } .dig-auto { padding-left: 18px; padding-right: 18px; } .sm-foot > span:last-child { flex: none; }
+    /* Plan day, Review week and Panes: the way back is a link, and the buttons of the row are quiet */
+    .kbbar { gap: 6px; } .kbbar h2 { font-weight: 650; } .kbbar > button:not(.prim) { min-height: 30px; padding: 4px 9px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+    .kbbar > button:not(.prim):hover { background: var(--col); color: var(--text); } .kbbar > button:first-child:not(.prim) { margin-left: -9px; color: var(--accent-text); font-size: 14px; } .kbbar .prim { padding: 5px 14px; font-weight: 600; }
+    #foot .tools button.on { background: var(--tint); border-color: var(--today-edge); color: var(--accent-text); }
+    :is(.planpane, .rvbody) .mbar { height: 6px; } :is(.planpane, .rvbody) .mbar.warn div { background: var(--caution); } :is(.planpane, .rvbody) .mbar.over div { background: var(--danger); }
+
+    /* Plan day: today's header holds the day, the counts and the limit bar */
+    .planpane { border-radius: 12px; padding: 12px; } .planpane h2 { font-weight: 650; }
+    .planpane.today { box-shadow: inset 0 0 0 1.5px var(--today-edge); }
+    .planpane.today > .phead { background: #4f46e5; color: #fff; margin: -12px -12px 0; padding: 12px 12px 8px; }
+    .planpane.today > .meter { background: #4f46e5; margin: 0 -12px 12px; padding: 0 12px 12px; .mlab, .mnote { color: #fff; } .mbar { background: rgba(255,255,255,.28); } .mbar div { background: #fff; } .mbar.warn div { background: #fcd34d; } .mbar.over div { background: #ffc2cc; } }
+    .meter .mlab { margin-bottom: 6px; } .meter .mnote { font-size: 12px; margin-top: 6px; }
+    .phead .mini { border: 0; border-radius: 8px; background: var(--card); } .planpane.today .phead .mini { background: rgba(0,0,0,.18); color: #fff; } .planpane.today .phead .mini:hover { background: rgba(0,0,0,.32); } .planpane.today .phead .mini:focus-visible { outline: 2px solid #fff; }
+    .restbtn { color: var(--accent-text); border-color: var(--hair); } .planpane input.add { border-color: var(--field); } .planpane.today input.add { border-color: var(--today-edge); }
+    /* Bring in: + Add stands out, + Mirror is quieter, and what adds a whole list sits on the right */
+    .bring-list { padding-top: 4px; } .bgh { font-size: 13px; font-weight: 650; margin: 16px 2px 6px; justify-content: flex-start; } .bgh > span:first-child { flex: 1; } .bgh.bglate > span { color: var(--late-text); }
+    .bgh.bgsub { font-size: 12px; opacity: 1; margin-top: 4px; font-weight: 600; } .bgh .mini { border: 0; background: none; color: var(--accent-text); font-weight: 600; padding: 2px 8px; } .bgh .mini:hover { background: var(--tint); }
+    .brow { align-items: center; border: 1px solid var(--hair); border-radius: 9px; box-shadow: var(--lift); padding: 6px 8px 6px 11px; } .brow .bd { padding: 0; font-size: 12px; }
+    .brow .bring { border: 0; border-radius: 7px; padding: 3px 10px; font-size: 12.5px; background: var(--soon); color: var(--accent-text); font-weight: 600; } .brow .bring:hover { box-shadow: inset 0 0 0 1px currentColor; }
+    .brow .bring.mir { background: none; color: var(--muted); font-weight: 400; } .brow .bring.mir:hover { box-shadow: none; background: var(--chip); color: var(--text); }
+
+    /* Review week: three panels; done is green, next week has the colors of the hours, and the choice made for a task stands out */
+    .rvbody { align-items: start; } .rvbody > section { background: var(--col); border-radius: 12px; padding: 12px; } .rvbody h4 { font-weight: 650; margin: 0 2px 10px; } .rvbody h4 b { font-weight: inherit; }
+    .rvbox { border-color: var(--hair); border-radius: 9px; box-shadow: var(--lift); font-size: 14px; } .rvbox:last-child { margin-bottom: 0; } .rvli { border-color: var(--hair); }
+    #rvDays .mbar div { background: var(--done); } #rvPlan .mbar:not(.warn, .over) div { background: var(--accent); }
+    #rvSlip { background: none; border: 0; box-shadow: none; } #rvSlip .rvli { background: var(--card); border: 1px solid var(--hair); border-radius: 9px; box-shadow: var(--lift); padding: 7px 8px 7px 11px; margin-bottom: 6px; } #rvSlip .rvli:last-child { margin-bottom: 0; }
+    .rvli .tg { border: 0; border-radius: 6px; padding: 0 6px; line-height: 19px; background: var(--chip); font-variant-numeric: tabular-nums; } .rvli .tg.warn { background: var(--s1); }
+    .rvli .tg:is(.tgp1, .tgp2, .tgp3) { font-weight: 650; } .rvli .tg.tgp1 { color: var(--p1); } .rvli .tg.tgp2 { background: var(--s2); color: var(--p2); } .rvli .tg.tgp3 { background: var(--s3); color: var(--p3); } .rvli .tg.tgrep { background: var(--remind-bg); color: var(--remind); } .tg .ic::before { width: 12px; height: 12px; } .rvli .tg .ic { vertical-align: -2px; }
+    .rvact button, .rvact select { border: 0; border-radius: 7px; padding: 4px 10px; background: var(--chip); color: var(--muted); } .rvact button:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+    .rvact select { background: var(--soon); color: var(--accent-text); } .rvact button[data-a="done"][aria-pressed=true] { background: var(--ok-bg); color: var(--done-text); } .rvact button[data-a="drop"][aria-pressed=true] { background: var(--line); color: var(--text); }
+    .rvnote textarea { border-color: var(--field); border-radius: 8px; background: var(--card); padding: 6px 8px; } .rvnote textarea::placeholder { color: var(--muted); opacity: 1; } .rvnote textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+    /* Panes: quiet columns, a raised choice for the view, checkboxes in the color of the priority */
+    .kcol { border-radius: 12px; padding: 10px; } .kcol.editing { box-shadow: none; } .kcol.over { outline-offset: -2px; } .kcol.kitem { padding: 9px 0 0; border-radius: 0; } .kcol .kh { font-weight: 650; }
+    .kcol .kh button { color: var(--muted); border-radius: 6px; } .kcol .kh button:hover { color: var(--text); background: var(--hair); } .kcol .kh .kfb { opacity: 1; min-width: 22px; height: 22px; padding: 0 3px; display: inline-flex; align-items: center; justify-content: center; } .kcol .kh .kfb.on { color: var(--accent-text); background: var(--tint); } .kcol .kh .kctl { gap: 2px; }
+    .kvs { border: 0; border-radius: 8px; background: var(--hair); padding: 2px; margin-right: 3px; } .kcol .kh .kvs button { opacity: 1; border-radius: 6px; padding: 0 5px; } .kcol .kh .kvs button.on { background: var(--raise); color: var(--accent-text); box-shadow: 0 1px 2px rgba(16,24,40,.14); }
+    :is(.kvs, .kfb, .kopen, .ktype, .kcn) .ic::before { width: 14px; height: 14px; } :is(.kvs, .kfb, .kopen, .ktype, .kcn) .ic { vertical-align: -2px; }
+    .kcard { border: 1px solid var(--hair); border-radius: 9px; box-shadow: var(--lift); } .kcard.done:not([data-color]) { background: transparent; border-color: transparent; box-shadow: none; }
+    .pl:is(.prio1, .prio2, .prio3, .prio4) > .t { padding-left: 0; border-left: 0; } .pl.prio1 > input:not(:checked) { border-color: var(--p1); background: var(--s1); } .pl.prio2 > input:not(:checked) { border-color: var(--p2); background: var(--s2); } .pl.prio3 > input:not(:checked) { border-color: var(--p3); background: var(--s3); }
+    .klsel { border: 1px solid var(--line); border-radius: 8px; background: var(--card); } .kadd input[type=text] { border-color: var(--field); } .kadd input[type=text]::placeholder { color: var(--muted); opacity: 1; } .kadd .ktype { border-color: var(--line); border-radius: 8px; opacity: 1; color: var(--muted); }
+    .kcn button { border-color: var(--hair); border-radius: 8px; } .kcd { border-radius: 8px; } .kcd.sel { background: var(--tint); box-shadow: inset 0 0 0 1px var(--today-edge); } .kcd.today { background: #4f46e5; color: #fff; b, small { color: #fff; } } .kcd small { font-size: 10px; }
+    .kkids, .ktb th, .ktb td { border-color: var(--border); } .kcol .ksub { margin-bottom: 8px; } .kcc { font-size: 12px; } .ktbar, .kcb, .kctg { opacity: 1; color: var(--muted); }
     @media (max-width: 820px) { .modal-box { border-radius: 0; } .set-nav { width: auto; } .settings-box { height: 100dvh; } }
   }

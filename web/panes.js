@@ -293,7 +293,7 @@ function kbColEl(col, idx) {
   if (!cal) {
     const vs = document.createElement("span"); vs.className = "kvs"; vs.setAttribute("role", "group"); vs.setAttribute("aria-label", "View");
     for (const [v, g, name] of [["cards", "▦", "Cards"], ["outline", "☰", "Outline"], ["kanban", "▥", "Kanban"]]) {
-      const b = document.createElement("button"); b.type = "button"; b.dataset.v = v; b.textContent = g; b.title = name + " view"; b.setAttribute("aria-label", name + " view"); b.setAttribute("aria-pressed", v === view ? "true" : "false");
+      const b = document.createElement("button"); b.type = "button"; b.dataset.v = v; icoText(b, g); b.title = name + " view"; b.setAttribute("aria-label", name + " view"); b.setAttribute("aria-pressed", v === view ? "true" : "false");
       if (v === view) b.classList.add("on"); b.onclick = (ev) => { ev.stopPropagation(); if (v !== view) kbSetView(col, v); }; vs.appendChild(b);
     }
     h.appendChild(vs);
@@ -305,9 +305,9 @@ function kbColEl(col, idx) {
     ed.onclick = (ev) => { ev.stopPropagation(); kbSetEdit(col, !kbEditOn(col)); }; h.appendChild(ed);
   }
   if (view !== "cards" || kbEditOn(col)) for (const [label, title, on] of [["⊞", "Expand all lines", true], ["⊟", "Collapse all lines", false]]) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "kfb"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title); b.onclick = (ev) => { ev.stopPropagation(); kbSetAll(col, on); }; h.appendChild(b);
+    const b = document.createElement("button"); b.type = "button"; b.className = "kfb"; icoText(b, label); b.title = title; b.setAttribute("aria-label", title); b.onclick = (ev) => { ev.stopPropagation(); kbSetAll(col, on); }; h.appendChild(b);
   }
-  const mx = document.createElement("button"); mx.type = "button"; mx.className = "kfb"; mx.textContent = kbMaxId === col.id ? "⤡" : "⤢";
+  const mx = document.createElement("button"); mx.type = "button"; mx.className = "kfb"; icoText(mx, kbMaxId === col.id ? "⤡" : "⤢");
   mx.title = kbMaxId === col.id ? "Back to all the columns (Esc)" : "Fill the whole pane view with this column"; mx.setAttribute("aria-label", mx.title);
   mx.onclick = (ev) => { ev.stopPropagation(); kbSetMax(kbMaxId === col.id ? null : col.id); };
   h.appendChild(mx);
@@ -502,7 +502,7 @@ function kbCardEl(n, col, ctx) {
   if (n.note && plain(n.note).trim()) { const i = document.createElement("span"); i.className = "kic"; i.textContent = "≡"; i.title = "Has a note"; el.appendChild(i); }
   if (kbColors[n.id]) el.dataset.color = kbColors[n.id];
   if (kbColorsOn !== false) { const cb2 = document.createElement("button"); cb2.type = "button"; cb2.className = "kcolb"; cb2.textContent = "●"; cb2.title = "Colour this card"; cb2.setAttribute("aria-label", "Colour this card"); cb2.onclick = (ev) => { ev.stopPropagation(); kbOpenPalette(cb2, n.id); }; el.appendChild(cb2); }
-  const op = document.createElement("button"); op.type = "button"; op.className = "kopen"; op.textContent = "⤢"; op.title = "Open in the item window"; op.setAttribute("aria-label", op.title);
+  const op = document.createElement("button"); op.type = "button"; op.className = "kopen"; icoText(op, "⤢"); op.title = "Open in the item window"; op.setAttribute("aria-label", op.title);
   op.onclick = (ev) => { ev.stopPropagation(); openItem(n.id, true); };
   el.appendChild(op);
   // click edits the card where it is (formatting and dates are kept); Ctrl/Cmd+click opens the item window
@@ -528,7 +528,7 @@ function kbAddRow(ctx, parentId, level) {
   if (ctx.col.id === "_page" && !level) kinds.push(["list", "☑", "Checklist: type its name, then add its items"]);       // a !list bullet whose items are tasks
   let ki = 0; try { const last = localStorage.getItem("kbAddType"), x = kinds.findIndex((k) => k[0] === last); if (x >= 0) ki = x; } catch (e) {}
   const sel = document.createElement("button"); sel.type = "button"; sel.className = "ktype";
-  const paint = () => { sel.textContent = kinds[ki][1]; sel.title = `New line type: ${kinds[ki][2]} (click to change)`; sel.setAttribute("aria-label", sel.title); };
+  const paint = () => { icoText(sel, kinds[ki][1]); sel.title = `New line type: ${kinds[ki][2]} (click to change)`; sel.setAttribute("aria-label", sel.title); };
   Object.defineProperty(sel, "value", { get: () => kinds[ki][0] });
   sel.onclick = () => { ki = (ki + 1) % kinds.length; try { localStorage.setItem("kbAddType", kinds[ki][0]); } catch (e) {} paint(); inp.focus(); };
   const calRow = ctx.col.kind === "calendar"; if (calRow) ki = 1;                       // calendar lines are tasks
@@ -1600,7 +1600,7 @@ function kbCalBody(col) {
   const cs = kbCalState(col), nd = kbCalN(col), body = document.createElement("div"); body.className = "kcal";
   const reloadCal = async (onlyDay) => { kbDirty = true; await kbLoadCal(col, onlyDay); kbRender(); };
   const nav = document.createElement("div"); nav.className = "kcn";
-  const mk = (label, title, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.title = title; b.setAttribute("aria-label", title); b.onclick = fn; return b; };
+  const mk = (label, title, fn) => { const b = document.createElement("button"); b.type = "button"; icoText(b, label); b.title = title; b.setAttribute("aria-label", title); b.onclick = fn; return b; };
   const di = document.createElement("input"); di.type = "date"; di.value = cs.sel; di.className = "kdi"; di.setAttribute("aria-label", "Jump to a date"); di.tabIndex = -1;
   di.onchange = () => { if (ISO_DAY.test(di.value)) { cs.sel = di.value; cs.start = keyToDate(di.value); kbLoadCal(col).then(kbRender); } };
   const pick = document.createElement("span"); pick.className = "kdw";

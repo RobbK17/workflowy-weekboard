@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.48 (2026-12-31)
+
+**The new look, part 3b: Plan day, Review week and Panes.** Still hidden: you only see it after opening the board once with `?look=new` (`?look=old` goes back). The usual look doesn't change.
+
+- **Plan day:** today has a solid header with the counts and the limit bar. **+ Add** stands out and **+ Mirror** is quieter. **Add all…** and **Mirror all…** sit together on the right. A task listed under its own date doesn't repeat that date.
+- **Review week:** three panels, a card for each task that slipped, priorities in their own colors, and the choice you made stands out: a new day is indigo, Done is green, Drop is gray.
+- **Panes:** line icons in the column headers, checkboxes in the color of the priority, and today filled in on the calendar.
+- On all three, **← Week board** is a link and the other buttons of that row are quieter.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## 1.6.47 (2026-12-30)
 
 **The phone page is split into smaller files.** Nothing changes in how it looks or works.

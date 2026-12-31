@@ -1146,7 +1146,7 @@
   .planpane > div:last-child:not(.bring-list) { flex: none; }
   .bring-list { flex: 1; min-height: 0; overflow-y: auto; padding-top: 14px; }
   .bgh { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 2px 4px; }
-  .bgh:first-child { margin-top: 0; }
+  .bgh:first-child { margin-top: 0; } .bgh.bgsub { font-size: 11px; padding-left: 12px; opacity: .7; border: none; margin-top: 2px; }
   .bgh .mini { padding: 1px 8px; font-size: 12px; }
   .brow { display: flex; align-items: flex-start; gap: 8px; background: var(--card); border-radius: 6px; padding: 7px 8px; margin-bottom: 5px; box-shadow: 0 1px 1px rgba(0,0,0,.12); font-size: 14px; }
   .brow .bt { flex: 1; min-width: 0; word-break: break-word; }

@@ -90,14 +90,14 @@ function mirrorAllBtn(onclick) {
   b.className = "mini"; b.textContent = "Mirror all…"; b.title = `Show them on ${dayLabel(planDay)} too, without moving them`; b.onclick = onclick;
   return b;
 }
-function planRow(n, k, label) {
+function planRow(n, k, label, under) {                       // under: it is listed under its own date, which the new look doesn't repeat
   const row = document.createElement("div");
   row.className = "brow";
   const t = document.createElement("span");
   t.className = "bt"; t.textContent = dropRepeat(dropMeta(shownName(n.name))) || "(empty)"; metaBadges(t, prioOf(n), estOf(n), n.completedAt);
   { const rp = parseRepeat(plain(n.name)); if (rp) { const s = document.createElement("span"); s.className = "bellb"; icoText(s, "🔁 " + repeatLabel(rp)); t.appendChild(s); } }
   const d = document.createElement("span");
-  d.className = "bd"; d.textContent = ISO_DAY.test(k) ? dayLabel(k) : "";
+  d.className = "bd"; d.textContent = ISO_DAY.test(k) && !(newLook && under) ? dayLabel(k) : "";
   const b = document.createElement("button");
   b.className = "bring"; b.textContent = "+ " + label; b.title = `Move to ${dayLabel(planDay)}`;
   b.addEventListener("click", () => act(() => moveMany([{ id: n.id, from: k, name: shortName(n) }], planDay)));
@@ -214,7 +214,7 @@ function renderPlan() {
   }
   {                                                    // always shown, so an empty list reads as checked, not missing
     const lh = document.createElement("div");
-    lh.className = "bgh";
+    lh.className = "bgh" + (late.length || lateGroups.length ? " bglate" : "");
     const lt = document.createElement("span");
     lt.textContent = `Past due (${late.length + lateGroups.reduce((t, g) => t + g.open.length, 0)})` + (planLoading ? " · loading…" : "");
     lh.appendChild(lt);
@@ -230,8 +230,7 @@ function renderPlan() {
     if (!late.length && !lateGroups.length && !planLoading) scroll.insertAdjacentHTML("beforeend", '<div class="empty">Nothing past due.</div>');
     for (const it of late) scroll.appendChild(planRow(it.n, it.k, "Add"));
     for (const g of lateGroups) {
-      const sub = document.createElement("div"); sub.className = "bgh";
-      sub.style.cssText = "font-size:11px;padding-left:12px;opacity:.7;border:none;margin-top:2px";
+      const sub = document.createElement("div"); sub.className = "bgh bgsub";
       sub.textContent = `${shownVisible(g.b.name) || "(empty)"} · ${dayLabel(g.k)} (${g.open.length})`;
       scroll.appendChild(sub);
       for (const n of g.open) scroll.appendChild(planRow(n, g.b.id, "Add"));
@@ -278,8 +277,7 @@ function renderPlan() {
         const open = todos.filter((t) => !t.completedAt);
         if (!open.length && !planLoading) continue;
         // Sub-heading for each group
-        const sub = document.createElement("div"); sub.className = "bgh";
-        sub.style.cssText = "font-size:11px;padding-left:12px;opacity:.7;border:none;margin-top:2px";
+        const sub = document.createElement("div"); sub.className = "bgh bgsub";
         sub.textContent = `${g.name} (${open.length})`;
         scroll.appendChild(sub);
         for (const n of open) scroll.appendChild(planRow(n, id, "Add"));
@@ -294,7 +292,7 @@ function renderPlan() {
     gh.textContent = `${dayLabel(k)} (${open.length})`;
     scroll.appendChild(gh);
     if (!open.length) scroll.insertAdjacentHTML("beforeend", '<div class="empty">Nothing planned.</div>');
-    for (const n of open) scroll.appendChild(planRow(n, k, "Add"));
+    for (const n of open) scroll.appendChild(planRow(n, k, "Add", true));
   }
   right.appendChild(scroll);
 
