@@ -20,6 +20,7 @@ npx playwright install chromium
 | `moveto.test.js` | The phone's Move or copy to…: days, the Inbox, groups, Checklists, any other line, and lines of Document view |
 | `undo.test.js` | Undo when it isn't easy: many levels, a line WorkFlowy doesn't confirm, and WorkFlowy asking to wait |
 | `look.test.js` | The new look (`?look=new`): text contrast in light and dark, badges, today's header, Settings and every window, the line icons, Light / Dark / Auto, and that nothing changes without it |
+| `lookphone.test.js` | The new look on the phone page, Document view there and the capture page: text contrast in light and dark, the band, the theme kept on the phone, badges, and that nothing changes without it |
 | `panes.test.js`, `dailypage.test.js`, `timeblock.test.js` | Panes, the Daily notes panel, and time blocking with real drags |
 | `phone.test.js` | The phone page with touch: the sheet's buttons, groups, Past due, working offline |
 | `docphone.test.js` | Document view on the phone page: the setting, editing with the bar, dragging, notes, changes made elsewhere, failed saves, encrypted text |

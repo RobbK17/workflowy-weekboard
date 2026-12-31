@@ -1,5 +1,27 @@
 # Changelog
 
+## Document view 1.7.43 (2026-12-31)
+
+**The new look, part 3c: Document view on the phone page.** Still hidden: you only see it after opening the page once with `?look=new` (`?look=old` goes back). Needs board 1.6.49. The usual look doesn't change.
+
+- **A dark band** with the document's name and path. **Outline**, **Writer** and **Info** sit just below it.
+- **Badges:** a task's priority, time and estimate (`!p1`, `@4pm`, `~1h`) show as badges. The codes come back while you edit the line and are saved unchanged.
+- **Checkboxes** are the page's own, and the line you picked is pale indigo with an outline. The bar above the keyboard has line icons.
+
+Copy the `addons/docview/` folder, then restart.
+
+## 1.6.49 (2026-12-31)
+
+**The new look, part 3c: the phone page and the capture page.** Still hidden: you only see it after opening the page once with `?look=new` (`?look=old` goes back). The usual look doesn't change. On a phone, open `/m?look=new`.
+
+- **A dark band on every tab**, with the week's buttons and the row of days in it. The chosen day is white, today keeps a thin outline when you look at another day, and a past day with open tasks has a pink dot and count. The day's name is short, so it stays on one line.
+- **Cards, badges and checkboxes** are the desktop's, at the size they had: priorities in their own colors, a reminder or repeat in blue, green when done. **Past due** and **Upcoming** are a quiet line above the day.
+- **Line icons** in the menus, in **Move or copy to…** and in Search.
+- **Theme** in Settings: Light, Dark or Auto. It is kept on this phone and isn't shared with your other devices.
+- **Document view** isn't in the ⋯ menu while its tab is showing. Switch the tab off and it is back.
+
+Copy `index.html`, `mobile.html`, `capture.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## Document view 1.7.42 (2026-12-31)
 
 **The new look, part 3b, second half: Document view on the desktop.** Still hidden: you only see it after opening the board once with `?look=new` (`?look=old` goes back). The usual look and the phone page don't change.

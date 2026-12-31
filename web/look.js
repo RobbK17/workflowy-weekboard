@@ -39,4 +39,5 @@ function icoText(el, text) {
     const s = document.createElement("span"); s.className = "ic"; s.dataset.i = ICO[t]; s.textContent = t; s.setAttribute("aria-hidden", "true"); el.appendChild(s);
   }
 }
+const icoPart = (sign) => { if (!newLook) return document.createTextNode(sign); const s = document.createElement("span"); icoText(s, sign); return s.firstChild; };      // one sign, to put in front of other words
 const icoHtml = (sign) => `<span class="ic" data-i="${ICO[sign]}" aria-hidden="true">${sign}</span>`;

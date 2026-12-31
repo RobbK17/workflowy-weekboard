@@ -5,7 +5,7 @@ function dayChecklists(k) {
 }
 function checklistRow(c) {
   const d = document.createElement("div"); d.className = "nl cl"; const pr = clProg[c.id];
-  const ti = document.createElement("span"); ti.className = "cl-t"; ti.textContent = "☑ " + (dropMeta(shown(c.name)) || "(checklist)");
+  const ti = document.createElement("span"); ti.className = "cl-t"; ti.append(icoPart("☑"), " " + (dropMeta(shown(c.name)) || "(checklist)"));
   const ct = document.createElement("span"); ct.className = "cl-n"; ct.textContent = pr ? `${pr.done}/${pr.total}` : "";
   const ch = document.createElement("span"); ch.className = "cl-c"; ch.textContent = "›"; ch.setAttribute("aria-hidden", "true");
   d.append(ti, ct, ch); d.setAttribute("aria-label", "Open checklist " + (dropMeta(shown(c.name)) || "") + (pr ? `, ${pr.done} of ${pr.total} done` : ""));

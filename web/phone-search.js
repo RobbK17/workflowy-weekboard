@@ -91,7 +91,7 @@ function openSearch(term, page) {
         const list = (r, offset) => { for (const h of r.hits) {
           if (ids.has(h.id)) continue; ids.add(h.id);                // the outline changed in between, and this one moved down
           const row = document.createElement("div"); row.className = "sbtn hit"; row.dataset.n = ids.size; row.style.cssText = "text-align:left;white-space:normal";
-          const t = document.createElement("div"), words = shown(dropRepeat(dropLeads(h.name))) || "(empty)"; t.textContent = h.todo ? (h.done ? "☑ " : "☐ ") : page ? "• " : ""; if (page) boldTerms(t, words, r.terms || []); else t.append(words);
+          const t = document.createElement("div"), words = shown(dropRepeat(dropLeads(h.name))) || "(empty)"; if (h.todo) t.append(icoPart(h.done ? "☑" : "☐"), " "); else if (page) t.textContent = "• "; if (page) boldTerms(t, words, r.terms || []); else t.append(words);
           if (h.mirror || h.mirrors) { const mt = mirrorTagEl({ data: { mirror: h.mirror ? { origin_id: "x" } : { mirror_ids: Array(h.mirrors).fill("x") } } }); if (mt) t.appendChild(mt); }
           { const fc = fileClip(h); if (fc) t.prepend(fc); }
           const pth = document.createElement("div"); pth.className = "sub"; pth.textContent = (h.path || []).map(shown).join(" › ") || "Top level";

@@ -9,6 +9,12 @@ function openSettings() {
     };
     const check = (val, fn) => { const c = document.createElement("input"); c.type = "checkbox"; c.checked = val; c.onchange = () => fn(c.checked); return c; };
     const pick = (opts, val, fn) => { const c = document.createElement("select"); for (const [v, l] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = l; c.appendChild(o); } c.value = val; c.onchange = () => fn(c.value); return c; };
+    if (newLook) {                                          // the new look only; kept in this browser, never shared with the other devices
+      const seg = document.createElement("div"); seg.className = "sseg tseg"; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Theme");
+      const mark = () => { for (const b of seg.children) b.setAttribute("aria-pressed", String(b.dataset.pick === themePick)); };
+      for (const [v, l] of [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]) { const b = document.createElement("button"); b.type = "button"; b.dataset.pick = v; b.textContent = l; b.onclick = () => { themeSet(v); mark(); }; seg.append(b); }
+      const r = document.createElement("div"), t = document.createElement("span"), m = document.createElement("small"); r.className = "srow"; t.textContent = "Theme"; m.textContent = "Auto follows your phone. Kept on this phone."; t.append(m); r.append(t, seg); s.appendChild(r); mark();
+    }
     row("Week length", "How many days to show, and which day the week starts on.", pick([["7", "7 days (Mon–Sun)"], ["7s", "7 days (Sun–Sat)"], ["5", "5 days (Mon–Fri)"]], weekType, (v) => {
       weekType = v; span = v === "5" ? 5 : 7; store.set("m.span", v);
       weekStart = startOf(keyToDate(sel)); draw(); loadWeek();
@@ -31,7 +37,7 @@ function openSettings() {
 const th = document.createElement("div"); th.className = "sub"; th.style.margin = "14px 0 0"; th.textContent = "Tabs at the bottom. Kept on this phone."; s.appendChild(th);
     for (const t of [...TABS, ...addonTabs()]) {
       const can = t.available(), c = check(can && !tabsOff.has(t.id), (v) => { if (v) tabsOff.delete(t.id); else tabsOff.add(t.id); store.set("m.tabsOff", JSON.stringify([...tabsOff])); draw(); }); c.disabled = !can;
-      const r = row(" " + (t.says || t.label), can ? "" : "Choose it below first.", c); r.classList.add("tabrow"); r.firstChild.prepend(tabIcon(t.icon)); if (!can) r.style.opacity = ".55";
+      const r = row(" " + (t.says || t.label), can ? "" : "Choose it below first.", c); r.classList.add("tabrow"); r.firstChild.prepend(tabIcon(t.icon)); if (!can) r.classList.add("soff"); if (!can) r.style.opacity = ".55";
     }
     const calBox = check(calShow, (v) => { calShow = v; store.set("m.cal", v ? "1" : "0"); draw(); });
     const calRow = row("Show calendar agenda", "Checking the calendar…", calBox), calSub = calRow.querySelector("small");
@@ -51,7 +57,7 @@ const th = document.createElement("div"); th.className = "sub"; th.style.margin 
       const st = CAL.status, off = st === "off" || st === "old";
       calBox.disabled = off; calBox.checked = off ? false : calShow;
       for (const el of calHrsRow.querySelectorAll("select")) el.disabled = off;
-      calRow.style.opacity = calHrsRow.style.opacity = off ? ".55" : "";
+      calRow.style.opacity = calHrsRow.style.opacity = off ? ".55" : ""; for (const r of [calRow, calHrsRow]) r.classList.toggle("soff", off);
       calSub.textContent = st === "off" ? "No calendar yet. Add one in Settings → Calendar on the desktop board."
         : st === "old" ? "This server needs board 1.6.0 before it can show a calendar."
         : st === "error" ? "Couldn't check the calendar. Read-only meetings from the desktop board."

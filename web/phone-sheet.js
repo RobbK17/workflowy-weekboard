@@ -25,7 +25,13 @@ if (window.visualViewport) for (const ev of ["resize", "scroll"]) window.visualV
   for (const el of [$("sheet"), $("shade")]) { el.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; }, { passive: true }); el.addEventListener("touchmove", still, { passive: false }); }
 }
 $("shade").onclick = closeSheet;
-function sbtn(parent, text, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.className = "sbtn " + (cls || ""); b.textContent = text; b.onclick = fn; parent.appendChild(b); return b; }
+// The new look draws a line icon for the sign a menu item starts with. Only that first sign, which the page wrote: one in a task's own words stays.
+const SIGNS = { ...ICO, "＋": "plus", "📝": "note", "🖥": "screen", "📋": "copy", "✎": "edit", "🗑": "trash", "⇡": "totop", "↦": "calendar", "→": "move", "⇄": "swap", "↗": "out", "↶": "undo", "⧉": "mirror", "›": "enter", "✨": "spark", "📄": "doc", "🔍": "search", "⚙": "sliders", "⏰": "bell", "🕐": "clock", "↻": "refresh", "📥": "inbox", "≡": "lines", "▸": "shut", "▾": "open", "✓": "check" };
+function signText(el, text) {
+  const m = newLook && /^(\S+?)\uFE0F?(\s[^]*)?$/u.exec(text), i = m && SIGNS[m[1]]; if (!i) { el.textContent = text; return; }
+  const s = document.createElement("span"); s.className = "ic"; s.dataset.i = i; s.setAttribute("aria-hidden", "true"); s.textContent = m[1]; el.replaceChildren(s, m[2] || "");
+}
+function sbtn(parent, text, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.className = "sbtn " + (cls || ""); signText(b, text); b.onclick = fn; parent.appendChild(b); return b; }
 function head(parent, title, sub) {
   const h = document.createElement("h3"); h.textContent = title; parent.appendChild(h);
   if (sub) { const p = document.createElement("div"); p.className = "sub"; p.textContent = sub; parent.appendChild(p); }
