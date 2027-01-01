@@ -30,7 +30,7 @@ function simpleApply() {
   if (simpleHas("side")) simpleLate = false;
   boxApply(); $("optSimple").checked = simpleOn; $("simpleMoreRow").hidden = !simpleOn;
 }
-function simpleSet(on) { simpleOn = newLook && on; simpleSave(); simpleApply(); render(); }
+function simpleSet(on) { simpleOn = newLook && on; simpleSave(); simpleApply(); render(); spanRoll(); }
 // One feature on or off. Some need a setting of the board's own to show anything: switching them on sets that too, switching them off leaves it.
 function simpleFeature(k, on) {
   if (on) simpleMore.add(k); else simpleMore.delete(k);

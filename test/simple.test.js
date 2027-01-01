@@ -102,3 +102,23 @@ for (const colors of ["light", "dark"]) board(`simple mode is easy to read, ${co
   await read("the board"); await p.locator("#simpleLate").click(); await read("Past due"); await p.locator("#simpleTurn").click(); await p.locator("[data-feature=filters]").click(); await p.locator("[data-feature=hours]").click(); await read("the window"); await p.locator("#simpleDone").click(); await p.locator("#simpleFilter").click(); await read("the filters");
   await p.setViewportSize({ width: 700, height: 800 }); await sleep(200); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scrolling");
 }, SIMPLE);
+
+const SAT = "2027-02-13", SUN = "2027-02-14", NEXT = "2027-02-15", at = (day, time = "10:20") => new Date(`${day}T${time}:00-05:00`);
+const days = (p) => p.evaluate(() => [...document.querySelectorAll("#board .col")].map((c) => c.dataset.key)), on = (p) => p.evaluate(() => document.querySelector("#seg .on").dataset.span), WEEK = [MON, TUE, WED, "2027-02-11", FRI];
+board("simple mode on a weekend: 7 days, so today and what is added to it are there, until a number is chosen", SEED, async ({ p, col, sees }) => {
+  assert.deepEqual(await days(p), [...WEEK, SAT, SUN]); assert.match(await col(SAT).locator("h2").first().textContent(), /^Sat 13 · Today/); assert.equal(await p.evaluate(() => localStorage.getItem("span")), null);
+  await p.locator("#simpleText").fill("Buy milk"); await p.locator("#simpleText").press("Enter"); await sees(SAT, "Buy milk");
+  await p.locator("#settingsBtn").click(); await p.locator("#optSimple").click(); await until("5 days on the full board", async () => (await on(p)) === "5"); await p.locator("#optSimple").click(); await until("7 again", async () => (await on(p)) === "7");
+  await p.locator("#seg [data-span='7']").click(); assert.equal(await p.evaluate(() => localStorage.getItem("span")), "7", "the one that is on can be chosen too");
+  await p.locator("#seg [data-span='5']").click(); await until("5 days", async () => (await on(p)) === "5"); await p.reload(); await col(WED).locator(".card").first().waitFor(); assert.equal(await on(p), "5");
+}, { ...SIMPLE, now: at(SAT) });
+board("simple mode left open: 7 days when the weekend begins, 5 of the new week on Monday", SEED, async ({ p, later }) => {
+  assert.deepEqual(await days(p), WEEK); await p.clock.setSystemTime(at(SAT, "00:01")); await later(15); await until("7 days", async () => (await days(p)).join() === [...WEEK, SAT, SUN].join());
+  await p.clock.setSystemTime(at(NEXT, "00:01")); await later(15); await until("the new week", async () => { const d = await days(p); return d.length === 5 && d[0] === NEXT; });
+}, { ...SIMPLE, now: at(FRI, "23:50") });
+board("simple mode left open on another week: it stays there", SEED, async ({ p, later }) => {
+  await p.locator("#prev").click(); await until("last week", async () => (await days(p))[0] === "2027-02-01"); await p.clock.setSystemTime(at(SAT, "00:01")); await later(15);
+  await until("7 days of it", async () => { const d = await days(p); return d[0] === "2027-02-01" && d.length === 7; });
+}, { ...SIMPLE, now: at(FRI, "23:50") });
+for (const [name, storage] of [["the usual look", {}], ["the new look without simple mode", { look: "new" }], ["simple mode with weekends hidden", { ...SIMPLE.storage, hideWkend: "1" }]])
+  board("a weekend in " + name + ": 5 days, as before", SEED, async ({ p }) => { assert.equal(await on(p), "5"); assert.equal((await days(p)).includes(SUN), false); }, { storage, now: at(SAT) });
