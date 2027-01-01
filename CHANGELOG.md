@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.54 (2027-01-01)
+
+**Simple mode shows the weekend on a weekend.** Part of the new look, still hidden behind `?look=new`. The usual look doesn't change.
+
+- On a Saturday or Sunday, simple mode shows 7 days instead of 5, so today is on the board, and so is a task you add without a day. On Monday it shows 5 days again, also when the board was left open.
+- If you choose a number of days in **Settings > Week board > Days shown**, or hide weekends, it stays that way.
+
+Copy `index.html`, `mobile.html`, `server.js` and the whole `web/` folder, then restart.
+
 ## 1.6.53 (2026-12-31)
 
 **One box in the top bar that adds a task or searches.** Part of the new look, still hidden behind `?look=new`, and off until you turn it on. The usual look doesn't change.

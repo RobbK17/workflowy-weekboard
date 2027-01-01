@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="version" content="1.6.53">
+<meta name="version" content="1.6.54">
 <meta name="server-version" content="">
 <meta name="notes-name" content="WB-Notes">
 <meta name="remote" content="0">
@@ -809,14 +809,25 @@ function loadLateRange() {
 }
 
 // span = days shown. 7 = Mon-Sun, 5 = Mon-Fri, 3 = today + next 2 days.
+// Until someone chooses a number it is 5, and in simple mode 7 on a Saturday or Sunday: today, where its add box puts tasks, has to be on the board.
+let spanOwn = false;                       // true: someone chose the number
 let span = loadSpan();
 let weekStartDay = null; try { const v = localStorage.getItem("weekStartDay"); if (v === "sun" || v === "mon") weekStartDay = v; } catch (e) {}
 let weekStart = baseStart();               // Monday-based; change startOfWeek to use Sunday
+let spanWeek = key(weekStart);             // the week of today when span was last set (spanRoll)
 let calMonth = firstOfMonth(weekStart);    // month shown in the sidebar calendar
 
 function loadSpan() {
-  try { const s = Number(localStorage.getItem("span")); if ([3, 5, 7].includes(s)) return s; } catch (e) {}
-  return 5;
+  try { const s = Number(localStorage.getItem("span")); if ([3, 5, 7].includes(s)) { spanOwn = true; return s; } } catch (e) {}
+  return simpleOn && !prefs.hideWkend && [0, 6].includes(new Date().getDay()) ? 7 : 5;
+}
+// The weekend began or ended with the board open, or simple mode was switched: show the other number of days. The week of today stays the week of today.
+function spanRoll() {
+  if (spanOwn || editorOpen()) return;
+  const s = loadSpan(); if (spanOwn || s === span) return;
+  const now = [spanWeek, key(startOfWeek(new Date()))].includes(key(weekStart));
+  span = s; weekStart = now ? baseStart() : startOfWeek(addDays(weekStart, 1)); spanWeek = key(baseStart());
+  goToWeek();
 }
 function baseStart() {
   const now = new Date();
@@ -3123,9 +3134,11 @@ document.getElementById("next").onclick = () => {
 document.getElementById("today").onclick = () => { weekStart = baseStart(); goToWeek(); };
 document.getElementById("seg").onclick = (e) => {
   const s = Number(e.target.dataset && e.target.dataset.span);
-  if (!s || s === span) return;
+  if (!s) return;
+  spanOwn = true;
+  try { localStorage.setItem("span", String(s)); } catch (err) {}      // also the one that is on: from now on it is a choice
+  if (s === span) return;
   span = s;
-  try { localStorage.setItem("span", String(s)); } catch (err) {}
   weekStart = baseStart();
   goToWeek();
 };
@@ -3216,7 +3229,7 @@ for (const [id, pref] of [["optHide", "hideDone"], ["optLate", "showLate"], ["op
   };
 }
 
-{ const hw = document.getElementById("optHideWkend"); hw.checked = prefs.hideWkend; hw.onchange = () => { prefs.hideWkend = hw.checked; setPref("hideWkend", hw.checked); if (span === 3) loadWeek(); else render(); }; }
+{ const hw = document.getElementById("optHideWkend"); hw.checked = prefs.hideWkend; hw.onchange = () => { prefs.hideWkend = hw.checked; setPref("hideWkend", hw.checked); if (span === 3) loadWeek(); else render(); spanRoll(); }; }
 { const ao = document.getElementById("optAllDay"), al = document.getElementById("adLines"), row = document.getElementById("adRow");
   ao.checked = prefs.allDay; al.value = String(adLimit()); row.hidden = !prefs.allDay;
   ao.onchange = () => { prefs.allDay = ao.checked; setPref("allDay", ao.checked); row.hidden = !ao.checked; if (ao.checked) loadWeek(); else render(); };
@@ -3465,7 +3478,7 @@ async function quietRefresh() {
   } finally { quietBusy = false; }
 }
 function refreshNotes() { if (Date.now() - boardReadAt >= 20000) quietRefresh(); }
-setInterval(() => { bfTick(); paintUpdated(); if (boardReadAt && Date.now() >= quietNext) quietRefresh(); }, 15000);
+setInterval(() => { bfTick(); spanRoll(); paintUpdated(); if (boardReadAt && Date.now() >= quietNext) quietRefresh(); }, 15000);
 window.addEventListener("focus", () => refreshNotes());
 
 function remNotifyState() {
